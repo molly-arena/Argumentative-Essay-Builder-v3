@@ -247,7 +247,8 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         if (lower === 'reasons') lower = 'reason';
         const definition = glossary[lower];
 
-        const essayComps = ['topic', 'claim', 'reason', 'thesis', 'someone'];
+        // Any word in this list will ONLY trigger a definition if it is prefixed with placeholder_
+        const essayComps = ['topic', 'claim', 'reason', 'thesis', 'someone', 'word', 'number'];
         const descriptivePlaceholders = ['idea', 'detail', 'similar idea', 'flaw', 'restate key point from quote'];
         
         const isDescriptive = descriptivePlaceholders.includes(lower);

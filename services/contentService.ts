@@ -46,10 +46,10 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "explain the meaning of a content-specific term",
         description: "",
         stems: [
-          "In this context, the term ___ means ___.",
-          "Here, the word ____ can be defined as ___.",
-          "____ does not just mean ___; it also means ___.",
-          "Notice the word choice here: ___. This means ___."
+          "In this context, the term placeholder_word signifies ___.",
+          "Here, the word placeholder_word can be defined as ___.",
+          "placeholder_word does not just mean ___; it also means ___.",
+          "Notice the word choice here: placeholder_word. This means ___."
         ]
       }
     ]
@@ -83,10 +83,9 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "show how the evidence relates to the reason your paragraph is discussing",
         description: "",
         stems: [
-          "Evidently, ___ (reason) is true due to ____ (placeholder_restate~key~point~from~quote.).",
-          "Is it clear now why placeholder_reason?",
-          "placeholder_restate~key~point~from~quote.",
-          "Because of this, we can see that ___ (reason) must be taken seriously."
+          "Evidently, placeholder_reason is true due to ____ (placeholder_restate~key~point~from~quote.).",
+          "Is it clear now why placeholder_reason? placeholder_restate~key~point~from~quote.",
+          "Because of this, we can see that placeholder_reason must be taken seriously."
         ]
       }
     ]
@@ -101,7 +100,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           "This evidence’s strength lies in the fact that ___",
           "Evidence of this kind is especially valuable because ___.",
-          "___ is the powerful point in that ___.",
+          "placeholder_detail is a powerful point in that ___.",
           "placeholder_detail, more than anything, is reason to believe ___, given that ___.",
           "Although this does not quite prove that ___, it does point to ___.",
           "Because this comes from the credible source placeholder_someone with knowledge about ___, it is especially convincing."
@@ -111,12 +110,12 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "reveal a consequence of the evidence or supporting reason",
         description: "",
         stems: [
-          "Because of this, ____ (effect/consequence).",
-          "This will inevitably lead to ___ (effect/consequence).",
-          "Eventually, ___ (effect/consequence) will ensue.",
-          "The end result was that ___.",
-          "Most predict that this will have an impact on ___.",
-          "This will have consequences such as ___."
+          "Because of this, placeholder_consequence~or~result.",
+          "This will inevitably lead to placeholder_consequence~or~result).",
+          "Eventually, placeholder_consequence~or~result will ensue.",
+          "The end result was that placeholder_consequence~or~result.",
+          "Most predict that this will have an impact on placeholder_consequence~or~result.",
+          "This will have consequences such as placeholder_consequence~or~result."
         ]
       },
       {
@@ -154,23 +153,23 @@ const analysisStrategies: AnalysisStrategy[] = [
 
 const rebuttalSuggestions = [
     { purpose: "Wrong", stems: [
-        { stem: "That is plainly incorrect; the truth is that __________." },
-        { stem: "The point may appear plausible, but in fact ______________." },
-        { stem: "While this position is popular, it is not supported by facts such as ______________." },
-        { stem: "At first glance, this view seems convincing, but ______________." },
+        { stem: "That is plainly incorrect; the truth is that ___." },
+        { stem: "The point may appear plausible, but in fact ___." },
+        { stem: "While this position is popular, it is not supported by facts such as ___." },
+        { stem: "At first glance, this view seems convincing, but ___." },
         { stem: "If that feels ((pick one: too good to be true / unconvincing / off-base)), that’s because _____." }
     ]},
     { purpose: "Partly wrong / missing something", stems: [
-        { stem: "What placeholder_someone's argument overlooks is that ______________." },
-        { stem: "Although part of this claim is valid, it suffers from a placeholder_flaw: specifically, ______________." },
-        { stem: "This belief rests on the incorrect assumption that _______, when really, _______." },
-        { stem: "placeholder_someone contradicts themselves here: ____ and ____ can’t both be true." }
+        { stem: "What placeholder_someone's argument overlooks is that ___." },
+        { stem: "Although part of this claim is valid, it suffers from a placeholder_flaw: specifically, ___." },
+        { stem: "This belief rests on the incorrect assumption that ___, when really, ___." },
+        { stem: "placeholder_someone contradicts themselves here: ___ and ____ can’t both be true." }
     ]},
     { purpose: "Weak", stems: [
         { stem: "Despite its accuracy, this cannot compete with the reality that ____." },
-        { stem: "More urgently, however, ________." },
-        { stem: "Outweighing that, though, is the fact that ______." },
-        { stem: "That may be true, but it is a minor point compared with ____." }
+        { stem: "More urgently, however, ___." },
+        { stem: "Outweighing that, though, is the fact that ___." },
+        { stem: "That may be true, but it is a minor point compared with ___." }
     ]}
 ];
 
@@ -440,18 +439,40 @@ export const glossary: Record<string, string> = {
     "thus": "As a result or consequence of this; therefore.",
     "sprung up": "Appeared or developed suddenly.",
     "someone": "The author, speaker, or source of a quote.",
+    "endorses": "Agrees with, supports.",
+    "cites": "Points out."
+    "position": "Opinion, claim.",
     "advocates": "Publicly recommends or supports a particular cause or policy.",
+    "significant": "Important, meaningful.",
     "plausible": "Something that seems reasonable or probable, but might not be true.",
     "flaw": "A mistake, weak spot, or problem in an argument.",
     "idea": "Replace with an idea from an earlier quote.",
     "detail": "Idea, fact, or statement in an earlier quote.",
     "similar idea": "Replace with a similar idea from the quote you just added.",
     "relevant": "Appropriate or connected to the topic.",
+    "indicates": "Shows, points out.",
+    "credible": "Able to be believed, trustworthy.",
+    "inevitably": "Definitely, no matter what, in a way that can't be prevented",
     "compelling": "Convincing or powerful.",
     "instance": "An example or case of something.",
+    "contradicts": "Goes against, says the opposite of.",
+    "rests on": "Is based on.", 
+    "emotion being caused": "Replace with a word like upsetting, exciting, frightening, comforting, disturbing, etc.",
+    "emotion": "Replace with a word like like worried, angry, grateful, happy.",
+    "maintains that": "States and keeps stating.", 
+    "naysayer": "Person who disagrees.",
+    "justification": "Reason, explanation of why something is true", 
     "case in point": "A strong example.",
     "tantamount to": "Almost the same as.",
     "convey": "To communicate or make an idea known.",
+    "ensue": "Follow, happen because of.",
+    "plainly": "Obviously, clearly.",
     "evident": "Plain or obvious; clearly seen or understood.",
+     "number": "Replace with a number.",
+     "word": "Replace with a word from the quote.",
+     "appreciated": "Seen and understood.",
+     "grasp": "Understand, get.",     
+     "pick a flaw": "Choose one: too good to be true / unconvincing / off-base",
+     "consequence or result": "Replace with something that happens BECAUSE of the quoted detail. What did/can it cause or lead to?",
     "restate key point from quote": "Replace this with the main idea of the quote you just used, but in your own words."
 };
