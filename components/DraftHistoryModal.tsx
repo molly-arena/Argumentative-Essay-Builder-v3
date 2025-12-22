@@ -1,0 +1,199 @@
+
+import React, { useState } from 'react';
+import { EssayDraft, ParagraphType } from '../types';
+import { ClipboardIcon, CheckIcon, ChevronDownIcon, GoogleDocsIcon } from './icons';
+import { formatEssayForExport } from '../services/draftService';
+import { exportToGoogleDocs } from '../services/googleDocsService';
+
+interface DraftHistoryModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  drafts: EssayDraft[];
+  onLoadDraft?: (content: string) => void; // Optional if we just want to view
+}
+
+// Helper icons
+const DownloadIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+    </svg>
+);
+
+const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onLoadDraft }) => {
+  const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState<number | null>(null);
+
+  if (!isOpen) return null;
+
+  const toggleExpand = (id: number) => {
+      setExpandedDraftId(expandedDraftId === id ? null : id);
+  };
+
+  const handleCopy = (text: string, uniqueId: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(uniqueId);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleDownload = (draft: EssayDraft) => {
+      const text = formatEssayForExport(draft);
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${draft.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+  };
+
+  const handleGoogleExport = async (draft: EssayDraft) => {
+      setIsExporting(draft.id);
+      const text = formatEssayForExport(draft);
+      try {
+          await exportToGoogleDocs(draft.name, text);
+      } catch (error) {
+          // Error handling is mostly done in service
+      } finally {
+          setIsExporting(null);
+      }
+  };
+
+  const paragraphLabels: Record<ParagraphType, string> = {
+      introduction: "Introduction Paragraph",
+      body1: "Body Paragraph 1 (Reason 1)",
+      body2: "Body Paragraph 2 (Reason 2)",
+      body3: "Body Paragraph 3 (Reason 3 / Counter)",
+      conclusion: "Conclusion Paragraph"
+  };
+
+  const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4" onClick={onClose}>
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="bg-green-600 text-white px-6 py-2 text-center font-bold text-sm animate-fadeIn">
+             🎉 Draft Saved Successfully! You can download or transfer your work below.
+        </div>
+        <div className="p-6 border-b flex justify-between items-center">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-800">Saved Essays</h2>
+            <p className="text-slate-500 mt-1">Your progress is saved to this browser.</p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-8 h-8">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        
+        <div className="flex-grow overflow-y-auto p-6 space-y-4 bg-slate-50">
+          {drafts.length > 0 ? (
+            drafts.map((draft) => {
+                const isExpanded = expandedDraftId === draft.id;
+                const hasFullText = !!draft.fullText;
+                const hasContent = hasFullText || order.some(type => !!draft.parts[type]);
+                const loading = isExporting === draft.id;
+
+                return (
+                    <div key={draft.id} className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+                        <div 
+                            onClick={() => toggleExpand(draft.id)}
+                            className="p-4 flex justify-between items-center cursor-pointer hover:bg-slate-50 transition-colors"
+                        >
+                            <div>
+                                <h3 className="font-bold text-lg text-slate-800">{draft.name}</h3>
+                                <p className="text-xs text-slate-500">Last updated: {new Date(draft.lastModified).toLocaleString()}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); handleGoogleExport(draft); }}
+                                    disabled={loading}
+                                    className={`text-sm flex items-center gap-1 font-medium px-3 py-1.5 rounded transition-colors ${loading ? 'bg-blue-50 text-blue-400 cursor-wait' : 'text-blue-600 hover:bg-blue-50'}`}
+                                    title="Export to Google Docs"
+                                >
+                                    {loading ? (
+                                        <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+                                    ) : (
+                                        <GoogleDocsIcon className="w-5 h-5" />
+                                    )}
+                                    {loading ? 'Opening...' : 'Google Doc'}
+                                </button>
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); handleDownload(draft); }}
+                                    className="text-sm flex items-center gap-1 text-slate-600 hover:text-indigo-600 hover:bg-slate-100 font-medium px-3 py-1.5 rounded transition-colors"
+                                    title="Download text file"
+                                >
+                                    <DownloadIcon className="w-5 h-5" /> Download
+                                </button>
+                                <ChevronDownIcon className={`w-5 h-5 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''} ml-2`} />
+                            </div>
+                        </div>
+
+                        {isExpanded && (
+                            <div className="border-t border-slate-100 bg-slate-50 p-4 space-y-4">
+                                {!hasContent && <p className="text-slate-400 italic text-center py-2">No paragraphs written yet.</p>}
+                                
+                                {hasFullText ? (
+                                    <div className="bg-white border border-slate-200 rounded p-4">
+                                        <div className="flex justify-between items-center mb-2">
+                                            <h4 className="font-bold text-indigo-700 text-sm uppercase tracking-wide">Full Essay Draft</h4>
+                                            <button
+                                                onClick={() => handleCopy(draft.fullText!, `copy-${draft.id}`)}
+                                                className="text-xs border border-slate-300 text-slate-600 px-2 py-1 rounded hover:bg-slate-50 flex items-center gap-1"
+                                            >
+                                                {copiedId === `copy-${draft.id}` ? <CheckIcon className="w-3 h-3 text-green-500"/> : <ClipboardIcon className="w-3 h-3" />}
+                                                {copiedId === `copy-${draft.id}` ? 'Copied' : 'Copy Full Essay'}
+                                            </button>
+                                        </div>
+                                        <p className="text-slate-700 whitespace-pre-wrap text-sm leading-relaxed border-t border-slate-100 pt-2">
+                                            {draft.fullText}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    order.map(type => {
+                                        const content = draft.parts[type];
+                                        if (!content) return null;
+                                        const uniqueId = `${draft.id}-${type}`;
+                                        return (
+                                            <div key={type} className="bg-white border border-slate-200 rounded p-4">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <h4 className="font-bold text-indigo-700 text-sm uppercase tracking-wide">{paragraphLabels[type]}</h4>
+                                                    <button
+                                                        onClick={() => handleCopy(content, uniqueId)}
+                                                        className="text-xs border border-slate-300 text-slate-600 px-2 py-1 rounded hover:bg-slate-50 flex items-center gap-1"
+                                                    >
+                                                        {copiedId === uniqueId ? <CheckIcon className="w-3 h-3 text-green-500"/> : <ClipboardIcon className="w-3 h-3" />}
+                                                        {copiedId === uniqueId ? 'Copied' : 'Copy'}
+                                                    </button>
+                                                </div>
+                                                <p className="text-slate-700 whitespace-pre-wrap text-sm leading-relaxed border-t border-slate-100 pt-2">{content}</p>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        )}
+                    </div>
+                );
+            })
+          ) : (
+            <div className="text-center py-12">
+                <p className="text-slate-500 text-lg mb-2">You haven't saved any essays yet.</p>
+                <p className="text-slate-400 text-sm">When you finish a paragraph, click "Finish & Save" to see it here.</p>
+            </div>
+          )}
+        </div>
+        <div className="p-4 bg-white border-t text-right">
+          <button onClick={onClose} className="bg-slate-100 text-slate-700 px-6 py-2 rounded-md hover:bg-slate-200 font-bold transition-colors">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default DraftHistoryModal;

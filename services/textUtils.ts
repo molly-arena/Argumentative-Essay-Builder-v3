@@ -1,0 +1,163 @@
+
+export const checkPunctuation = (text: string): boolean => {
+  const paragraphs = text.split('\n').filter(p => p.trim().length > 0);
+  if (paragraphs.length === 0) return true;
+  
+  const suffixes = ['.', '!', '?', '."', '!"', '?"', '.)', '!)', '?)', '...)', ').', ')!', ')?', '...', '..', '?!', '!?'];
+  return paragraphs.every(para => {
+    const trimmed = para.trim();
+    return suffixes.some(end => trimmed.endsWith(end));
+  });
+};
+
+export const cleanArrows = (text: string): string => text.replace(/➜\s?/g, '');
+
+export const getSentences = (text: string): string[] => {
+  if (!text) return [];
+  const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
+  
+  // Captures punctuation followed by an optional closing parenthesis, or an ellipsis optionally followed by a parenthesis
+  const regex = /(\.\.\.\)?|[.?!]\)?)(["\)]?\s*)/g;
+  let matches;
+  const splitPoints: number[] = [];
+  while ((matches = regex.exec(text)) !== null) {
+    const punctuationIndex = matches.index;
+    const endOfMatch = matches.index + matches[0].length;
+    const textBefore = text.slice(0, punctuationIndex);
+    const isInsideQuote = (textBefore.match(/"/g) || []).length % 2 !== 0;
+    if (isInsideQuote) continue;
+    
+    const remainingText = text.slice(endOfMatch).trimStart();
+    if (remainingText.length > 0) {
+      const firstChar = remainingText[0];
+      const isLowercase = firstChar === firstChar.toLowerCase() && firstChar !== firstChar.toUpperCase() && !/^[0-9]/.test(firstChar);
+      const chunkBeforePunct = text.slice(Math.max(0, punctuationIndex - 10), punctuationIndex + 1);
+      const isAbbrev = abbreviations.some(a => chunkBeforePunct.toLowerCase().endsWith(a.toLowerCase()));
+      if (!isLowercase && !isAbbrev) splitPoints.push(endOfMatch);
+    } else {
+      splitPoints.push(endOfMatch);
+    }
+  }
+  const sentences: string[] = [];
+  let lastStart = 0;
+  for (const point of splitPoints) {
+    sentences.push(text.slice(lastStart, point));
+    lastStart = point;
+  }
+  if (lastStart < text.length) sentences.push(text.slice(lastStart));
+  return sentences.filter(s => s.trim().length > 0);
+};
+
+export const PRONOUNS = new Set(['i', 'me', 'my', 'mine', 'myself', 'you', 'your', 'yours', 'yourself', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself', 'it', 'its', 'itself', 'we', 'us', 'our', 'ours', 'ourselves', 'they', 'them', 'their', 'theirs', 'themselves', 'who', 'whom', 'whose', 'which', 'what', 'this', 'that', 'these', 'those']);
+export const LINKING_VERBS = new Set(['am', 'is', 'are', 'was', 'were', 'be', 'being', 'been', 'seem', 'seems', 'seemed', 'become', 'becomes', 'became', 'look', 'looks', 'looked', 'feel', 'feels', 'felt', 'sound', 'sounds', 'sounded', 'taste', 'tastes', 'tasted']);
+export const CONTRACTIONS = new Set(['dont', "don't", 'its', "it's", 'cant', "can't", 'wont', "won't", 'isnt', "isn't", 'arent', "aren't", 'wasnt', "wasn't", 'werent', "weren't", 'havent', "haven't", 'hasnt', "hasn't", 'hadnt', "hadn't", 'doesnt', "doesn't", 'id', "i'd", 'youre', "you're", 'theyre', "they're", 'weve', "we've", 'couldnt', "couldn't", 'shouldnt', "shouldn't", 'wouldnt', "wouldn't", 'ive', "i've", 'youll', "you'll", 'theyll', "they'll", 'shell', "she'll", 'hell', "he'll", 'well', "we'll"]);
+export const STOP_WORDS = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'so', 'yet', 'if', 'because', 'since', 'while', 'although', 'though', 'to', 'for', 'of', 'with', 'by', 'from', 'about', 'as', 'into', 'like', 'through', 'after', 'over', 'between', 'out', 'against', 'during', 'without', 'before', 'under', 'around', 'among', ...PRONOUNS, ...LINKING_VERBS, ...CONTRACTIONS]);
+
+export const isProperNoun = (word: string, text: string, index: number): boolean => {
+    if (index <= 0) return false; 
+    const charBefore = text[index - 1];
+    const isStartOfSentence = charBefore === undefined || /[.!?]\s*$/.test(text.slice(Math.max(0, index - 3), index));
+    if (isStartOfSentence) return false;
+    return word[0] === word[0].toUpperCase() && word[0] !== word[0].toLowerCase();
+};
+
+export interface RepetitionMatch {
+    word: string;
+    indices: { start: number; end: number }[];
+}
+
+export const getIndicesForWord = (text: string, word: string): { start: number; end: number }[] => {
+    if (!text || !word) return [];
+    const escapedWord = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`\\b${escapedWord}\\b`, 'gi');
+    const indices: { start: number; end: number }[] = [];
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+        indices.push({ start: match.index, end: match.index + match[0].length });
+    }
+    return indices;
+};
+
+export const detectCommaSplices = (text: string): { start: number; end: number; suggestion: string; type: 'blue-highlight' }[] => {
+    const subjects = ['i', 'you', 'he', 'she', 'it', 'we', 'they', 'the author', 'the text', 'this'];
+    const escapedSubjects = subjects.map(s => s.replace(/ /g, '\\s+')).join('|');
+    const regex = new RegExp(`(\\b\\w+\\b)\\s*,\\s*(${escapedSubjects})\\s+(\\b\\w+\\b)`, 'gi');
+    const results: { start: number; end: number; suggestion: string; type: 'blue-highlight' }[] = [];
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+        const commaIndex = match.index + match[1].length;
+        results.push({
+            start: commaIndex,
+            end: commaIndex + 1,
+            suggestion: "Possible comma splice. Try using a period, a semicolon, or adding a word like 'and' or 'but' after the comma.",
+            type: 'blue-highlight'
+        });
+    }
+    return results;
+};
+
+export const detectCommonErrors = (text: string): { start: number; end: number; suggestion: string; type: 'red-highlight' | 'yellow-highlight' | 'blue-highlight' }[] => {
+    const errors: { start: number; end: number; suggestion: string; type: 'red-highlight' | 'yellow-highlight' | 'blue-highlight' }[] = [];
+    
+    const homophones: Record<string, string> = {
+        'their': "Did you mean 'there' (place) or 'they're' (they are)?",
+        'there': "Did you mean 'their' (belongs to them) or 'they're' (they are)?",
+        "they're": "Did you mean 'their' or 'there'?",
+        'your': "Did you mean 'you're' (you are)?",
+        "you're": "Did you mean 'your' (belongs to you)?",
+        'its': "Did you mean 'it's' (it is)?",
+        "it's": "Did you mean 'its' (belongs to it)?",
+        'to': "Did you mean 'too' (also/excessive) or 'two' (number)?",
+        'too': "Did you mean 'to' or 'two'?",
+        'two': "Did you mean 'to' or 'too'?"
+    };
+
+    Object.entries(homophones).forEach(([word, suggestion]) => {
+        getIndicesForWord(text, word).forEach(idx => {
+            errors.push({ ...idx, suggestion, type: 'yellow-highlight' });
+        });
+    });
+
+    const doubleRegex = /\b(\w+)\s+\1\b/gi;
+    let dMatch;
+    while ((dMatch = doubleRegex.exec(text)) !== null) {
+        errors.push({
+            start: dMatch.index,
+            end: dMatch.index + dMatch[0].length,
+            suggestion: `Double word found: '${dMatch[1]}'. Delete one!`,
+            type: 'red-highlight'
+        });
+    }
+
+    return errors;
+};
+
+export const findRepeatedWords = (text: string): RepetitionMatch[] => {
+    if (!text) return [];
+    const lowerText = text.toLowerCase();
+    const tokens = lowerText.match(/\b[\w']+\b/g) || [];
+    const counts = new Map<string, number>();
+    for (let len = 1; len <= 3; len++) {
+        for (let i = 0; i <= tokens.length - len; i++) {
+            const phrase = tokens.slice(i, i + len).join(' ');
+            if (len === 1) {
+                if (phrase.length <= 2 || STOP_WORDS.has(phrase)) continue;
+                const originalIndex = text.toLowerCase().indexOf(phrase);
+                if (originalIndex !== -1 && isProperNoun(phrase, text, originalIndex)) continue;
+            }
+            if (len > 1 && tokens.slice(i, i + len).every(t => STOP_WORDS.has(t))) continue;
+            counts.set(phrase, (counts.get(phrase) || 0) + 1);
+        }
+    }
+    const repeats = Array.from(counts.entries()).filter(([_, count]) => count > 1).map(([phrase]) => phrase).sort((a, b) => b.split(' ').length - a.split(' ').length || b.length - a.length);
+    const finalPhrases: string[] = [];
+    for (const phrase of repeats) {
+        if (!finalPhrases.some(existing => existing.includes(phrase))) finalPhrases.push(phrase);
+    }
+    const result: RepetitionMatch[] = [];
+    finalPhrases.forEach(phrase => {
+        const indices = getIndicesForWord(text, phrase);
+        if (indices.length > 1) result.push({ word: phrase, indices });
+    });
+    return result.sort((a, b) => b.word.split(' ').length - a.word.split(' ').length);
+};
