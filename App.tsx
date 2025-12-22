@@ -5,6 +5,7 @@ import DraftHistoryModal from './components/DraftHistoryModal';
 import OutlineHistoryModal from './components/OutlineHistoryModal';
 import WelcomeScreen from './components/WelcomeScreen';
 import OutlineBuilder from './components/OutlineBuilder';
+import { SpeakerWaveIcon } from './components/icons';
 import { 
     content, 
     counterArgumentSteps, 
@@ -449,9 +450,26 @@ const App: React.FC = () => {
     };
 
     return (
-        <div className="flex flex-col h-screen bg-slate-100 overflow-hidden">
+        <div className="flex flex-col h-screen bg-slate-100 overflow-hidden relative">
             <DraftHistoryModal isOpen={showHistoryModal} onClose={() => setShowHistoryModal(false)} drafts={savedDrafts} />
             <OutlineHistoryModal isOpen={showOutlineModal} onClose={() => setShowOutlineModal(false)} outlines={savedOutlines} />
+            
+            {currentView !== 'welcome' && (
+                <div className="fixed top-4 right-4 z-[100] pointer-events-auto">
+                    <button 
+                        onClick={() => {
+                            const next = !autoAudio;
+                            setAutoAudio(next);
+                            if (!next) stopSpeech();
+                        }}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-black shadow-lg transition-all border ${autoAudio ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700' : 'bg-white text-indigo-600 border-indigo-200 hover:bg-indigo-50'}`}
+                    >
+                        <SpeakerWaveIcon className="w-4 h-4" />
+                        {autoAudio ? 'STOP READ-ALOUD' : 'START READ-ALOUD'}
+                    </button>
+                </div>
+            )}
+
             {currentView === 'welcome' && <WelcomeScreen onNavigate={(view) => setCurrentView(view)} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} />}
             {currentView === 'outline' && <OutlineBuilder onBack={() => setCurrentView('welcome')} onComplete={() => setCurrentView('essay')} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} />}
             {currentView === 'essay' && (

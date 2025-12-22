@@ -167,8 +167,15 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
   };
 
   const renderContent = () => {
-    // Split text by pick-one groups, links, formatting, OR words
-    const parts = processedText.split(/(\({1,2}pick one:.+?\)\)|link_thesaurus|_[^_]+_|__[^_]+__|[a-zA-Z0-9'-_~]+)/i); 
+    // Regex explained: 
+    // 1. _{2,} matches multiple underscores (blanks)
+    // 2. link_thesaurus matches the special link token
+    // 3. __[^_]+__ matches double-underscore bold text
+    // 4. _[^_]+_ matches single-underscore italic text
+    // 5. pick-one matches interactive choices
+    // 6. placeholder_... matches interactive placeholder words
+    // 7. [a-zA-Z0-9'-~]+ matches standard words (excluding _)
+    const parts = processedText.split(/(_{2,}|link_thesaurus|__[^_]+__|_[^_]+_|\({1,2}pick one:.+?\)\)|placeholder_[a-zA-Z0-9~]+|[a-zA-Z0-9'-~]+)/i); 
     let firstWordFound = false;
     
     return parts.map((part, index) => {
@@ -181,6 +188,12 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                     thesaurus.com ↗
                 </a>
             );
+        }
+
+        // Blanks (multiple underscores)
+        if (/^_{2,}$/.test(part)) {
+            firstWordFound = true; // Blanks act as a word for sentence capitalization purposes
+            return <span key={index}>{part}</span>;
         }
 
         // Italic: _text_
@@ -224,7 +237,6 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
             displayWord = part.substring(12).replace(/~/g, ' ');
         }
 
-        if (/^_+$/.test(displayWord)) firstWordFound = true;
         const isWordToken = /^[a-zA-Z0-9]/.test(displayWord);
         if (isWordToken && !firstWordFound) {
             displayWord = capitalize(displayWord);
