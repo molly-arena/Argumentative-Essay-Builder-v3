@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
@@ -209,7 +208,7 @@ const App: React.FC = () => {
 
     const handleSaveAndMenu = () => {
         const cleaned = cleanArrows(draftText);
-        if (currentParagraphType) {
+        if (currentParagraphType && writingMode === 'type') {
             const updated = saveParagraphToDraft(currentEssayId, currentParagraphType, cleaned);
             setSavedDrafts(updated);
         }

@@ -1,4 +1,3 @@
-
 export const checkPunctuation = (text: string): boolean => {
   const paragraphs = text.split('\n').filter(p => p.trim().length > 0);
   if (paragraphs.length === 0) return true;
@@ -48,9 +47,20 @@ export const getSentences = (text: string): string[] => {
   return sentences.filter(s => s.trim().length > 0);
 };
 
+export const findCapitalizationIndices = (text: string): { start: number; end: number }[] => {
+    // Regex for end punctuation (including versions with quotes/parentheses), followed by spaces, and any single character
+    const regex = /([.?!](?:\)?|["']?)*)\s*./g;
+    const results: { start: number; end: number }[] = [];
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+        results.push({ start: match.index, end: match.index + match[0].length });
+    }
+    return results;
+};
+
 export const PRONOUNS = new Set(['i', 'me', 'my', 'mine', 'myself', 'you', 'your', 'yours', 'yourself', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself', 'it', 'its', 'itself', 'we', 'us', 'our', 'ours', 'ourselves', 'they', 'them', 'their', 'theirs', 'themselves', 'who', 'whom', 'whose', 'which', 'what', 'this', 'that', 'these', 'those']);
 export const LINKING_VERBS = new Set(['am', 'is', 'are', 'was', 'were', 'be', 'being', 'been', 'seem', 'seems', 'seemed', 'become', 'becomes', 'became', 'look', 'looks', 'looked', 'feel', 'feels', 'felt', 'sound', 'sounds', 'sounded', 'taste', 'tastes', 'tasted']);
-export const CONTRACTIONS = new Set(['dont', "don't", 'its', "it's", 'cant', "can't", 'wont', "won't", 'isnt', "isn't", 'arent', "aren't", 'wasnt', "wasn't", 'werent', "weren't", 'havent', "haven't", 'hasnt', "hasn't", 'hadnt', "hadn't", 'doesnt', "doesn't", 'id', "i'd", 'youre', "you're", 'theyre', "they're", 'weve', "we've", 'couldnt', "couldn't", 'shouldnt', "shouldn't", 'wouldnt', "wouldn't", 'ive', "i've", 'youll', "you'll", 'theyll', "they'll", 'shell', "she'll", 'hell', "he'll", 'well', "we'll"]);
+export const CONTRACTIONS = new Set(['dont', "don't", 'its', "it's", 'cant', "can't", 'wont', "won't", 'isnt', "isn't", 'arent', "aren't", 'wasnt', "wasn't", 'werent', "weren't", 'havent', "haven't", 'hasnt', "hasn't", 'hadnt', "hadn't", 'doesnt', "doesnt", 'id', "i'd", 'youre', "you're", 'theyre', "they're", 'weve', "we've", 'couldnt', "couldn't", 'shouldnt', "shouldn't", 'wouldnt', "wouldn't", 'ive', "i've", 'youll', "you'll", 'theyll', "they'll", 'shell', "she'll", 'hell', "he'll", 'well', "we'll"]);
 export const STOP_WORDS = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'so', 'yet', 'if', 'because', 'since', 'while', 'although', 'though', 'to', 'for', 'of', 'with', 'by', 'from', 'about', 'as', 'into', 'like', 'through', 'after', 'over', 'between', 'out', 'against', 'during', 'without', 'before', 'under', 'around', 'among', ...PRONOUNS, ...LINKING_VERBS, ...CONTRACTIONS]);
 
 export const isProperNoun = (word: string, text: string, index: number): boolean => {

@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 import { SpeakerWaveIcon } from './icons';
@@ -168,11 +167,34 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
   };
 
   const renderContent = () => {
-    // Split text by pick-one groups OR words (alphanumeric, dashes, underscores, and glossary tildes)
-    const parts = processedText.split(/(\({1,2}pick one:.+?\)\)|[a-zA-Z0-9'-_~]+)/i); 
+    // Split text by pick-one groups, links, formatting, OR words
+    const parts = processedText.split(/(\({1,2}pick one:.+?\)\)|link_thesaurus|_[^_]+_|__[^_]+__|[a-zA-Z0-9'-_~]+)/i); 
     let firstWordFound = false;
     
     return parts.map((part, index) => {
+        if (!part) return null;
+
+        // Thesaurus link
+        if (part === 'link_thesaurus') {
+            return (
+                <a key={index} href="https://www.thesaurus.com" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-bold hover:underline mx-1">
+                    thesaurus.com ↗
+                </a>
+            );
+        }
+
+        // Italic: _text_
+        if (part.startsWith('_') && part.endsWith('_') && !part.startsWith('__')) {
+            const inner = part.slice(1, -1);
+            return <i key={index} className="italic">{inner}</i>;
+        }
+
+        // Extra Bold: __text__
+        if (part.startsWith('__') && part.endsWith('__')) {
+            const inner = part.slice(2, -2);
+            return <b key={index} className="font-black text-indigo-950">{inner}</b>;
+        }
+
         const pickOneMatch = part.match(/\({1,2}pick one:\s*(.+?)\)\)/i);
         if (pickOneMatch) {
             const optionsString = pickOneMatch[1];
@@ -216,10 +238,6 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         const essayComps = ['topic', 'claim', 'reason', 'thesis', 'someone'];
         const descriptivePlaceholders = ['idea', 'detail', 'similar idea', 'flaw', 'restate key point from quote'];
         
-        // A word is interactive if it has a definition AND:
-        // - It's NOT a core essay component (always show glossary for other words)
-        // - OR it IS explicitly marked as a placeholder (via placeholder_ prefix)
-        // - OR it IS one of the specific descriptive placeholders
         const isDescriptive = descriptivePlaceholders.includes(lower);
         const shouldInteractive = !!definition && (!essayComps.includes(lower) || isPlaceholder || isDescriptive);
 

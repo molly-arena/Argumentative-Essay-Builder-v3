@@ -1,4 +1,3 @@
-
 import { ParagraphContent, ParagraphType, Step, AnalysisStrategy } from '../types';
 
 const analysisStrategies: AnalysisStrategy[] = [
@@ -238,6 +237,12 @@ const counterQuoteStems = [
     { stem: 'Critics of this view often claim that "______________" (Text #, line #).' }
 ];
 
+const capitalizationCheckStep: Step = { 
+  id: 'capitalization_check', 
+  title: 'Capitalization', 
+  instruction: 'All complete sentences start with a capital letter. Check whether you need to capitalize any of these letters.\n\nIf you skip this step, the other checking steps may not work correctly.' 
+};
+
 const flowCheckStep: Step = { 
   id: 'flow_check', 
   title: 'Check the Flow', 
@@ -246,7 +251,7 @@ const flowCheckStep: Step = {
 const repetitionCheckStep: Step = { id: 'repetition_check', title: 'Check for Repetitiveness', instruction: 'Let\'s check your draft for words that are repeated too often.' };
 const argumentativeCheckStep: Step = { id: 'argumentative_check', title: 'Check Argumentative Details', instruction: 'Check that you have quotation marks before AND after every quote you used, and check that you cited where each quote came from.' };
 
-const checkingSequence = [argumentativeCheckStep, flowCheckStep, repetitionCheckStep];
+const checkingSequence = [capitalizationCheckStep, argumentativeCheckStep, flowCheckStep, repetitionCheckStep];
 
 export const standardEvidence3Steps: Step[] = [
     { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Introduce your third piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
@@ -398,7 +403,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
   conclusion: {
     title: 'Conclusion Paragraph',
     steps: [
-      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, restate your thesis but in a new way. Try not to use the exact same wording.", acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ { purpose: "Start with a transition", stems: [{ stem: "In the final analysis," }, { stem: "All things considered," }, { stem: "In a word," }, { stem: "Ultimately," }, { stem: "In summary," }] }, { purpose: "Ways to reword your claim", stems: [ { stem: "Switch the first and second half of the sentence." }, { stem: "Replace some words with synonyms." }, { stem: "Instead of an adjective phrase, use a verb phrase." }, { stem: "Instead of a verb phrase, use an adjective phrase." } ] } ] },
+      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ { purpose: "Start with a transition", stems: [{ stem: "In the final analysis," }, { stem: "All things considered," }, { stem: "In a word," }, { stem: "Ultimately," }, { stem: "In summary," }] }, { purpose: "Ways to reword your claim", stems: [ { stem: "_Strategy 1: Use Synonyms_\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing. link_thesaurus\n\n*   _Example:_ Instead of saying \"_beneficial_,\" you could say \"_valuable_\" or \"_helpful_.\"" }, { stem: "_Strategy 2: Switch the Halves_\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n*   _Example:_ If you wrote \"_Reason A and Reason B show that Claim C is true_,\" try starting with the claim: \"_Claim C is definitely true because of Reason A and Reason B_.\"" }, { stem: "_Strategy 3: Change the Sentence Structure_\nIf you used one long sentence, try two shorter ones. Or, use a different \"connector\" word (like _since_, _because_, or _due to_)." } ] } ] },
       { id: 'restate_points', title: 'Restate Main Points', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [{ stem: "This is because ..." }, { stem: "In support of that, ..." }, { stem: "This is evident since ..." }, { note: "State what your reason was.", stem: "Why? Well, ..." }, { stem: "This is due to the fact that ..." }, { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ..." }, { stem: "After all, ..." }] }] },
       { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer one of these questions", stems: [{ stem: "Why does the placeholder_topic, or your point of view on it, matter?" }, { stem: "What bad things would happen if people don't pay attention to your points?" }, { stem: "What good things would happen if people did pay attention to your points?" }, { stem: "What action should people, or some group of people, take in response to you?" }, { stem: "What bigger issue in the world do your points connect to?" }] }] },
       ...checkingSequence
