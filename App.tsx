@@ -369,7 +369,7 @@ const App: React.FC = () => {
 
     const handleJumpToChecking = () => {
         if (!paragraphContent) return;
-        const checkIdx = paragraphContent.findIndex(s => s.id === 'argumentative_check');
+        const checkIdx = paragraphContent.findIndex(s => s.id === 'capitalization_check');
         if (checkIdx >= 0) {
             setCurrentStepIndex(checkIdx);
             setIsCheckingFlow(true);

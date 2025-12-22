@@ -197,7 +197,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       }
 
       if (writingMode === 'handwrite') {
-          if (step?.id === 'capitalization_check') return "Check that you capitalized the first letter of every sentence, after these punctuation marks:\n. \n!\n? \n.)\n!) ?)";
+          if (step?.id === 'capitalization_check') return "Check that you capitalized the first letter of every sentence, after these punctuation marks:\n.\n!\n?\n.)\n!)\n?)";
           if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition there to help the sentence connect to the sentence before it?";
           if (step?.id === 'repetition_check') return "Look for words you've used too many times in your notebook. If you find any, try using a different word or changing how the sentence is written.";
           if (step?.id === 'argumentative_check') return "Check your paper for quotation marks. You need them before AND after every quote. Also, make sure you wrote down where each quote came from.";
