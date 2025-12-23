@@ -6,10 +6,10 @@ const analysisStrategies: AnalysisStrategy[] = [
     description: "Make clear what something means in the quote.",
     subStrategies: [
       {
-        name: "explain a process (identify the steps or parts of doing something that was mentioned in the quote or that helps to understand the quote)",
+        name: "explain a process (the steps or parts of doing something that was mentioned in the quote or that helps to understand the quote)",
         description: "",
         stems: [
-          "placeholder_topic involves ____.",
+          "placeholder_topic involves the following steps: ____.",
           "Important parts of the placeholder_topic process include ____.",
           "To understand how placeholder_topic works, one must first recognize that ____."
         ]
@@ -122,10 +122,10 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "state an emotional reaction to the evidence",
         description: "",
         stems: [
-          "This fact is ___ [choose a word like upsetting, exciting, frightening, comforting, disturbing] because ___.",
+          "This fact is placeholder_emotion~being~caused because ___.",
           "That idea is unfair because ___.",
           "___ is the only fair way to handle ___.",
-          "Anyone who hears this should feel ___ [choose a word like worried, angry, grateful, happy] since ___."
+          "Anyone who hears this should feel placeholder_emotion since ___."
         ]
       },
       {
@@ -134,7 +134,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           "It is clear that ___.",
           "We can conclude that ___.",
-          "The answer is obvious: ___ (claim) because ___ (why the evidence shows that)."
+          "The answer is obvious: placeholder_claim because ___ (why the evidence shows that)."
         ]
       },
       {
@@ -142,7 +142,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           "placeholder_detail matters because ___.",
-          "So what? Well, … (show why it matters).",
+          "So what? Well, ____. (Show why it matters.)",
           "Though this may seem like a small point, it is very important because ___.",
           "On a deeper level, this means that ___."
         ]
@@ -157,11 +157,11 @@ const rebuttalSuggestions = [
         { stem: "The point may appear plausible, but in fact ___." },
         { stem: "While this position is popular, it is not supported by facts such as ___." },
         { stem: "At first glance, this view seems convincing, but ___." },
-        { stem: "If that feels ((pick one: too good to be true / unconvincing / off-base)), that’s because _____." }
+        { stem: "If that feels placeholder_pick~a_flaw, that’s because _____." }
     ]},
     { purpose: "Partly wrong / missing something", stems: [
         { stem: "What placeholder_someone's argument overlooks is that ___." },
-        { stem: "Although part of this claim is valid, it suffers from a placeholder_flaw: specifically, ___." },
+        { stem: "Although part of this claim is valid, it suffers from a flaw: specifically, placeholder_flaw." },
         { stem: "This belief rests on the incorrect assumption that ___, when really, ___." },
         { stem: "placeholder_someone contradicts themselves here: ___ and ____ can’t both be true." }
     ]},
@@ -439,40 +439,21 @@ export const glossary: Record<string, string> = {
     "thus": "As a result or consequence of this; therefore.",
     "sprung up": "Appeared or developed suddenly.",
     "someone": "The author, speaker, or source of a quote.",
-    "endorses": "Agrees with, supports.",
-    "cites": "Points out."
-    "position": "Opinion, claim.",
     "advocates": "Publicly recommends or supports a particular cause or policy.",
-    "significant": "Important, meaningful.",
     "plausible": "Something that seems reasonable or probable, but might not be true.",
     "flaw": "A mistake, weak spot, or problem in an argument.",
     "idea": "Replace with an idea from an earlier quote.",
     "detail": "Idea, fact, or statement in an earlier quote.",
     "similar idea": "Replace with a similar idea from the quote you just added.",
     "relevant": "Appropriate or connected to the topic.",
-    "indicates": "Shows, points out.",
-    "credible": "Able to be believed, trustworthy.",
-    "inevitably": "Definitely, no matter what, in a way that can't be prevented",
     "compelling": "Convincing or powerful.",
     "instance": "An example or case of something.",
-    "contradicts": "Goes against, says the opposite of.",
-    "rests on": "Is based on.", 
-    "emotion being caused": "Replace with a word like upsetting, exciting, frightening, comforting, disturbing, etc.",
-    "emotion": "Replace with a word like like worried, angry, grateful, happy.",
-    "maintains that": "States and keeps stating.", 
-    "naysayer": "Person who disagrees.",
-    "justification": "Reason, explanation of why something is true", 
     "case in point": "A strong example.",
     "tantamount to": "Almost the same as.",
     "convey": "To communicate or make an idea known.",
-    "ensue": "Follow, happen because of.",
-    "plainly": "Obviously, clearly.",
     "evident": "Plain or obvious; clearly seen or understood.",
      "number": "Replace with a number.",
      "word": "Replace with a word from the quote.",
-     "appreciated": "Seen and understood.",
-     "grasp": "Understand, get.",     
-     "pick a flaw": "Choose one: too good to be true / unconvincing / off-base",
      "consequence or result": "Replace with something that happens BECAUSE of the quoted detail. What did/can it cause or lead to?",
     "restate key point from quote": "Replace this with the main idea of the quote you just used, but in your own words."
 };

@@ -168,14 +168,14 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
 
   const renderContent = () => {
     // Regex explained: 
-    // 1. _{2,} matches multiple underscores (blanks)
+    // 1. (_{2,}) matches multiple underscores (blanks)
     // 2. link_thesaurus matches the special link token
     // 3. __[^_]+__ matches double-underscore bold text
     // 4. _[^_]+_ matches single-underscore italic text
     // 5. pick-one matches interactive choices
     // 6. placeholder_... matches interactive placeholder words
-    // 7. [a-zA-Z0-9'-~]+ matches standard words (excluding _)
-    const parts = processedText.split(/(_{2,}|link_thesaurus|__[^_]+__|_[^_]+_|\({1,2}pick one:.+?\)\)|placeholder_[a-zA-Z0-9~]+|[a-zA-Z0-9'-~]+)/i); 
+    // 7. [a-zA-Z0-9'-~%]+ matches standard words (excluding _) - added % to word chars
+    const parts = processedText.split(/(_{2,}|link_thesaurus|__[^_]+__|_[^_]+_|\({1,2}pick one:.+?\)\)|placeholder_[a-zA-Z0-9~]+|[a-zA-Z0-9'-~%]+)/i); 
     let firstWordFound = false;
     
     return parts.map((part, index) => {
