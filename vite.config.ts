@@ -5,7 +5,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({ mode }) => {
   // Load env file based on `mode` in the current working directory.
   // The third parameter '' allows loading variables without the VITE_ prefix if they exist.
-  const env = loadEnv(mode, process.cwd(), '');
+  // Cast 'process' to 'any' to bypass missing @types/node in the environment for process.cwd()
+  const env = loadEnv(mode, (process as any).cwd(), '');
   
   return {
     plugins: [react()],

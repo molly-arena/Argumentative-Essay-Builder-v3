@@ -39,7 +39,8 @@ const analysisStrategies: AnalysisStrategy[] = [
           "placeholder_detail would be like ___, because ___.",
           "placeholder_detail is tantamount to ____.",
           "____ is just as bad as if ___.",
-          "Think of it like this: ____."
+          "Think of it like this: ____.",
+          "In other words, this demonstrates that ___."
         ]
       },
       {
@@ -76,7 +77,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
            "In contrast to the earlier suggestion that ___, this makes the point that ___.",
            "Unlike placeholder_someone, the fact that ___ indicates ___.",
-           "Although it may have seemed like ____, now it is evident that ____."
+           "Although it may have seemed like ____, now it is apparent that ____."
         ]
       },
       {
@@ -111,11 +112,17 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           "Because of this, placeholder_consequence~or~result.",
-          "This will inevitably lead to placeholder_consequence~or~result).",
+          "This will inevitably lead to placeholder_consequence~or~result.",
+          "Right away, the result will be placeholder_consequence~or~result, and as time goes on, the effect will ((pick one: increase / decrease / worsen / escalate / improve)) because ___.",
           "Eventually, placeholder_consequence~or~result will ensue.",
-          "The end result was that placeholder_consequence~or~result.",
+          "The end result ((pick one: was / is / will be)) that placeholder_consequence~or~result.",
           "Most predict that this will have an impact on placeholder_consequence~or~result.",
-          "This will have consequences such as placeholder_consequence~or~result."
+          "This will have consequences such as placeholder_consequence~or~result.",
+          "placeholder_group~of~people will face detrimental outcomes, because ___.",
+          "A bonus of the decision ((pick one: was / is / will be)) that placeholder_consequence~or~result.",
+          "Unintended side effects of placeholder_idea ((pick one: included / include / may include)) placeholder_consequence~or~result.",
+          "Not enough people are paying attention to how ((pick one: positive / negative)) this could be due to placeholder_consequence~or~result.",
+          "This will benefit placeholder_group~of~people because ___."
         ]
       },
       {
@@ -125,7 +132,8 @@ const analysisStrategies: AnalysisStrategy[] = [
           "This fact is placeholder_emotion~being~caused because ___.",
           "That idea is unfair because ___.",
           "___ is the only fair way to handle ___.",
-          "Anyone who hears this should feel placeholder_emotion since ___."
+          "Anyone who hears this should feel placeholder_emotion since ___.",
+          "Can you believe that? placeholder_idea is so shocking because ___."
         ]
       },
       {
@@ -134,7 +142,9 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           "It is clear that ___.",
           "We can conclude that ___.",
-          "The answer is obvious: placeholder_claim because ___ (why the evidence shows that)."
+          "Details like placeholder_detail establish the truth of placeholder_claim in that ___.",
+          "Could anyone now argue that placeholder_counterargument is true? No, because ___.",
+          "The answer is obvious: placeholder_claim because ___."
         ]
       },
       {
@@ -142,9 +152,11 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           "placeholder_detail matters because ___.",
-          "So what? Well, ____. (Show why it matters.)",
+          "So what? Well, placeholder_why~it~matters.",
           "Though this may seem like a small point, it is very important because ___.",
-          "On a deeper level, this means that ___."
+          "On a deeper level, this means that ___.",
+          "The impact on placeholder_group~of~people will be especially significant, considering that ___.",
+          "For placeholder_group~of~people, this means ___."
         ]
       }
     ]
@@ -350,7 +362,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
   introduction: {
     title: 'Introduction Paragraph',
     steps: [
-      { id: 'hook', title: 'Hook Your Reader', instruction: "Let's start with a hook to grab your reader's attention. A good hook makes someone want to keep reading.", acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [ { purpose: "Ask an interesting question", stems: [{ stem: "What if ___?" }, { stem: "Have you ever considered ___?" }, { stem: "Where should we draw the line between ___ and ___?" }] }, { purpose: "Make a strong statement", stems: [{ stem: "___ does more harm than good." }, { stem: "It's not about ___, it's about ___." }, { stem: "___ will never happen unless ___." }] }, { purpose: "Use a surprising fact or statistic", stems: [{ stem: "Shocking though it may seem, ___% of people ___." }, { stem: "Nearly ___% of ___ will never ___." }, { stem: "Each year, over # ___ people will ___." }] }, { purpose: "Tell a mini-story (anecdote)", stems: [{ stem: "One day, I..." }, { stem: "The first time I..." }, { stem: "I can still remember the exact moment when..." }] }, { purpose: "Describe the current situation or an imagined future", stems: [{ stem: "Imagine a world where ___." }, { stem: "Wouldn't it be nice if ___?" }, { stem: "Picture this: ___." }] } ] },
+      { id: 'hook', title: 'Hook Your Reader', instruction: "Let's start with a hook to grab your reader's attention. A good hook makes someone want to keep reading.", acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [ { purpose: "Ask an interesting question", stems: [{ stem: "What if ___?" }, { stem: "Have you ever considered ___?" }, { stem: "Where should we draw the line between ___ and ___?" }] }, { purpose: "Make a strong statement", stems: [{ stem: "___ does more harm than good." }, { stem: "It's not about ___, it's about ___." }, { stem: "___ will never happen unless ___." }] }, { purpose: "Use a surprising fact or statistic", stems: [{ stem: "Shocking though it may seem, placeholder_number % of people ___." }, { stem: "Nearly placeholder_number % of ___ will never ___." }, { stem: "Each year, over placeholder_number people will ___." }] }, { purpose: "Tell a mini-story (anecdote)", stems: [{ stem: "One day, I..." }, { stem: "The first time I..." }, { stem: "I can still remember the exact moment when..." }] }, { purpose: "Describe the current situation or an imagined future", stems: [{ stem: "Imagine a world where ___." }, { stem: "Wouldn't it be nice if ___?" }, { stem: "Picture this: ___." }] } ] },
       { id: 'bridge_background', title: 'Bridge Part 1: Background Info', instruction: "Great start. Now, let's build the bridge to your thesis. First, provide some necessary background information. What does your reader need to know to understand the topic?", acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Give background information", stems: [ { stem: "The definition of placeholder_topic is ___." }, { stem: "placeholder_topic means ___." }, { stem: "The history of placeholder_topic includes ___." }, { stem: "Over time, ___.", note: "State how something has changed or stayed the same over the years." }, { stem: "It is vital to remember that ___.", note: "State an important fact about the topic." } ] } ] },
       { id: 'bridge_debate', title: 'Bridge Part 2: Sum Up the Debate', instruction: "Next, identify the topic that people are arguing about; point out what is being debated.", acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Sum up the debate", stems: [ { stem: "In conversations about placeholder_topic, a noteworthy dispute is ___." }, { stem: "In the field of placeholder_topic, there is dissension over ___." }, { stem: "In discussions of placeholder_topic, a perennial debate has been ___." }, { stem: "Recently, controversy has sprung up about placeholder_topic." } ] } ] },
       { id: 'bridge_counter', title: 'Bridge Part 3: Introduce the Counterargument', instruction: "Now, specifically introduce the side you're going to argue against. What is their main claim?", acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Introduce the counterargument", stems: [{ stem: "A common misconception is that..." }, { stem: "One common stance is..." }, { stem: "There are those who feel..." }, { stem: "Some insist..." }] } ] },
@@ -382,7 +394,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
     steps: [
        { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful)) is ____." },
-        { stem: "Furthermore, placeholder_topic proves to be ((pick one: harmful / helpful)) in that ____." },
+        { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____." },
         { stem: "Another point to consider is how placeholder_topic is ((pick one: harmful / helpful)) specifically because ____." }
        ] }] },
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
@@ -404,7 +416,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
     steps: [
       { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ { purpose: "Start with a transition", stems: [{ stem: "In the final analysis," }, { stem: "All things considered," }, { stem: "In a word," }, { stem: "Ultimately," }, { stem: "In summary," }] }, { purpose: "Ways to reword your claim", stems: [ { stem: "__Strategy 1: Use Synonyms__\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing. link_thesaurus\n\n*   __Example:__ Instead of saying \"_beneficial_,\" you could say \"_valuable_\" or \"_helpful_.\"" }, { stem: "__Strategy 2: Switch the Halves__\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n*   __Example:__ If you wrote \"_Reason A and Reason B show that Claim C is true_,\" try starting with the claim: \"_Claim C is definitely true because of Reason A and Reason B_.\"" }, { stem: "__Strategy 3: Change the Sentence Structure__\nIf you used one long sentence, try two shorter ones. Or, use a different \"connector\" word (like _since_, _because_, or _due to_)." } ] } ] },
       { id: 'restate_points', title: 'Restate Main Points', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [{ stem: "This is because ..." }, { stem: "In support of that, ..." }, { stem: "This is evident since ..." }, { note: "State what your reason was.", stem: "Why? Well, ..." }, { stem: "This is due to the fact that ..." }, { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ..." }, { stem: "After all, ..." }] }] },
-      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer one of these questions", stems: [{ stem: "Why does the placeholder_topic, or your point of view on it, matter?" }, { stem: "What bad things would happen if people don't pay attention to your points?" }, { stem: "What good things would happen if people did pay attention to your points?" }, { stem: "What action should people, or some group of people, take in response to you?" }, { stem: "What bigger issue in the world do your points connect to?" }] }] },
+      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer one of these questions", stems: [{ stem: "Placeholder_topic matters deeply because ___." }, { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___." }, { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result." }, { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea." }, { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. " }, { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone." }, { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___."}, { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result." }, { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all." }, { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere." }, { stem: "I urge that we immediately placeholder_suggested~action so that ___." }, { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___." }, { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead." }, { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea." }, { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___." }, { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___." }] }] },
       ...checkingSequence
     ],
   },
@@ -420,40 +432,88 @@ export const flowCheckQuestions = [
 ];
 
 export const glossary: Record<string, string> = {
-    "topic": "The general subject of the essay (e.g., 'school uniforms' or 'climate change').",
-    "claim": "Your main argument or position. What you are trying to prove.",
-    "thesis": "A single sentence that states your claim and main reasons.",
-    "reason": "Why your claim is true. A main point that supports your argument.",
-    "evidence": "Facts, quotes, or details from a text that support your reason.",
-    "analysis": "Your explanation of how the evidence supports your reason.",
-    "counterargument": "An argument that disagrees with your claim (the other side).",
-    "rebuttal": "Your response to the counterargument, explaining why it is wrong or weak.",
-    "transition": "A word or phrase that connects ideas smoothly.",
-    "controversy": "A public disagreement or heated discussion.",
-    "noteworthy": "Interesting, significant, or worth noting.",
-    "dispute": "A disagreement, argument, or debate.",
-    "dissension": "Disagreement that leads to discord.",
-    "perennial": "Lasting or existing for a long or apparently infinite time; enduring or continually recurring.",
-    "misconception": "A view or opinion that is incorrect because it is based on faulty thinking or understanding.",
-    "stance": "The attitude of a person or organization toward something; a standpoint.",
-    "thus": "As a result or consequence of this; therefore.",
-    "sprung up": "Appeared or developed suddenly.",
-    "someone": "The author, speaker, or source of a quote.",
-    "advocates": "Publicly recommends or supports a particular cause or policy.",
-    "plausible": "Something that seems reasonable or probable, but might not be true.",
-    "flaw": "A mistake, weak spot, or problem in an argument.",
+    "topic": "Replace with the general subject of the essay (e.g., 'school uniforms' or 'climate change').",
+    "claim": "Replace with your main argument or opinion; what you are trying to prove.",
+    "thesis": "a sentence or two that states your claim and main reasons.",
+    "reason": "Replace with a reason your claim is true. A reason is a main point that is based on more than 1 piece of evidence.",
+    "evidence": "facts, quotes, or details from a text that support your reason",
+    "analysis": "your explanation of how the evidence supports your reason",
+    "counterargument": "Replace with an argument that disagrees with your claim (what the other side says).",
+    "rebuttal": "your response to the counterargument, explaining why it is wrong or weak",
+    "transition": "a word or phrase that connects ideas smoothly",
+    "controversy": "a public disagreement or heated discussion",
+    "noteworthy": "interesting, important, or worth noting",
+    "dispute": "a disagreement, argument, or debate",
+    "eventually": "over a long time, after a while, little by little",
+    "ensue": "happen because of, follow.",
+    "dissension": "disagreement and debate",
+    "perennial": "lasting or existing for a very long time, or coming back again and again",
+    "misconception": "a view or opinion that is wrong because it is based on incorrect thinking or understanding",
+    "stance": "the attitude of a person or organization toward something; a standpoint",
+    "thus": "as a result or consequence of that; therefore",
+    "accuracy": "truth; correctness",
+    "sprung up": "appeared or developed suddenly",
+    "someone": "the author of a text or the speaker of the quote you chose",
+    "advocates": "publicly recommends or supports",
+    "plausible": "likely or probably true, but not definitely true",
+    "flaw": "a mistake, weak spot, or problem in an argument",
     "idea": "Replace with an idea from an earlier quote.",
-    "detail": "Idea, fact, or statement in an earlier quote.",
-    "similar idea": "Replace with a similar idea from the quote you just added.",
-    "relevant": "Appropriate or connected to the topic.",
-    "compelling": "Convincing or powerful.",
-    "instance": "An example or case of something.",
-    "case in point": "A strong example.",
-    "tantamount to": "Almost the same as.",
-    "convey": "To communicate or make an idea known.",
-    "evident": "Plain or obvious; clearly seen or understood.",
+    "detail": "Replace with an idea, fact, or statement in an earlier quote.",
+    "similar idea": "Replace with a similar idea from this quote you just added.",
+    "relevant": "appropriate or connected to the topic",
+    "compelling": "convincing or powerful",
+    "instance": "example, or a time something happened",
+    "case in point": "a strong example",
+    "tantamount to": "almost the same as",
+    "convey": "communicate or make an idea known",
+    "evident": "plain or obvious; clearly seen or understood",
+    "apparent": "clear, easy to see",
+    "signifies": "means",
      "number": "Replace with a number.",
      "word": "Replace with a word from the quote.",
+     "evidently": "clearly, obviously",
      "consequence or result": "Replace with something that happens BECAUSE of the quoted detail. What did/can it cause or lead to?",
+     "inevitably": "definitely, in a way that can't be stopped",
+     "why it matters": "Replace with an explanation of why this is a big deal.",
+     "group of people": "Replace with a specific group of people (for example, children, veterans, the middle class).",
+    "appreciated": "understood, seen for how important it is", 
+    "previously": "before, earlier",
+    "plainly": "clearly, obviously",
+    "urgently": "in a way that needs attention very soon, before other things",
+    "outweighing": "being stronger or more important than",
+    "outweigh": "be stronger or more important than",
+    "objections": "arguments against",
+    "in sum": "all in all",
+    "hence": "so; therefore",
+    "consequently": "because of what has been said; as a result",
+    "accordingly": "so; based on that",
+    "in essence": "basically",
+    "grasp": "get, understand",
+    "position": "opinion on an argument",
+    "furthermore": "and, plus, also",
+    "contradicts": "goes against, says the opposite of",
+    "despite": "even though something else made this seem untrue or impossible",
+    "overlooks": "does not notice; ignores",
+    "unlike": "not similar to; not like",
+    "endorses": "supports in a public way",
+    "cites": "notes, points out",
+    "maintains": "states and keeps stating",
+    "naysayer": "person who finds reasons to disagree",
+    "unintended": "accidental; not meant to happen",
+    "critics": "people who are against something",
+    "establish": "prove",
+    "indicate": "show",
+    "rests on": "is based on",
+    "in the final analysis": "in the end, after thinking through everything",
+    "ultimately": "finally, in the end",
+    "valid": "true",
+    "inextricably": "connected so tightly that the connection can't be broken",
+    "credible": "trustworthy, believable",
+    "in contrast to": "different from, not like",
+    "valuable": "helpful, important",
+    "big important idea": "Replace with a big idea that matters to most people, like the environment, education, health, justice, safety, the future, the economy, social relationships, or equality.",
+    "suggested action": "Replace with something you believe should be done. (For example, start something, end something, change something, say yes or no to something, focus on something.)",
+    "emotion being caused": "Pick one: worrying, upsetting, frustrating, inspiring, comforting, scary, annoying, convincing, unconvincing, etc.",
+    "emotion": "Pick one: happy, sad, angry, worried, uncomfortable, confident, convinced, doubtful, etc.",
     "restate key point from quote": "Replace this with the main idea of the quote you just used, but in your own words."
 };

@@ -1,3 +1,4 @@
+// Add React to the imports to resolve namespace errors for React.FC and JSX
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
@@ -25,6 +26,7 @@ import { speak, stopSpeech, subscribe, prefetch } from './services/speechService
 import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft } from './types';
 import { getSentences, cleanArrows } from './services/textUtils';
 
+// Define TideBanner with React.FC (requires React import)
 const TideBanner: React.FC<{ steps: Step[], currentStepIndex: number, currentParagraphType: ParagraphType | null }> = ({ steps, currentStepIndex, currentParagraphType }) => {
     const currentStep = steps[currentStepIndex];
     if (!currentStep) return null;
@@ -134,6 +136,7 @@ const TideBanner: React.FC<{ steps: Step[], currentStepIndex: number, currentPar
     );
 }
 
+// Define App component with React.FC (requires React import)
 const App: React.FC = () => {
     const [currentView, setCurrentView] = useState<AppView>('welcome');
     const [currentParagraphType, setCurrentParagraphType] = useState<ParagraphType | null>(null);
@@ -449,6 +452,35 @@ const App: React.FC = () => {
         return null;
     };
 
+    const NavigationFooter = () => (
+        <div className="mt-12 pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-4 w-full max-w-4xl px-4">
+            <button 
+                onClick={resetState}
+                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
+            >
+                Back to Menu
+            </button>
+            <button 
+                onClick={() => setCurrentView('outline')}
+                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
+            >
+                Outline Builder
+            </button>
+            <button 
+                onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }}
+                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
+            >
+                Saved Outlines
+            </button>
+            <button 
+                onClick={() => setShowHistoryModal(true)}
+                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
+            >
+                Saved Drafts
+            </button>
+        </div>
+    );
+
     return (
         <div className="flex flex-col h-screen bg-slate-100 overflow-hidden relative">
             <DraftHistoryModal isOpen={showHistoryModal} onClose={() => setShowHistoryModal(false)} drafts={savedDrafts} />
@@ -532,28 +564,30 @@ const App: React.FC = () => {
                         </div>
                     ) : (
                         showAudioPreference ? (
-                            <div className="flex-grow flex items-center justify-center">
-                                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md">
+                            <div className="flex-grow flex flex-col items-center justify-center">
+                                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">Do you want to hear the directions read out loud?</p>
                                     <div className="flex gap-4">
                                       <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); setShowWritingModeScreen(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md">Yes</button>
                                       <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); setShowWritingModeScreen(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50">No</button>
                                     </div>
                                 </div>
+                                <NavigationFooter />
                             </div>
                         ) : showWritingModeScreen ? (
-                            <div className="flex-grow flex items-center justify-center">
-                                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md">
+                            <div className="flex-grow flex flex-col items-center justify-center">
+                                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">How will you write your paragraph?</p>
                                     <div className="flex gap-4">
                                       <button onClick={() => { stopSpeech(); handleWritingModeChoice('type'); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md">Type it here</button>
                                       <button onClick={() => { stopSpeech(); handleWritingModeChoice('handwrite'); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50">On paper</button>
                                     </div>
                                 </div>
+                                <NavigationFooter />
                             </div>
                         ) : !paragraphContent ? (
-                            <div className="flex-grow flex items-center justify-center">
-                                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md">
+                            <div className="flex-grow flex flex-col items-center justify-center">
+                                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">{content[currentParagraphType].initialQuestion?.prompt || "Setting up your paragraph..."}</p>
                                     <div className="space-y-4">
                                         {content[currentParagraphType].initialQuestion?.options.map(o => (
@@ -563,6 +597,7 @@ const App: React.FC = () => {
                                         )) || <p className="text-slate-500">Please wait while we load your tools.</p>}
                                     </div>
                                 </div>
+                                <NavigationFooter />
                             </div>
                         ) : (
                             <div className="flex-grow flex flex-col h-full overflow-hidden">
