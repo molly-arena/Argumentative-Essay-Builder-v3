@@ -20,6 +20,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           "To understand the importance of this, it is necessary to note that _____.",
           "The history of ____ is relevant here because ____.",
+          "Placeholder_idea has been tried before, and it ((pick one: worked / did not work)) because ___.",
           "This idea cannot be fully appreciated unless we also realize that ____."
         ]
       },
@@ -28,7 +29,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           "For example, ____.",
-          "One compelling instance of ____ is ____.",
+          "One compelling instance of placeholder_detail is ____.",
           "A case in point is _____, which reveals that ____."
         ]
       },
@@ -49,6 +50,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           "In this context, the term placeholder_word signifies ___.",
           "Here, the word placeholder_word can be defined as ___.",
+          "The acronym ___ stands for ___, meaning ___.",
           "placeholder_word does not just mean ___; it also means ___.",
           "Notice the word choice here: placeholder_word. This means ___."
         ]
@@ -63,11 +65,11 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "show how pieces of evidence are similar",
         description: "",
         stems: [
-          "Compare this to the previously noted placeholder_detail; they both ___.",
-          "To grasp how important this is, remember that placeholder_detail. Together, these convey ___.",
+          "Compare this to the previously noted placeholder_other~detail; they both ___.",
+          "To grasp how important this is, remember that placeholder_other~detail. Together, these convey ___.",
           "Much like placeholder_someone said, here it is evident that ___.",
           "These two pieces of the puzzle indicate ___ because ____.",
-          "Similar to placeholder_idea, this suggests that placeholder_similar_idea.",
+          "Similar to placeholder_other~idea, this suggests that placeholder_similar_idea.",
           "Seeing this evidence side by side, one must conclude ____."
         ]
       },
@@ -96,14 +98,16 @@ const analysisStrategies: AnalysisStrategy[] = [
     description: "Give your opinion/review of some part of the quote—say a feeling it should create, etc.",
     subStrategies: [
       {
-        name: "point out strengths or weaknesses of the evidence",
+        name: "point out strengths (and possibly weaknesses) of the evidence",
         description: "",
         stems: [
           "This evidence’s strength lies in the fact that ___",
-          "Evidence of this kind is especially valuable because ___.",
+          "Evidence of this kind is especially valuable because placeholder_evidence~type is ___.",
           "placeholder_detail is a powerful point in that ___.",
+          "This is a powerful point, since placeholder_evidence~type is made more reliable by the fact that it ___.",
           "placeholder_detail, more than anything, is reason to believe ___, given that ___.",
           "Although this does not quite prove that ___, it does point to ___.",
+          "Even though the evidence is anecdotal, it gives a sense of what it is like to experience ___.",
           "Because this comes from the credible source placeholder_someone with knowledge about ___, it is especially convincing."
         ]
       },
@@ -133,15 +137,15 @@ const analysisStrategies: AnalysisStrategy[] = [
           "That idea is unfair because ___.",
           "___ is the only fair way to handle ___.",
           "Anyone who hears this should feel placeholder_emotion since ___.",
-          "Can you believe that? placeholder_idea is so shocking because ___."
+          "Wait, is that true? The idea of placeholder_idea is so shocking because ___."
         ]
       },
       {
         name: "draw a conclusion based on the evidence",
         description: "",
         stems: [
-          "It is clear that ___.",
-          "We can conclude that ___.",
+          "Therefore, it is clear that ___.",
+          "Because of this, we can conclude that ___.",
           "Details like placeholder_detail establish the truth of placeholder_claim in that ___.",
           "Could anyone now argue that placeholder_counterargument is true? No, because ___.",
           "The answer is obvious: placeholder_claim because ___."
@@ -169,7 +173,8 @@ const rebuttalSuggestions = [
         { stem: "The point may appear plausible, but in fact ___." },
         { stem: "While this position is popular, it is not supported by facts such as ___." },
         { stem: "At first glance, this view seems convincing, but ___." },
-        { stem: "If that feels placeholder_pick~a_flaw, that’s because _____." }
+        { stem: "placeholder_idea is simply not the case, because ___." },
+        { stem: "If that idea feels placeholder_pick~a_flaw, that is because _____." }
     ]},
     { purpose: "Partly wrong / missing something", stems: [
         { stem: "What placeholder_someone's argument overlooks is that ___." },
@@ -225,26 +230,39 @@ const counterConclusionSuggestions = [
 
 const standardQuoteStems = [
     { stem: 'As Text # puts it, "______________" (line #).' },
-    { stem: 'First of all, "______" (Text #, line #).' },
+    { stem: 'For instance, "______" (Text #, line #).' },
     { stem: 'Text # introduces the idea that "______" (line #).' },
     { stem: 'placeholder_someone expresses concern that "______" (Text #, line #).' },
     { stem: 'placeholder_someone advocates for this: "______" (Text #, line #).' },
     { stem: 'placeholder_someone insists, "______" (Text #, line #).' },
+    { stem: 'Evidence like “___” supports my stance (Text #, line #).' },
     { stem: 'placeholder_someone reminds us that "______" (Text #, line #).' },
+    { stem: 'The author of Text # asserts that “__” (line #).' },
+    { stem: 'As evidenced by placeholder_evidence~type, “______” (Text #, line #).'},
     { stem: 'placeholder_someone complains that "______" (Text #, line #).' },
     { stem: 'placeholder_someone points out, "______" (Text #, line #).' },
+    { stem: 'For confirmation of this argument, notice that “____” (Text #, line #).' },
     { stem: 'placeholder_someone worries that "______" (Text #, line #).' },
     { stem: 'placeholder_someone endorses the idea because "______" (Text #, line #).' },
+    { stem: 'It is important to keep in mind that “______” (Text, #, line #).' },
     { stem: 'placeholder_someone cites the fact that "______" (Text #, line #).' },
     { stem: 'placeholder_someone provides the following justification: "______" (Text #, line #).' },
+    { stem: 'It is difficult to argue with facts such as “____” (line #).' },
     { stem: 'placeholder_someone warns that "______" (Text #, line #).' },
+    { stem: 'A powerful supportive point is that "______" (Text #, line #).' },
     { stem: 'placeholder_someone maintains that "______" (Text #, line #).' }
 ];
 
 const counterQuoteStems = [
     { stem: 'A naysayer might suggest, "______________" (Text #, line #).' },
     { stem: 'Opponents might argue that "______________" (Text #, line #).' },
+    { stem: 'Some people are swayed by evidence such as this: “______” (Text #, line #). '},
+    { stem: 'Dissenters would declare that “______” (Text #, line #).' },
+    { stem: 'Admittedly, many argue that “______” (Text #, line #). '},
+    { stem: 'The opposition might respond, “______” (Text #, line #).' },
+    { stem: 'Adversaries are quick to note that “_______” (Text #, line #).' },
     { stem: 'Some might disagree, pointing out that "______________" (Text #, line #).' },
+    { stem: 'One interesting but ultimately (( pick one: false / weak / misleading )) point is that “____” (Text #, line #).' },
     { stem: 'Critics of this view often claim that "______________" (Text #, line #).' }
 ];
 
@@ -416,7 +434,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
     steps: [
       { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ { purpose: "Start with a transition", stems: [{ stem: "In the final analysis," }, { stem: "All things considered," }, { stem: "In a word," }, { stem: "Ultimately," }, { stem: "In summary," }] }, { purpose: "Ways to reword your claim", stems: [ { stem: "__Strategy 1: Use Synonyms__\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing. link_thesaurus\n\n*   __Example:__ Instead of saying \"_beneficial_,\" you could say \"_valuable_\" or \"_helpful_.\"" }, { stem: "__Strategy 2: Switch the Halves__\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n*   __Example:__ If you wrote \"_Reason A and Reason B show that Claim C is true_,\" try starting with the claim: \"_Claim C is definitely true because of Reason A and Reason B_.\"" }, { stem: "__Strategy 3: Change the Sentence Structure__\nIf you used one long sentence, try two shorter ones. Or, use a different \"connector\" word (like _since_, _because_, or _due to_)." } ] } ] },
       { id: 'restate_points', title: 'Restate Main Points', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [{ stem: "This is because ..." }, { stem: "In support of that, ..." }, { stem: "This is evident since ..." }, { note: "State what your reason was.", stem: "Why? Well, ..." }, { stem: "This is due to the fact that ..." }, { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ..." }, { stem: "After all, ..." }] }] },
-      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer one of these questions", stems: [{ stem: "Placeholder_topic matters deeply because ___." }, { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___." }, { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result." }, { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea." }, { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. " }, { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone." }, { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___."}, { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result." }, { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all." }, { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere." }, { stem: "I urge that we immediately placeholder_suggested~action so that ___." }, { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___." }, { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead." }, { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea." }, { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___." }, { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___." }] }] },
+      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer a question like: Why does this topic matter? Why does your argument matter? What will happen if people don't listen to you? What will happen if people DO listen to you? What larger issues does this topic connect to?", stems: [{ stem: "Placeholder_topic matters deeply because ___." }, { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___." }, { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result." }, { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea." }, { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. " }, { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone." }, { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___."}, { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result." }, { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all." }, { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere." }, { stem: "I urge that we immediately placeholder_suggested~action so that ___." }, { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___." }, { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead." }, { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea." }, { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___." }, { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___." }] }] },
       ...checkingSequence
     ],
   },
@@ -449,16 +467,19 @@ export const glossary: Record<string, string> = {
     "dissension": "disagreement and debate",
     "perennial": "lasting or existing for a very long time, or coming back again and again",
     "misconception": "a view or opinion that is wrong because it is based on incorrect thinking or understanding",
-    "stance": "the attitude of a person or organization toward something; a standpoint",
+    "stance": "attitude; opinion; standpoint",
     "thus": "as a result or consequence of that; therefore",
+    "acronym": "a shortened version of a phrase that uses the first letter of each word, like NYC (New York City), DOE (Department of Education), etc.",
     "accuracy": "truth; correctness",
     "sprung up": "appeared or developed suddenly",
     "someone": "the author of a text or the speaker of the quote you chose",
     "advocates": "publicly recommends or supports",
     "plausible": "likely or probably true, but not definitely true",
     "flaw": "a mistake, weak spot, or problem in an argument",
-    "idea": "Replace with an idea from an earlier quote.",
-    "detail": "Replace with an idea, fact, or statement in an earlier quote.",
+    "other idea": "Replace with an idea from an earlier quote.",
+    "idea": "Replace with an idea from the quote.",
+    "other~detail": "Replace with an idea, fact, or statement in an earlier quote.",
+    "detail": "Replace with an idea, fact, or statement in the quote.",
     "similar idea": "Replace with a similar idea from this quote you just added.",
     "relevant": "appropriate or connected to the topic",
     "compelling": "convincing or powerful",
@@ -504,10 +525,14 @@ export const glossary: Record<string, string> = {
     "establish": "prove",
     "indicate": "show",
     "rests on": "is based on",
+    "evidence type": "Replace with the type of evidence: studies, statistics, history, public opinion or polls, photographs, expert testimony (like a doctor's explanation of an illness or a lawyer's breakdown of a law), anecdote (a personal story that might only be true of one person), prediction or hypothetical situation, etc.",
     "in the final analysis": "in the end, after thinking through everything",
     "ultimately": "finally, in the end",
     "valid": "true",
+    "swayed": "convinced",
+    "confirmation": "proof that something is true",
     "inextricably": "connected so tightly that the connection can't be broken",
+    "anecdotal": "based on one person or a few people's experiences, and possibly not true for all people",
     "credible": "trustworthy, believable",
     "in contrast to": "different from, not like",
     "valuable": "helpful, important",
