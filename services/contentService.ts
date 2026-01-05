@@ -333,11 +333,11 @@ export const thirdReasonSteps: Step[] = [
 ];
 
 export const counterArgumentSteps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start by stating the opposing view.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Counter-argument topic sentences", stems: [ 
-        { stem: "Some people argue that _____." },
-        { stem: "The opposing view suggests that ____." },
-        { stem: "It is often claimed by others that ____." },
-        { stem: "A common argument against this position is that ____." }
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start by stating the opposing view, meaning the side you are NOT on.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Counter-argument topic sentences", stems: [ 
+        { stem: "Some people argue that placeholder_counterargument." },
+        { stem: "The opposing view suggests that placeholder_counterargument." },
+        { stem: "It is often claimed by others that placeholder_counterargument." },
+        { stem: "A common argument against this position is that placeholder_counterargument." }
     ] }] },
     { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce a piece of evidence that supports the opposing view.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
     { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Now, explain why this point is wrong or weak (rebuttal).', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },

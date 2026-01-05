@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { SpeakerWaveIcon, ChevronDownIcon } from './icons';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
@@ -29,7 +28,7 @@ const helpSteps = [
     },
     {
         question: "Why do other words look like this?",
-        questionJsx: <>Why do other words look like <span className="mx-0.5 px-0.5 rounded font-semibold border-b-2 text-indigo-700 border-indigo-200 italic">this</span>?</>,
+        questionJsx: <>Why do other words look like <span className="mx-0.5 px-0.5 rounded font-semibold border-b-2 text-indigo-700 border-indigo-200 italic animate-pulse">this</span>?</>,
         answer: "You can click on those words to see what to replace them with. For example, you would replace \"Someone\" with an author's name or speaker's name.",
         answerJsx: <p className="text-slate-600 text-lg leading-relaxed">You can click on those words to see what to replace them with. For example, you would replace <span className="italic font-bold">Someone</span> with an author's name or speaker's name.</p>
     },

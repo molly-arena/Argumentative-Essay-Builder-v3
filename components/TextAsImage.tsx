@@ -218,7 +218,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                         type="button"
                         onClick={(e) => togglePickOne(index, e)}
                         onBlur={() => setTimeout(() => setActivePickOneIndex(null), 200)} 
-                        className={`px-1 rounded font-semibold transition-colors italic border-b-2 ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'}`}
+                        className={`px-1 rounded font-semibold transition-colors italic border-b-2 animate-pulse ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'}`}
                         title="Click to see options"
                      >
                         pick one
@@ -263,7 +263,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                         type="button"
                         onClick={(e) => toggleDefinition(index, e)}
                         onBlur={() => setTimeout(() => setActiveWordIndex(null), 200)} 
-                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'} ${isItalic ? 'italic' : ''}`}
+                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isItalic ? 'animate-pulse' : ''} ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'} ${isItalic ? 'italic' : ''}`}
                         aria-label={`Define ${displayWord}`}
                         title="Click for definition"
                      >

@@ -39,6 +39,16 @@ interface GuidancePanelProps {
 
 const VAGUE_WORDS = ['thing', 'things', 'stuff', 'person', 'people', 'get', 'do'];
 
+// Utility to shuffle an array
+function shuffle<T>(array: T[]): T[] {
+  const arr = [...array];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 const ArgumentativeExample = ({ onShowHelp }: { onShowHelp: () => void }) => (
     <div className="space-y-4 my-4 relative animate-fadeIn">
         <button 
@@ -124,18 +134,40 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     return unsubscribe;
   }, []);
 
+  // Randomized suggestions based on current level
   const flatSuggestions = useMemo(() => {
     if (!step?.suggestions) return [];
-    if (step.id === 'hook' && hookTypeIndex !== null) return step.suggestions[hookTypeIndex]?.stems || [];
-    if (step.stepType === 'rebuttal' && rebuttalTypeIndex !== null) return step.suggestions[rebuttalTypeIndex]?.stems || [];
-    if (step.stepType === 'conclusion') {
+    let stems: any[] = [];
+    if (step.id === 'hook' && hookTypeIndex !== null) {
+        stems = step.suggestions[hookTypeIndex]?.stems || [];
+    } else if (step.stepType === 'rebuttal' && rebuttalTypeIndex !== null) {
+        stems = step.suggestions[rebuttalTypeIndex]?.stems || [];
+    } else if (step.stepType === 'conclusion') {
       const transitionGroup = step.suggestions.find(s => s.purpose.toLowerCase().includes('transition'));
       const restateGroup = step.suggestions.find(s => !s.purpose.toLowerCase().includes('transition'));
-      if (conclusionStage === 'transition' && transitionGroup) return transitionGroup.stems;
-      if (conclusionStage === 'restate' && restateGroup) return restateGroup.stems;
+      if (conclusionStage === 'transition' && transitionGroup) stems = transitionGroup.stems;
+      else if (conclusionStage === 'restate' && restateGroup) stems = restateGroup.stems;
+    } else {
+        stems = step.suggestions.flatMap(s => s.stems);
     }
-    return step.suggestions.flatMap(s => s.stems);
+    return shuffle(stems);
   }, [step, hookTypeIndex, rebuttalTypeIndex, conclusionStage]);
+
+  // Randomized analysis stems for selected sub-strategy
+  const shuffledAnalysisStems = useMemo(() => {
+    if (step?.stepType !== 'analysis' || !selectedAnalysisStrategy) return [];
+    const strategy = step.analysisStrategies?.find(s => s.purpose === selectedAnalysisStrategy);
+    const sub = strategy?.subStrategies[currentSubStrategyIndex];
+    if (!sub) return [];
+    return shuffle(sub.stems);
+  }, [step, selectedAnalysisStrategy, currentSubStrategyIndex]);
+
+  // Randomized flow transitions for selected category
+  const shuffledFlowTransitions = useMemo(() => {
+    if (handwriteFlowCategory === null) return [];
+    const cat = flowCheckQuestions[handwriteFlowCategory];
+    return shuffle(cat.transitions);
+  }, [handwriteFlowCategory]);
 
   useEffect(() => {
       if (!onHighlightRanges) return;
@@ -396,11 +428,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         const sentences = getSentences(draftText);
         if (flowSentenceIndex >= sentences.length) return <button onClick={onNextStep} className="w-full bg-indigo-600 text-white py-4 rounded-lg font-bold">Next: Check Repetitiveness</button>;
         if (handwriteFlowCategory !== null) {
-            const cat = flowCheckQuestions[handwriteFlowCategory];
             const itemsPerPage = 3;
             const startIdx = flowTransitionPageIndex * itemsPerPage;
-            const displayedTransitions = cat.transitions.slice(startIdx, startIdx + itemsPerPage);
-            const hasMore = cat.transitions.length > startIdx + itemsPerPage;
+            const displayedTransitions = shuffledFlowTransitions.slice(startIdx, startIdx + itemsPerPage);
+            const hasMore = shuffledFlowTransitions.length > startIdx + itemsPerPage;
             return (
                 <div className="bg-indigo-50 p-6 rounded-xl border border-indigo-100 space-y-4 animate-fadeIn">
                     <div className="grid grid-cols-1 gap-2">
@@ -561,11 +592,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         }
         if (flatSuggestions[currentSuggestionIndex]) {
             const hasMultiple = flatSuggestions.length > 1;
+            const currentItem = flatSuggestions[currentSuggestionIndex];
             return (
                 <div className="space-y-4 animate-fadeIn">
                     <div className="bg-white p-6 rounded-xl border-2 border-indigo-100 shadow-sm relative">
                         <button onClick={() => setShowHelpPopup(true)} className="absolute -top-4 -left-4 text-indigo-600 hover:text-indigo-800 bg-white rounded-full w-10 h-10 flex items-center justify-center border-2 border-indigo-100 shadow-md transition-all font-black text-xl z-10" title="Help">?</button>
-                        <TextAsImage text={typeof flatSuggestions[currentSuggestionIndex] === 'string' ? flatSuggestions[currentSuggestionIndex] : (flatSuggestions[currentSuggestionIndex] as any).stem} fontSize={fontSize} />
+                        <TextAsImage text={typeof currentItem === 'string' ? currentItem : (currentItem as any).stem} fontSize={fontSize} />
                     </div>
                     <div className="flex gap-2">
                         {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % flatSuggestions.length)} className="flex-1 bg-indigo-50 text-indigo-700 py-3 rounded-lg font-bold hover:bg-indigo-100 transition-colors border border-indigo-200">New Idea</button>}
@@ -605,16 +637,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             );
         }
         if (analysisMode === 'sub_strategy_show') {
-            const sub = strategy.subStrategies[currentSubStrategyIndex];
-            const hasMultiple = sub.stems.length > 1;
+            const currentStem = shuffledAnalysisStems[currentSuggestionIndex];
+            const hasMultiple = shuffledAnalysisStems.length > 1;
             return (
                 <div className="space-y-4 animate-fadeIn">
                     <div className="bg-white p-6 rounded-xl border-2 border-indigo-100 shadow-sm relative">
                         <button onClick={() => setShowHelpPopup(true)} className="absolute -top-4 -left-4 text-indigo-600 hover:text-indigo-800 bg-white rounded-full w-10 h-10 flex items-center justify-center border-2 border-indigo-100 shadow-md transition-all font-black text-xl z-10" title="Help">?</button>
-                        <TextAsImage text={sub.stems[currentSuggestionIndex]} fontSize={fontSize} />
+                        <TextAsImage text={currentStem} fontSize={fontSize} />
                     </div>
                     <div className="flex gap-2">
-                        {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % sub.stems.length)} className="flex-1 bg-indigo-50 text-indigo-700 py-3 rounded-lg font-bold border border-indigo-200 hover:bg-indigo-100">New Idea</button>}
+                        {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % shuffledAnalysisStems.length)} className="flex-1 bg-indigo-50 text-indigo-700 py-3 rounded-lg font-bold border border-indigo-200 hover:bg-indigo-100">New Idea</button>}
                         <button onClick={() => setAnalysisMode('select')} className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold text-slate-600 hover:bg-slate-50">Choose Different Strategy</button>
                     </div>
                 </div>
@@ -649,7 +681,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 <p className="font-bold text-slate-700">Wait! You haven't included a counterargument yet. Do you want to add one now to strengthen your essay?</p>
                 <div className="flex gap-4">
                     <button onClick={() => onForceCounterDecision?.(true)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold text-lg hover:bg-indigo-700 shadow-md">Yes, Add Counterargument</button>
-                    <button onClick={() => onForceCounterDecision?.(false)} className="flex-1 bg-white border-2 border-slate-200 text-slate-600 py-4 rounded-lg font-bold text-lg hover:bg-slate-50">No, Skip It</button>
+                    <button onClick={() => onForceCounterDecision?.(false)} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50">No, Skip It</button>
                 </div>
             </div>
         );

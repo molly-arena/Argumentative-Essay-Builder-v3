@@ -48,9 +48,25 @@ export const getSentences = (text: string): string[] => {
 };
 
 export const findCapitalizationIndices = (text: string): { start: number; end: number }[] => {
+    const results: { start: number; end: number }[] = [];
+    
+    // 1. Add the first character after the arrow (➜) or at the very start
+    let startIndex = 0;
+    const arrowIndex = text.indexOf('➜');
+    if (arrowIndex !== -1) {
+        startIndex = arrowIndex + 1;
+    }
+    
+    const remainingText = text.slice(startIndex);
+    const firstCharRelIndex = remainingText.search(/\S/);
+    if (firstCharRelIndex !== -1) {
+        const absoluteIndex = startIndex + firstCharRelIndex;
+        results.push({ start: absoluteIndex, end: absoluteIndex + 1 });
+    }
+
+    // 2. Add characters following punctuation (existing logic)
     // Regex for end punctuation (including versions with quotes/parentheses), followed by spaces, and any single character
     const regex = /([.?!](?:\)?|["']?)*)\s*./g;
-    const results: { start: number; end: number }[] = [];
     let match;
     while ((match = regex.exec(text)) !== null) {
         results.push({ start: match.index, end: match.index + match[0].length });
