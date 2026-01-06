@@ -51,13 +51,20 @@ export const exportToGoogleDocs = async (title: string, content: string): Promis
             }
           } else if (tokenResponse && tokenResponse.error) {
             console.error('Google Auth Error:', tokenResponse);
-            alert(`Google Error: ${tokenResponse.error_description || tokenResponse.error}`);
+            // Do not alert if the user simply closed the popup
+            if (tokenResponse.error !== 'popup_closed_by_user') {
+                alert(`Google Error: ${tokenResponse.error_description || tokenResponse.error}`);
+            }
             reject(new Error(tokenResponse.error));
           }
         },
         error_callback: (err: any) => {
             console.error('GSI Client Error:', err);
-            alert(`Google configuration error. See console for details.`);
+            // Suppress alert for "Popup window closed" as it's a user action, not a config failure.
+            const errorMsg = typeof err === 'string' ? err : err?.message || '';
+            if (!errorMsg.includes('Popup window closed')) {
+                alert(`Google configuration error. See console for details.`);
+            }
             reject(err);
         }
       });

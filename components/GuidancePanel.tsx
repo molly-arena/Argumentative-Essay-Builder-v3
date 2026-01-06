@@ -44,7 +44,8 @@ function shuffle<T>(array: T[]): T[] {
   const arr = [...array];
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+    const k = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[k]] = [arr[k], arr[i]];
   }
   return arr;
 }
@@ -129,6 +130,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [flowCategoryPairIndex, setFlowCategoryPairIndex] = useState(0);
   const [flowTransitionPageIndex, setFlowTransitionPageIndex] = useState(0);
 
+  const [showPunctuationMessage, setShowPunctuationMessage] = useState(false);
+
   useEffect(() => {
     const unsubscribe = subscribe((playing, text) => { setPlayingText(playing ? text : null); });
     return unsubscribe;
@@ -194,7 +197,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   useEffect(() => {
     setTextAtStepStart(draftText);
-    setSuggestionMode('ask');
+    setSuggestionMode('ask'); // Aggressively reset suggestion mode to avoid state carrying over from previous steps
     setCurrentSuggestionIndex(0);
     setAnalysisMode('select');
     setConclusionStage('transition');
@@ -211,9 +214,15 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setFlowTransitionPageIndex(0);
     setRepetitionHelp('ask');
     setRepetitionMode('ask_help');
+    setShowPunctuationMessage(false);
     onHighlightSentence(null);
     if (onFlowBlankIndexChange) onFlowBlankIndexChange(null);
   }, [step?.id, writingMode, onHighlightSentence, onFlowBlankIndexChange]);
+
+  // Reset punctuation message when user continues typing
+  useEffect(() => {
+    setShowPunctuationMessage(false);
+  }, [draftText]);
 
   useEffect(() => {
     if (step?.instruction) prefetch(step.instruction);
@@ -294,8 +303,31 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   const isPunctuationMissing = useMemo(() => writingMode === 'type' && isWritingStep && didTextChangeInThisStep && !checkPunctuation(draftText), [writingMode, isWritingStep, didTextChangeInThisStep, draftText]);
 
+  // READY PULSE & RUN-ON DETECTION
+  const hasFinishedSentence = useMemo(() => {
+      if (!didTextChangeInThisStep) return false;
+      const sentences = getSentences(draftText);
+      // If we have at least one full sentence in the array that is complete
+      return sentences.length >= 1 && checkPunctuation(sentences[0]);
+  }, [didTextChangeInThisStep, draftText]);
+
+  const isStepSatisfied = useMemo(() => writingMode === 'type' && isWritingStep && didTextChangeInThisStep && checkPunctuation(draftText), [writingMode, isWritingStep, didTextChangeInThisStep, draftText]);
+  
+  const isRunOnDetected = useMemo(() => {
+      if (writingMode !== 'type' || !isWritingStep || isStepSatisfied) return false;
+      const current = draftText.trim().replace(/➜\s?/g, '');
+      // Look for the last part after any existing punctuation
+      const parts = current.split(/[.?!]/);
+      const lastSegment = parts[parts.length - 1].trim();
+      const wordCount = lastSegment.split(/\s+/).filter(w => w.length > 0).length;
+      return wordCount >= 22; // Threshold for a likely run-on or missing period
+  }, [writingMode, isWritingStep, isStepSatisfied, draftText]);
+
   const handleNextClick = () => {
-    if (isPunctuationMissing) return;
+    if (isPunctuationMissing) {
+        setShowPunctuationMessage(true);
+        return;
+    }
     if (writingMode === 'type' && isWritingStep && !isRevisionMode && !didTextChangeInThisStep) {
       setShowSkipWarning(true);
       return;
@@ -395,7 +427,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             return (
                 <div className="flex flex-col gap-3">
                     {renderButtonContent("Yes, help me check citations and quotes", () => { setArgCheckStage('sentences'); setArgSentenceIndex(0); }, "bg-indigo-600 text-white py-4 rounded-lg font-bold justify-center shadow-md")}
-                    {renderButtonContent("No, I don't need help with this", onNextStep, "bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold justify-center")}
+                    {renderButtonContent("No, I don't need help with this", onNextStep, "bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold justify-center shadow-sm")}
                 </div>
             );
         }
@@ -405,7 +437,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             return (
                 <div className="flex gap-4">
                     <button onClick={() => setArgIsCheckingCurrentSentence(true)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Yes</button>
-                    <button onClick={() => setArgSentenceIndex(prev => prev + 1)} className="flex-1 bg-white border-2 border-slate-200 text-slate-600 py-4 rounded-lg font-bold">No</button>
+                    <button onClick={() => setArgSentenceIndex(prev => prev + 1)} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold shadow-sm">No</button>
                 </div>
             );
         }
@@ -421,7 +453,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             return (
                 <div className="flex flex-col gap-3">
                     <button onClick={() => { setFlowCheckMode('help'); setFlowSentenceIndex(0); }} className="bg-indigo-600 text-white py-3 rounded-lg font-bold">Yes, help me check transitions</button>
-                    <button onClick={onNextStep} className="bg-white border-2 border-slate-200 text-slate-600 py-3 rounded-lg font-bold">No, I'm finished checking</button>
+                    <button onClick={onNextStep} className="bg-white border-2 border-slate-200 text-slate-700 py-3 rounded-lg font-bold shadow-sm">No, I'm finished checking</button>
                 </div>
             );
         }
@@ -459,12 +491,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                             ? q.question.replace('yellow sentence', 'sentence') 
                             : q.question;
                         return (
-                            <div key={i} className="flex">{renderButtonContent(questionText, () => { setHandwriteFlowCategory(pairStart + i); setFlowTransitionPageIndex(0); }, "flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 transition-all")}</div>
+                            <div key={i} className="flex">{renderButtonContent(questionText, () => { setHandwriteFlowCategory(pairStart + i); setFlowTransitionPageIndex(0); }, "flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 transition-all shadow-sm")}</div>
                         );
                     })}
-                    <button onClick={() => setFlowCategoryPairIndex(prev => (prev + 1) * 2 >= flowCheckQuestions.length ? 0 : prev + 1)} className="p-3 bg-slate-100 text-slate-600 rounded-lg font-bold border border-slate-200 hover:bg-slate-200">No, neither</button>
+                    <button onClick={() => setFlowCategoryPairIndex(prev => (prev + 1) * 2 >= flowCheckQuestions.length ? 0 : prev + 1)} className="p-3 bg-slate-100 text-slate-700 rounded-lg font-bold border border-slate-200 hover:bg-slate-200">No, neither</button>
                 </div>
-                <button onClick={() => { setFlowSentenceIndex(prev => prev + 1); setFlowTransitionPageIndex(0); }} className="w-full text-slate-400 font-bold py-2 hover:text-indigo-600 mt-4 underline text-sm">Skip this sentence</button>
+                <button onClick={() => { setFlowSentenceIndex(prev => prev + 1); setFlowTransitionPageIndex(0); }} className="w-full text-slate-500 font-bold py-2 hover:text-indigo-600 mt-4 underline text-sm">Skip this sentence</button>
             </div>
         );
     }
@@ -499,7 +531,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         setCurrentRepetitionWordIndex(0);
                         setRepetitionMode(words.length > 0 ? 'scanned' : 'done');
                     }, "bg-indigo-600 text-white py-4 rounded-lg font-bold justify-center shadow-md")}
-                    {renderButtonContent("No, I'm finished", onFinish, "bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold justify-center")}
+                    {renderButtonContent("No, I'm finished", onFinish, "bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold justify-center shadow-sm")}
                 </div>
             );
         }
@@ -519,7 +551,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         <span className="text-2xl font-black text-indigo-900 leading-tight block">"{repetitionWords[currentRepetitionWordIndex]}"</span>
                     </div>
                     <button onClick={() => setRepetitionHelp('show')} className="bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md text-lg">Yes, help me reword</button>
-                    <button onClick={() => { if (currentRepetitionWordIndex < repetitionWords.length - 1) { setCurrentRepetitionWordIndex(prev => prev + 1); setRepetitionHelp('ask'); } else setRepetitionMode('done'); }} className="bg-white border-2 border-slate-200 text-slate-600 py-3 rounded-lg font-bold">No, next word</button>
+                    <button onClick={() => { if (currentRepetitionWordIndex < repetitionWords.length - 1) { setCurrentRepetitionWordIndex(prev => prev + 1); setRepetitionHelp('ask'); } else setRepetitionMode('done'); }} className="bg-white border-2 border-slate-200 text-slate-700 py-3 rounded-lg font-bold shadow-sm">No, next word</button>
                 </div>
             );
         }
@@ -558,7 +590,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         setRepetitionWords(words);
                         if (words.length === 0) setRepetitionMode('done');
                         else { setCurrentRepetitionWordIndex(0); setRepetitionHelp('ask'); }
-                    }} className="flex-1 bg-white border border-slate-200 text-slate-600 py-3 rounded-lg font-bold">Re-scan</button>
+                    }} className="flex-1 bg-white border border-slate-300 text-slate-700 py-3 rounded-lg font-bold shadow-sm hover:bg-slate-50">Re-scan</button>
                 </div>
             </div>
         );
@@ -566,8 +598,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (suggestionMode === 'ask' && step?.suggestions && step.suggestions.length > 0) {
         return (
             <div className="flex gap-4">
-                <button onClick={() => setSuggestionMode('show')} className="flex-1 bg-indigo-600 text-white py-3 rounded-lg font-bold">Give me ideas</button>
-                <button onClick={() => setSuggestionMode('hide')} className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold">I'll write it myself</button>
+                <button onClick={() => setSuggestionMode('show')} className="flex-1 bg-indigo-600 text-white py-3 rounded-lg font-bold shadow-md">Give me ideas</button>
+                <button onClick={() => setSuggestionMode('hide')} className="flex-1 bg-white border border-slate-300 text-slate-700 py-3 rounded-lg font-bold shadow-sm hover:bg-slate-50 transition-colors">I'll write it myself</button>
             </div>
         );
     }
@@ -576,7 +608,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             return (
                 <div className="grid grid-cols-1 gap-2">
                     {step.suggestions?.map((group, i) => (
-                        <div key={i} className="flex">{renderButtonContent(group.purpose, () => { setHookTypeIndex(i); setCurrentSuggestionIndex(0); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
+                        <div key={i} className="flex">{renderButtonContent(group.purpose, () => { setHookTypeIndex(i); setCurrentSuggestionIndex(0); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
                     ))}
                 </div>
             );
@@ -585,7 +617,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             return (
                 <div className="grid grid-cols-1 gap-2">
                     {step.suggestions?.map((group, i) => (
-                        <div key={i} className="flex">{renderButtonContent(group.purpose, () => { setRebuttalTypeIndex(i); setCurrentSuggestionIndex(0); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
+                        <div key={i} className="flex">{renderButtonContent(group.purpose, () => { setRebuttalTypeIndex(i); setCurrentSuggestionIndex(0); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
                     ))}
                 </div>
             );
@@ -616,7 +648,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             return (
                 <div className="grid grid-cols-1 gap-3">
                     {step.analysisStrategies?.map(strat => (
-                        <div key={strat.purpose} className="flex">{renderButtonContent(strat.purpose, () => { setSelectedAnalysisStrategy(strat.purpose); setAnalysisMode('sub_strategy_ask'); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
+                        <div key={strat.purpose} className="flex">{renderButtonContent(strat.purpose, () => { setSelectedAnalysisStrategy(strat.purpose); setAnalysisMode('sub_strategy_ask'); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
                     ))}
                 </div>
             );
@@ -626,10 +658,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         if (analysisMode === 'sub_strategy_ask') {
             return (
                 <div className="space-y-4">
-                    <p className="font-bold text-slate-700">Choose how to {strategy.purpose.toLowerCase()}:</p>
+                    <p className="font-bold text-slate-800">Choose how to {strategy.purpose.toLowerCase()}:</p>
                     <div className="grid grid-cols-1 gap-2">
                         {strategy.subStrategies.map((sub, i) => (
-                            <div key={i} className="flex">{renderButtonContent(sub.name, () => { setCurrentSubStrategyIndex(i); setCurrentSuggestionIndex(0); setAnalysisMode('sub_strategy_show'); }, `flex-1 p-3 bg-white border border-slate-200 rounded-lg hover:border-indigo-400 hover:bg-indigo-50 font-medium text-slate-700 ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
+                            <div key={i} className="flex">{renderButtonContent(sub.name, () => { setCurrentSubStrategyIndex(i); setCurrentSuggestionIndex(0); setAnalysisMode('sub_strategy_show'); }, `flex-1 p-3 bg-white border border-slate-300 rounded-lg hover:border-indigo-400 hover:bg-indigo-50 font-medium text-slate-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
                         ))}
                     </div>
                     <button onClick={() => setAnalysisMode('select')} className="text-indigo-600 text-sm font-bold pt-2">← Back to Options</button>
@@ -647,7 +679,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     </div>
                     <div className="flex gap-2">
                         {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % shuffledAnalysisStems.length)} className="flex-1 bg-indigo-50 text-indigo-700 py-3 rounded-lg font-bold border border-indigo-200 hover:bg-indigo-100">New Idea</button>}
-                        <button onClick={() => setAnalysisMode('select')} className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold text-slate-600 hover:bg-slate-50">Choose Different Strategy</button>
+                        <button onClick={() => setAnalysisMode('select')} className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold text-slate-600 hover:bg-slate-50 shadow-sm">Choose Different Strategy</button>
                     </div>
                 </div>
             );
@@ -656,10 +688,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.id.includes('mixed_evidence_choice')) {
         return (
             <div className="space-y-4">
-                <p className="font-bold text-slate-700">What do you want to add next?</p>
+                <p className="font-bold text-slate-800">What do you want to add next?</p>
                 <div className="grid grid-cols-1 gap-4">
-                    <button onClick={() => onMixedEvidenceChoice?.('standard')} className="p-6 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 transition-all text-left"><span className="block font-bold text-indigo-700 text-lg">My Side</span><span className="text-sm text-slate-600">Add a reason or evidence for your argument.</span></button>
-                    <button onClick={() => onMixedEvidenceChoice?.('counter')} className="p-6 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 transition-all text-left"><span className="block font-bold text-indigo-700 text-lg">The Other Side</span><span className="text-sm text-slate-600">Add a counterargument and then your rebuttal.</span></button>
+                    <button onClick={() => onMixedEvidenceChoice?.('standard')} className="p-6 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 transition-all text-left shadow-sm"><span className="block font-bold text-indigo-700 text-lg">My Side</span><span className="text-sm text-slate-600">Add a reason or evidence for your argument.</span></button>
+                    <button onClick={() => onMixedEvidenceChoice?.('counter')} className="p-6 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 transition-all text-left shadow-sm"><span className="block font-bold text-indigo-700 text-lg">The Other Side</span><span className="text-sm text-slate-600">Add a counterargument and then your rebuttal.</span></button>
                 </div>
             </div>
         );
@@ -667,10 +699,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.id === 'check_mixed_evidence_final') {
         return (
             <div className="space-y-4">
-                <p className="font-bold text-slate-700">Do you want to add another piece of evidence?</p>
+                <p className="font-bold text-slate-800">Do you want to add another piece of evidence?</p>
                 <div className="flex gap-4">
                     <button onClick={() => onMixedEvidenceChoice?.('standard')} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold text-lg hover:bg-indigo-700 shadow-md">Yes</button>
-                    <button onClick={() => onMixedEvidenceFinished?.()} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50">No, Finish Paragraph</button>
+                    <button onClick={() => onMixedEvidenceFinished?.()} className="flex-1 bg-white border-2 border-slate-300 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, Finish Paragraph</button>
                 </div>
             </div>
         );
@@ -678,10 +710,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.id === 'check_mixed_force_counter') {
         return (
             <div className="space-y-4">
-                <p className="font-bold text-slate-700">Wait! You haven't included a counterargument yet. Do you want to add one now to strengthen your essay?</p>
+                <p className="font-bold text-slate-800">Wait! You haven't included a counterargument yet. Do you want to add one now to strengthen your essay?</p>
                 <div className="flex gap-4">
                     <button onClick={() => onForceCounterDecision?.(true)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold text-lg hover:bg-indigo-700 shadow-md">Yes, Add Counterargument</button>
-                    <button onClick={() => onForceCounterDecision?.(false)} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50">No, Skip It</button>
+                    <button onClick={() => onForceCounterDecision?.(false)} className="flex-1 bg-white border-2 border-slate-300 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, Skip It</button>
                 </div>
             </div>
         );
@@ -689,10 +721,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.isCheckMoreEvidenceStep) {
         return (
             <div className="space-y-4">
-                <p className="font-bold text-slate-700">Do you want to add more evidence?</p>
+                <p className="font-bold text-slate-800">Do you want to add more evidence?</p>
                 <div className="flex gap-4">
                     <button onClick={() => onAddMoreEvidence?.(step.moreEvidenceType!)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold text-lg shadow-md hover:bg-indigo-700">Yes, add more</button>
-                    <button onClick={onNextStep} className="flex-1 bg-white border-2 border-slate-200 text-slate-600 py-4 rounded-lg font-bold text-lg hover:bg-slate-50">No, continue</button>
+                    <button onClick={onNextStep} className="flex-1 bg-white border-2 border-slate-300 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, continue</button>
                 </div>
             </div>
         );
@@ -740,15 +772,26 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           }} className="text-slate-500 font-bold px-4 py-2 rounded hover:bg-slate-200">Back</button>
           <div className="flex items-center gap-4">
               {getSkipLabel() && (
-                  <button onClick={handleSkipAction} className="text-xs font-bold text-slate-400 hover:text-indigo-600 transition-colors uppercase tracking-wider px-2 border-b border-transparent hover:border-indigo-600">{getSkipLabel()}</button>
+                  <button onClick={handleSkipAction} className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors uppercase tracking-wider px-2 border-b border-transparent hover:border-indigo-600">{getSkipLabel()}</button>
               )}
-              {isWritingStep && <button onClick={onJumpToChecking} className="text-xs font-bold text-slate-400 hover:text-indigo-600 transition-colors uppercase tracking-wider px-2">Skip to Checking Mode</button>}
+              {isWritingStep && <button onClick={onJumpToChecking} className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors uppercase tracking-wider px-2">Skip to Checking Mode</button>}
           </div>
           {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && !step?.isCheckMoreEvidenceStep && (
               <div className="relative group flex-shrink-0">
-                  <button onClick={handleNextClick} className={`${isPunctuationMissing ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white px-6 py-3 rounded-lg font-bold shadow-md flex items-center gap-2 transition-all`} title={isPunctuationMissing ? "Add punctuation to end the sentence: . ! ?" : ""}>{isLastStep ? 'Finish & Save' : 'Next'}</button>
-                  {isPunctuationMissing && (
+                  <button 
+                    onClick={handleNextClick} 
+                    className={`${isPunctuationMissing ? 'bg-red-600' : 'bg-indigo-600'} ${(isStepSatisfied || (isPunctuationMissing && hasFinishedSentence)) ? 'animate-pulse shadow-[0_0_15px_rgba(79,70,229,0.4)]' : ''} text-white px-6 py-3 rounded-lg font-bold shadow-md flex items-center gap-2 transition-all hover:brightness-110`} 
+                    title={isPunctuationMissing ? "Add punctuation to end the sentence: . ! ?" : ""}
+                  >
+                    {isLastStep ? 'Finish & Save' : 'Next'}
+                  </button>
+                  
+                  {isPunctuationMissing && showPunctuationMessage && (
                       <div className="absolute bottom-full right-0 mb-3 w-72 bg-red-600 text-white text-sm p-4 rounded-lg shadow-xl animate-bounce pointer-events-none text-center font-bold">Add punctuation to end the sentence: . ! ?<div className="absolute top-full right-6 border-8 border-transparent border-t-red-600" /></div>
+                  )}
+
+                  {isRunOnDetected && (
+                      <div className="absolute bottom-full right-0 mb-3 w-72 bg-amber-500 text-white text-sm p-4 rounded-lg shadow-xl animate-fadeIn pointer-events-none text-center font-bold">Wait! This is a long sentence. Did you forget a period?<div className="absolute top-full right-6 border-8 border-transparent border-t-amber-500" /></div>
                   )}
               </div>
           )}
@@ -756,11 +799,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       {showSkipWarning && (
         <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-[200] p-4">
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden p-6 text-center">
-                <h3 className="text-xl font-bold mb-4">Did you mean to skip this step?</h3>
+                <h3 className="text-xl font-bold mb-4 text-slate-800">Did you mean to skip this step?</h3>
                 <p className="text-slate-600 mb-6">You haven't changed your paragraph for this part.</p>
                 <div className="flex flex-col gap-3">
-                    <button onClick={() => { setShowSkipWarning(false); if (isLastStep) onFinish(); else onNextStep(); }} className="bg-slate-200 text-slate-700 py-3 rounded-lg font-bold">Yes, skip it</button>
-                    <button onClick={() => setShowSkipWarning(false)} className="bg-indigo-600 text-white py-3 rounded-lg font-bold">No, go back</button>
+                    <button onClick={() => { setShowSkipWarning(false); if (isLastStep) onFinish(); else onNextStep(); }} className="bg-slate-200 text-slate-700 py-3 rounded-lg font-bold shadow-sm">Yes, skip it</button>
+                    <button onClick={() => setShowSkipWarning(false)} className="bg-indigo-600 text-white py-3 rounded-lg font-bold shadow-md">No, go back</button>
                 </div>
             </div>
         </div>

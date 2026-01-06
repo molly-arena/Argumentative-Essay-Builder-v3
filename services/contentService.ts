@@ -319,9 +319,9 @@ export const mixedForceCounterSteps: Step[] = [
 
 export const thirdReasonSteps: Step[] = [
     { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your third reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "A third reason placeholder_topic is ((pick one: harmful / helpful)) is ____." },
-        { stem: "In addition to previous points, placeholder_topic is also ((pick one: harmful / helpful)) because ____." },
-        { stem: "Finally, we must consider how placeholder_topic is ((pick one: harmful / helpful)) due to ____." }
+        { stem: "A third reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
+        { stem: "In addition to previous points, placeholder_claim is also true because placeholder_reason." },
+        { stem: "Finally, we must consider how placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) due to ____." }
     ] }] },
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
     { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
@@ -350,9 +350,9 @@ export const counterArgumentSteps: Step[] = [
 
 export const mixedBody1Steps: Step[] = [
     { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your first reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "One reason placeholder_topic is ((pick one: harmful / helpful)) is ____." },
-        { stem: "In support of this claim, it is clear that placeholder_topic is ((pick one: harmful / helpful)) because ____." },
-        { stem: "The most significant reason why placeholder_topic is ((pick one: harmful / helpful)) involves ____." }
+        { stem: "One reason to believe placeholder_claim is that placeholder_reason." },
+        { stem: "In support of this claim, it is clear that placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) because ____." },
+        { stem: "The most significant reason why placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) involves ____." }
     ] }] },
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
@@ -364,9 +364,9 @@ export const mixedBody1Steps: Step[] = [
 
 export const mixedBody2Steps: Step[] = [
     { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful)) is ____." },
-        { stem: "Furthermore, placeholder_topic proves to be ((pick one: harmful / helpful)) in that ____." },
-        { stem: "Another point to consider is how placeholder_topic is ((pick one: harmful / helpful)) specifically because ____." }
+        { stem: "A second reason to agree that placeholder_claim is placeholder_reason." },
+        { stem: "Furthermore, placeholder_topic proves to be ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) in that ____." },
+        { stem: "Another point to consider is how placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) specifically because ____." }
     ] }] },
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
@@ -393,9 +393,9 @@ export const content: Record<ParagraphType, ParagraphContent> = {
     initialQuestion: { prompt: "For this first body paragraph, do you want to focus only on your side, or do you want to include a relevant counterargument?", options: [ { key: 'focus', label: 'Just focus on my side' }, { key: 'counter', label: 'Mix in a counterargument' } ] },
     steps: [
       { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. This should state the main reason this paragraph will cover.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "One reason placeholder_topic is ((pick one: harmful / helpful)) is ____." },
-        { stem: "In support of this claim, it is clear that placeholder_topic is ((pick one: harmful / helpful)) because ____." },
-        { stem: "The most significant reason why placeholder_topic is ((pick one: harmful / helpful)) involves ____." }
+        { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
+        { stem: "In support of this claim, it is clear that placeholder_topic since placeholder_reason." },
+        { stem: "The most significant reason for placeholder_topic is placeholder_reason." }
       ] }] },
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence to support your topic sentence. Use your own words to introduce the quote. Cite the quote\'s text and line number.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
       { id: 'analyze1', title: 'Analyze Evidence #1', instruction: "Don't just drop the evidence! Analysis time! How will you help your reader understand your point?", stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
@@ -411,9 +411,9 @@ export const content: Record<ParagraphType, ParagraphContent> = {
     initialQuestion: { prompt: "For your second body paragraph, will you focus on your side or bring in a counterargument?", options: [ { key: 'focus', label: 'Just focus on my side' }, { key: 'counter', label: 'Mix in a counterargument' } ] },
     steps: [
        { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful)) is ____." },
+        { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
         { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____." },
-        { stem: "Another point to consider is how placeholder_topic is ((pick one: harmful / helpful)) specifically because ____." }
+        { stem: "Another point to consider in support of placeholder_topic is placeholder_reason because ____." }
        ] }] },
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
       { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },

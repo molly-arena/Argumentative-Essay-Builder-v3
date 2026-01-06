@@ -1,4 +1,3 @@
-// Add React to the imports to resolve namespace errors for React.FC and JSX
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
@@ -21,12 +20,12 @@ import {
     mixedCounterEvidence2,
     mixedForceCounterSteps
 } from './services/contentService';
-import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines } from './services/draftService';
+import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport } from './services/draftService';
+import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
 import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft } from './types';
 import { getSentences, cleanArrows } from './services/textUtils';
 
-// Define TideBanner with React.FC (requires React import)
 const TideBanner: React.FC<{ steps: Step[], currentStepIndex: number, currentParagraphType: ParagraphType | null }> = ({ steps, currentStepIndex, currentParagraphType }) => {
     const currentStep = steps[currentStepIndex];
     if (!currentStep) return null;
@@ -136,7 +135,6 @@ const TideBanner: React.FC<{ steps: Step[], currentStepIndex: number, currentPar
     );
 }
 
-// Define App component with React.FC (requires React import)
 const App: React.FC = () => {
     const [currentView, setCurrentView] = useState<AppView>('welcome');
     const [currentParagraphType, setCurrentParagraphType] = useState<ParagraphType | null>(null);
@@ -210,11 +208,24 @@ const App: React.FC = () => {
         stopSpeech();
     }, [draftText]);
 
-    const handleSaveAndMenu = () => {
+    const handleSaveAndMenu = async () => {
         const cleaned = cleanArrows(draftText);
         if (currentParagraphType && writingMode === 'type') {
-            const updated = saveParagraphToDraft(currentEssayId, currentParagraphType, cleaned);
-            setSavedDrafts(updated);
+            const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, cleaned);
+            setSavedDrafts(updatedDrafts);
+
+            // Automatically trigger the Google Docs export process
+            const draftToExport = updatedDrafts[0]; // saveParagraphToDraft ensures updated is first
+            if (draftToExport) {
+                const fullExportText = formatEssayForExport(draftToExport);
+                exportToGoogleDocs(draftToExport.name, fullExportText).catch(err => {
+                    // Suppress noise for user-cancelled popups
+                    const errorMsg = typeof err === 'string' ? err : err?.message || '';
+                    if (!errorMsg.includes('Popup window closed') && err?.error !== 'popup_closed_by_user') {
+                        console.error("Automatic Google Docs export failed:", err);
+                    }
+                });
+            }
         }
         setShowHistoryModal(true);
         resetState();
@@ -382,7 +393,6 @@ const App: React.FC = () => {
 
     const getHighlightIndices = () => {
         if (manualHighlightIndex !== null) return manualHighlightIndex;
-        // ONLY apply paragraph part highlights if in revision mode
         if (!isRevisionMode) return null;
         
         if (currentStepIndex >= 0 && paragraphContent) {
@@ -390,11 +400,9 @@ const App: React.FC = () => {
             const sentences = getSentences(draftText);
             if (sentences.length === 0) return null;
 
-            // Detect current paragraph boundaries by the arrow marker
             const arrowIdx = sentences.findIndex(s => s.includes('➜'));
             if (arrowIdx === -1) return null;
 
-            // Find contiguous block starting at arrowIdx (current paragraph context)
             let endOfPara = arrowIdx;
             while (endOfPara < sentences.length - 1) {
                 const nextS = sentences[endOfPara + 1];
@@ -404,27 +412,22 @@ const App: React.FC = () => {
 
             const numLocal = endOfPara - arrowIdx + 1;
 
-            // INTRODUCTION logic
             if (currentParagraphType === 'introduction') {
                 if (step.id === 'hook') return arrowIdx;
                 if (step.id === 'thesis') return arrowIdx + numLocal - 1;
-                // Everything between Hook and Thesis is bridge
                 const bridgeIdxs = [];
                 for (let i = 1; i < numLocal - 1; i++) bridgeIdxs.push(arrowIdx + i);
                 return bridgeIdxs.length ? bridgeIdxs : null;
             }
 
-            // CONCLUSION logic
             if (currentParagraphType === 'conclusion') {
                 if (step.id.includes('restate_claim') || step.id === 'restate_thesis') return arrowIdx;
                 if (step.id === 'end_with_bang') return arrowIdx + numLocal - 1;
-                // Everything between Restated Thesis and Bang is restating reasons
                 const reasonIdxs = [];
                 for (let i = 1; i < numLocal - 1; i++) reasonIdxs.push(arrowIdx + i);
                 return reasonIdxs.length ? reasonIdxs : null;
             }
 
-            // BODY paragraph logic
             if (currentParagraphType?.startsWith('body')) {
                 if (step.id === 'topic_sentence') return arrowIdx;
                 if (step.id.includes('conclusion')) return arrowIdx + numLocal - 1;
@@ -440,7 +443,6 @@ const App: React.FC = () => {
                 if (step.stepType === 'analysis' || step.stepType === 'rebuttal') {
                     const idxs: number[] = [];
                     for (let i = 1; i < numLocal - 1; i++) {
-                        // Analysis = Not the first/last sentence AND doesn't have a quotation mark
                         if (!sentences[arrowIdx + i].includes('"')) {
                             idxs.push(arrowIdx + i);
                         }
@@ -481,6 +483,15 @@ const App: React.FC = () => {
         </div>
     );
 
+    const ParagraphButton = ({ type }: { type: ParagraphType }) => (
+        <button 
+            onClick={() => handleParagraphTypeSelection(type)} 
+            className="p-8 sm:p-10 w-full bg-white rounded-xl shadow-md hover:shadow-xl hover:scale-105 transition-all font-black text-xl text-indigo-700 border-2 border-transparent hover:border-indigo-100 flex items-center justify-center text-center h-full"
+        >
+            {content[type].title.replace(' Paragraph', '')}
+        </button>
+    );
+
     return (
         <div className="flex flex-col h-screen bg-slate-100 overflow-hidden relative">
             <DraftHistoryModal isOpen={showHistoryModal} onClose={() => setShowHistoryModal(false)} drafts={savedDrafts} />
@@ -507,18 +518,34 @@ const App: React.FC = () => {
             {currentView === 'essay' && (
                 <div className="flex-grow flex flex-col h-full overflow-hidden">
                     {!currentParagraphType ? (
-                        <div className="flex-grow flex flex-col items-center justify-center p-4">
+                        <div className="flex-grow flex flex-col items-center justify-center p-4 overflow-y-auto">
                             <button onClick={() => setCurrentView('welcome')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back to Menu</button>
-                            <h2 className="text-3xl font-black text-indigo-900 mb-8">Which paragraph are you writing?</h2>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-4xl w-full mb-12">
-                                {Object.keys(content).map(k => (
-                                    <button key={k} onClick={() => handleParagraphTypeSelection(k as any)} className="p-10 bg-white rounded-xl shadow-md hover:shadow-xl hover:scale-105 transition-all font-black text-xl text-indigo-700 border-2 border-transparent hover:border-indigo-100">
-                                        {content[k as ParagraphType].title.replace(' Paragraph', '')}
-                                    </button>
-                                ))}
+                            <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-8">Which paragraph are you writing?</h2>
+                            
+                            <div className="flex flex-col gap-6 max-w-4xl w-full mb-12 px-4">
+                                {/* Introduction Row */}
+                                <div className="flex justify-center">
+                                    <div className="w-full sm:w-1/3">
+                                        <ParagraphButton type="introduction" />
+                                    </div>
+                                </div>
+                                
+                                {/* Body Grid Row */}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                                    <ParagraphButton type="body1" />
+                                    <ParagraphButton type="body2" />
+                                    <ParagraphButton type="body3" />
+                                </div>
+
+                                {/* Conclusion Row */}
+                                <div className="flex justify-center">
+                                    <div className="w-full sm:w-1/3">
+                                        <ParagraphButton type="conclusion" />
+                                    </div>
+                                </div>
                             </div>
 
-                            <div className="pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-4xl">
+                            <div className="pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-4xl pb-12 px-4">
                                 <button 
                                     onClick={() => setCurrentView('outline')}
                                     className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
