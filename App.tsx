@@ -316,6 +316,16 @@ const App: React.FC = () => {
         }
     };
 
+    const handleStartRevision = (type: ParagraphType, text: string) => {
+        setDraftText("➜ " + text);
+        setCurrentParagraphType(type);
+        setParagraphContent(content[type].steps);
+        setCurrentStepIndex(-1); // Revision overview screen
+        setWritingMode('type');
+        setIsRevisionMode(true);
+        setCurrentView('essay');
+    };
+
     const startParagraph = (type: ParagraphType) => {
         setCurrentParagraphType(type);
         setShowAudioPreference(true);
@@ -435,7 +445,10 @@ const App: React.FC = () => {
                 if (step.id.includes('evidence')) {
                     const idxs: number[] = []; 
                     for (let i = 1; i < numLocal - 1; i++) {
-                        if (sentences[arrowIdx + i].includes('"')) idxs.push(arrowIdx + i);
+                        // Strictly check for quotation marks to determine if a sentence is evidence
+                        if (sentences[arrowIdx + i].includes('"')) {
+                            idxs.push(arrowIdx + i);
+                        }
                     }
                     return idxs.length ? idxs : null;
                 }
@@ -443,6 +456,7 @@ const App: React.FC = () => {
                 if (step.stepType === 'analysis' || step.stepType === 'rebuttal') {
                     const idxs: number[] = [];
                     for (let i = 1; i < numLocal - 1; i++) {
+                        // Identify analysis/rebuttal sentences by the absence of quotation marks
                         if (!sentences[arrowIdx + i].includes('"')) {
                             idxs.push(arrowIdx + i);
                         }
@@ -513,7 +527,7 @@ const App: React.FC = () => {
                 </div>
             )}
 
-            {currentView === 'welcome' && <WelcomeScreen onNavigate={(view) => setCurrentView(view)} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} />}
+            {currentView === 'welcome' && <WelcomeScreen onNavigate={(view) => setCurrentView(view)} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} onStartRevision={handleStartRevision} />}
             {currentView === 'outline' && <OutlineBuilder onBack={() => setCurrentView('welcome')} onComplete={() => setCurrentView('essay')} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} />}
             {currentView === 'essay' && (
                 <div className="flex-grow flex flex-col h-full overflow-hidden">
@@ -569,8 +583,8 @@ const App: React.FC = () => {
                             {showDraftSelectionModal && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
                                     <div className="bg-white p-6 rounded shadow-xl w-full max-sm:max-w-xs">
-                                        <h3 className="text-xl font-bold mb-4 text-center">Add to an Existing Draft?</h3>
-                                        {savedDrafts.map(d => <button key={d.id} onClick={() => handleDraftSelection(d.id)} className="w-full p-3 mb-2 border-2 border-slate-100 rounded-lg hover:border-indigo-200 hover:bg-slate-50 transition-all text-left font-medium">{d.name}</button>)}
+                                        <h3 className="text-xl font-bold mb-4 text-center text-slate-900">Add to an Existing Draft?</h3>
+                                        {savedDrafts.map(d => <button key={d.id} onClick={() => handleDraftSelection(d.id)} className="w-full p-3 mb-2 border-2 border-slate-100 rounded-lg hover:border-indigo-200 hover:bg-slate-50 transition-all text-left font-medium text-slate-700">{d.name}</button>)}
                                         <button onClick={() => handleDraftSelection('new')} className="w-full p-3 border-2 border-indigo-600 text-indigo-600 rounded-lg font-bold hover:bg-indigo-50 transition-all mt-2">Create a New Draft Instead</button>
                                     </div>
                                 </div>

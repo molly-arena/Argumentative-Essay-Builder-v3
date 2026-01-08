@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { WritingMode, OutlineDraft, OutlineRow } from '../types';
 import { saveOutline } from '../services/draftService';
@@ -332,7 +331,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                             <p className="mb-6">Do you want to save your progress before exiting?</p>
                             <div className="flex flex-col gap-3">
                                 <button onClick={() => { saveCurrentState(); onBack(); }} className="bg-indigo-600 text-white py-3 rounded-lg font-bold hover:bg-indigo-700">Save & Exit</button>
-                                <button onClick={onBack} className="bg-white border-2 border-slate-200 py-3 rounded-lg font-bold hover:bg-slate-50">Exit Without Saving</button>
+                                <button onClick={onBack} className="bg-white border-2 border-slate-200 py-3 rounded-lg font-bold hover:bg-slate-50 text-slate-700">Exit Without Saving</button>
                                 <button onClick={() => setShowExitWarning(false)} className="text-slate-500 underline text-sm">Cancel</button>
                             </div>
                         </div>
@@ -346,7 +345,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                             <p className="mb-6">Only choose "Third Reason" if you have been including counterarguments and rebuttals throughout your other body paragraphs.</p>
                             <div className="flex flex-col gap-3">
                                 <button onClick={confirmThirdReason} className="bg-indigo-600 text-white py-3 rounded-lg font-bold hover:bg-indigo-700">Yes, I'm sure</button>
-                                <button onClick={() => setShowThirdReasonWarning(false)} className="bg-white border border-slate-300 py-3 rounded-lg font-bold hover:bg-slate-50">Cancel</button>
+                                <button onClick={() => setShowThirdReasonWarning(false)} className="bg-white border border-slate-300 py-3 rounded-lg font-bold hover:bg-slate-50 text-slate-700">Cancel</button>
                             </div>
                         </div>
                     </div>

@@ -75,12 +75,12 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
     <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4" onClick={onClose}>
       <div className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="bg-green-600 text-white px-6 py-2 text-center font-bold text-sm animate-fadeIn">
-             🎉 Draft Saved Successfully! You can download or transfer your work below.
+             🎉 Success! Dwnload or transfer your work so you don't lose it.
         </div>
         <div className="p-6 border-b flex justify-between items-center">
           <div>
             <h2 className="text-2xl font-bold text-slate-800">Saved Essays</h2>
-            <p className="text-slate-500 mt-1">Your progress is saved to this browser.</p>
+            <p className="text-slate-500 mt-1">The app has tried to save your progress, but to be safe, download it or export it to Google Drive!</p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-8 h-8">
