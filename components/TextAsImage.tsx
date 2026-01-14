@@ -25,11 +25,17 @@ const SmartPopup: React.FC<{
             const rect = ref.current.getBoundingClientRect();
             const viewportWidth = window.innerWidth;
             const margin = 12;
+            
+            // Horizontal adjustment
             let delta = 0;
             if (rect.left < margin) delta = margin - rect.left;
             else if (rect.right > viewportWidth - margin) delta = (viewportWidth - margin) - rect.right;
             if (delta !== 0) setAdjustX(delta);
-            if (rect.top < margin) setIsFlipped(true);
+            
+            // Vertical flip logic: If top is cut off by viewport
+            if (rect.top < margin) {
+                setIsFlipped(true);
+            }
         }
     }, []); 
 
@@ -46,7 +52,7 @@ const SmartPopup: React.FC<{
     return (
         <div 
             ref={ref} 
-            className={getContainerClass()} 
+            className={`${getContainerClass()} max-h-[60vh] overflow-y-auto`} 
             style={{ transform: `translateX(calc(-50% + ${adjustX}px))` }}
             onMouseLeave={onMouseLeave}
         >
@@ -133,14 +139,15 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
 
   const renderPickOnePopup = (optionsString: string) => {
       const options = optionsString.split('/').map(s => s.trim());
+      const useGrid = options.length > 4;
       return (
          <SmartPopup 
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-white border border-slate-200 text-slate-800 text-sm p-4 rounded-lg shadow-xl z-50 animate-fadeIn pointer-events-auto text-left"
+            className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${useGrid ? 'w-80 sm:w-96' : 'w-64'} bg-white border border-slate-200 text-slate-800 text-sm p-4 rounded-lg shadow-xl z-50 animate-fadeIn pointer-events-auto text-left`}
             arrowClassName="absolute top-full border-4 border-transparent border-t-white drop-shadow-sm"
             onMouseLeave={() => setActivePickOneIndex(null)}
          >
              <div className="font-bold text-slate-500 text-xs uppercase mb-3 border-b border-slate-100 pb-2">Choose one option:</div>
-             <ul className="space-y-3">
+             <ul className={`gap-3 ${useGrid ? 'grid grid-cols-2' : 'space-y-3'}`}>
                  {options.map((opt, i) => {
                      let cleanOpt = opt.replace(/[^a-zA-Z0-9\s-]/g, '').toLowerCase(); 
                      let definition = glossary[cleanOpt];
@@ -161,7 +168,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                      return (
                          <li key={i} className="leading-snug">
                              <span className="font-bold text-indigo-600 block mb-0.5">{opt}</span>
-                             {definition && <span className="text-slate-900 block">{definition}</span>}
+                             {definition && <span className="text-slate-900 block text-[11px] leading-tight">{definition}</span>}
                          </li>
                      );
                  })}
@@ -180,19 +187,19 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         // Structured Grid Tag: [grid]...[/grid]
         if (part.startsWith('[grid]') && part.endsWith('[/grid]')) {
             const inner = part.slice(6, -7);
-            return <div key={index} className="grid grid-cols-2 gap-2 mt-2">{renderContent(inner)}</div>;
+            return <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">{renderContent(inner)}</div>;
         }
 
         // Structured Item Tag: [item]...[/item]
         if (part.startsWith('[item]') && part.endsWith('[/item]')) {
             const inner = part.slice(6, -7);
-            return <div key={index} className="bg-slate-50 p-2 rounded border border-slate-100 text-xs font-bold text-slate-700">{renderContent(inner)}</div>;
+            return <div key={index} className="bg-white/10 p-2 rounded border border-white/20 text-xs font-bold text-slate-100 lowercase">{renderContent(inner)}</div>;
         }
 
         // Custom Bold Tag: [bold]text[/bold]
         if (part.startsWith('[bold]') && part.endsWith('[/bold]')) {
             const inner = part.slice(6, -7);
-            return <b key={index} className="font-black text-indigo-950">{renderContent(inner)}</b>;
+            return <b key={index} className={isNested ? "font-black text-white" : "font-black text-indigo-950"}>{renderContent(inner)}</b>;
         }
 
         // Custom Italic Tag: [italic]text[/italic]
@@ -206,14 +213,17 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         if (colorMatch) {
             const color = colorMatch[1].toLowerCase();
             const inner = colorMatch[2];
-            const colorClass = color === 'blue' ? 'text-blue-600' : color === 'green' ? 'text-green-600' : 'text-red-600';
+            let colorClass = color === 'blue' ? 'text-blue-600' : color === 'green' ? 'text-green-600' : 'text-red-600';
+            if (isNested) {
+                colorClass = color === 'blue' ? 'text-blue-300' : color === 'green' ? 'text-green-300' : 'text-red-300';
+            }
             return <span key={index} className={`${colorClass} font-bold`}>{renderContent(inner)}</span>;
         }
 
         // Thesaurus link
         if (part === 'link_thesaurus') {
             return (
-                <a key={index} href="https://www.thesaurus.com" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-bold hover:underline mx-1">
+                <a key={index} href="https://www.thesaurus.com" target="_blank" rel="noopener noreferrer" className={`${isNested ? 'text-blue-300' : 'text-blue-600'} font-bold hover:underline mx-1`}>
                     thesaurus.com ↗
                 </a>
             );
@@ -273,12 +283,20 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) { 
              const isActive = activeWordIndex === index;
              const isItalic = isPlaceholder || isDescriptive;
+             
+             // Dynamic styling based on whether we are in a popup or the main view
+             const idleTextColor = isNested ? 'text-indigo-300' : 'text-indigo-700';
+             const idleBorderColor = isNested ? 'border-white/30' : 'border-indigo-200';
+             const hoverBgColor = isNested ? 'hover:bg-white/10' : 'hover:bg-indigo-50';
+             const activeBgColor = isNested ? 'bg-indigo-900/50' : 'bg-indigo-100';
+             const activeTextColor = isNested ? 'text-white' : 'text-indigo-800';
+
              return (
                  <span key={index} className="relative inline-block">
                      <button
                         type="button"
                         onClick={(e) => toggleDefinition(index, e)}
-                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isItalic ? 'animate-pulse' : ''} ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'} ${isItalic ? 'italic' : ''}`}
+                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isItalic ? 'animate-pulse' : ''} ${isActive ? `${activeBgColor} ${activeTextColor} border-indigo-500` : `${idleTextColor} ${idleBorderColor} ${hoverBgColor} hover:border-indigo-400`} ${isItalic ? 'italic' : ''}`}
                         aria-label={`Define ${displayWord}`}
                         title="Click for definition"
                      >
@@ -286,7 +304,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                      </button>
                      {isActive && (
                          <SmartPopup
-                             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${lower === 'evidence type' ? 'w-96' : 'w-64'} bg-slate-800 text-white text-sm p-4 rounded-lg shadow-2xl z-[100] animate-fadeIn pointer-events-auto text-center`}
+                             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${lower === 'evidence type' ? 'w-[calc(100vw-48px)] max-w-lg' : 'w-64'} bg-slate-800 text-white text-sm p-4 rounded-lg shadow-2xl z-[100] animate-fadeIn pointer-events-auto text-center`}
                              arrowClassName="absolute top-full border-4 border-transparent border-t-slate-800"
                              onMouseLeave={() => setActiveWordIndex(null)}
                          >
@@ -309,7 +327,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
   return (
     <div className={`relative ${isNested ? 'inline' : 'block'}`}>
       <div 
-        className={`select-none text-indigo-900 font-medium leading-relaxed break-words whitespace-pre-wrap ${getFontSizeClass(fontSize)} ${(!hideAudioIcon && !isNested) ? 'pr-10' : ''} ${isNested ? 'inline' : ''}`}
+        className={`select-none ${isNested ? 'text-slate-100' : 'text-indigo-900'} font-medium leading-relaxed break-words whitespace-pre-wrap ${getFontSizeClass(fontSize)} ${(!hideAudioIcon && !isNested) ? 'pr-10' : ''} ${isNested ? 'inline' : ''}`}
         aria-label={`Suggestion text`}
       >
         {renderContent(processedText)}

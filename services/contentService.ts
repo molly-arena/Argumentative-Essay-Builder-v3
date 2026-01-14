@@ -1,4 +1,3 @@
-
 import { ParagraphContent, ParagraphType, Step, AnalysisStrategy } from '../types';
 
 const analysisStrategies: AnalysisStrategy[] = [
@@ -408,7 +407,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
   },
   body1: {
     title: 'Body Paragraph 1 (Reason 1)',
-    initialQuestion: { prompt: "For this first body paragraph, do you want to focus only on your side, or do you want to include a relevant counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (complex)' } ] },
+    initialQuestion: { prompt: "For this first body paragraph, do you want to focus only on your side, or do you want to include a relevant counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (challenge)' } ] },
     steps: [
       { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. This should state the main reason this paragraph will cover.', revisionQuestions: ["Does this clearly state your first reason?", "Is it connected back to your thesis?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
@@ -426,7 +425,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
   },
   body2: {
     title: 'Body Paragraph 2 (Reason 2)',
-    initialQuestion: { prompt: "For your second body paragraph, will you focus on your side or bring in a counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (complex)' } ] },
+    initialQuestion: { prompt: "For your second body paragraph, will you focus on your side or bring in a counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (challenge)' } ] },
     steps: [
        { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', revisionQuestions: ["Does this introduce your second reason clearly?", "Is it different from the first?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },

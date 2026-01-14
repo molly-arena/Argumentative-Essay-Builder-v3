@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
@@ -568,6 +567,7 @@ const App: React.FC = () => {
                 setCurrentEssayId(draftId);
                 if (draft.parts[pendingParagraphType]) setShowDraftOverlapWarning(true);
                 else {
+                    // Standard Drafting Mode
                     setCurrentParagraphType(pendingParagraphType);
                     setShowAudioPreference(true);
                     setDraftText(buildFullEssayString(draft, pendingParagraphType, true));
@@ -577,25 +577,34 @@ const App: React.FC = () => {
     };
 
     const handleReviseDraft = () => {
-        setIsRevisionMode(true);
-        setShowDraftOverlapWarning(false);
         const draft = savedDrafts.find(d => d.id === currentEssayId);
-        if (draft) {
+        if (draft && pendingParagraphType) {
             setCurrentParagraphType(pendingParagraphType);
-            let steps = content[pendingParagraphType!].steps;
+            let steps = content[pendingParagraphType].steps;
+            
+            // Context-aware step selection based on existing draft content
+            const existingContent = (draft.parts[pendingParagraphType] || '').toLowerCase();
             if (pendingParagraphType === 'body3') {
-                const lower = (draft.parts[pendingParagraphType!] || '').toLowerCase();
-                if (lower.includes('argue') || lower.includes('naysayer') || lower.includes('opponent')) {
+                if (existingContent.includes('argue') || existingContent.includes('naysayer') || existingContent.includes('opponent') || existingContent.includes('misconception')) {
                     steps = counterArgumentSteps;
                 } else {
                     steps = thirdReasonSteps;
                 }
+            } else if (pendingParagraphType === 'body1' || pendingParagraphType === 'body2') {
+                if (existingContent.includes('argue') || existingContent.includes('naysayer') || existingContent.includes('opponent') || existingContent.includes('misconception')) {
+                     steps = pendingParagraphType === 'body1' ? mixedBody1Steps : mixedBody2Steps;
+                }
             }
+
             setParagraphContent(steps);
-            setOriginalTextForRevision(draft.parts[pendingParagraphType!] || '');
-            setCurrentStepIndex(-1); // Overview
-            setWritingMode('type');
+            setOriginalTextForRevision(draft.parts[pendingParagraphType] || '');
             setDraftText(buildFullEssayString(draft, pendingParagraphType, true));
+            
+            setIsRevisionMode(false); // Guided drafting session instead of overview checklist
+            setCurrentStepIndex(0); 
+            setWritingMode('type');
+            setShowDraftOverlapWarning(false);
+            setShowAudioPreference(true); 
         }
     };
 
@@ -954,9 +963,9 @@ const App: React.FC = () => {
                             {showDraftOverlapWarning && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
                                     <div className="bg-white p-8 rounded-xl shadow-xl text-center max-w-sm">
-                                        <p className="mb-6 text-xl text-slate-700 font-medium leading-relaxed">You already have a draft for this paragraph. <br/><br/> Do you want to revise it or start a new draft?</p>
+                                        <p className="mb-6 text-xl text-slate-700 font-medium leading-relaxed">You already have a draft for this paragraph. <br/><br/> Do you want to edit it or start a new draft?</p>
                                         <div className="flex flex-col gap-3">
-                                            <button onClick={handleReviseDraft} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 shadow-md">Revise My Draft</button>
+                                            <button onClick={handleReviseDraft} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 shadow-md">Edit/Revise My Draft</button>
                                             <button onClick={() => handleDraftSelection('new')} className="bg-white text-indigo-600 border-2 border-indigo-100 px-6 py-3 rounded-lg font-bold hover:bg-indigo-50">Start a new draft instead</button>
                                         </div>
                                     </div>
@@ -1033,9 +1042,18 @@ const App: React.FC = () => {
                                     {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">{content[currentParagraphType].initialQuestion?.prompt || "Setting up your paragraph..."}</p>
                                     <div className="space-y-4">
-                                        {content[currentParagraphType].initialQuestion?.options.map(o => (
-                                            <button key={o.key} onClick={() => { stopSpeech(); proceedWithParaOption(currentParagraphType, o.key); }} className="bg-indigo-600 text-white px-8 py-4 rounded-lg w-full font-bold text-lg hover:bg-indigo-700 shadow-md transition-all active:scale-95">{o.label}</button>
-                                        )) || <p className="text-slate-500">Please wait while we load your tools.</p>}
+                                        {content[currentParagraphType].initialQuestion?.options.map(o => {
+                                            const isChallenge = o.key === 'counter';
+                                            return (
+                                                <button 
+                                                    key={o.key} 
+                                                    onClick={() => { stopSpeech(); proceedWithParaOption(currentParagraphType, o.key); }} 
+                                                    className={`${isChallenge ? 'bg-indigo-50 text-indigo-600 border-2 border-indigo-100 py-3 text-base' : 'bg-indigo-600 text-white py-4 text-lg'} px-8 rounded-lg w-full font-bold hover:brightness-95 shadow-md transition-all active:scale-95`}
+                                                >
+                                                    {o.label}
+                                                </button>
+                                            );
+                                        }) || <p className="text-slate-500">Please wait while we load your tools.</p>}
                                     </div>
                                 </div>
                                 <NavigationFooter />
