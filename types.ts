@@ -24,16 +24,13 @@ export interface Step {
   id: string;
   title: string;
   instruction: string;
+  revisionQuestions?: string[]; // New: Specific questions for revision mode
   suggestions?: Suggestion[];
   analysisStrategies?: AnalysisStrategy[];
-  isDynamic?: boolean; // For steps that change based on user choice
+  isDynamic?: boolean; 
   stepType?: 'standard' | 'analysis' | 'conclusion' | 'rebuttal';
-  
-  // New properties for TIDE acronym
   acronymLetter?: string;
   acronymTooltip?: string;
-  
-  // New property to identify the "Add more evidence" step
   isCheckMoreEvidenceStep?: boolean;
   moreEvidenceType?: 'standard' | 'counter' | 'mixed_evidence_2';
 }
@@ -51,12 +48,18 @@ export type ParagraphType = 'introduction' | 'body1' | 'body2' | 'body3' | 'conc
 
 export interface EssayDraft {
   id: number;
-  name: string; // e.g. "Essay Draft - Oct 24, 2:30 PM"
+  name: string;
   lastModified: string;
-  fullText?: string; // Support for editing full essay
+  fullText?: string;
   parts: {
     [key in ParagraphType]?: string;
   };
+}
+
+export interface RevisionStats {
+  added: number;
+  deleted: number;
+  changed: number;
 }
 
 export interface OutlineRow {
@@ -80,20 +83,5 @@ export interface OutlineDraft {
   rows: OutlineRow[];
 }
 
-// Deprecated old draft type for migration safety if needed
-export interface Draft {
-  id: number;
-  content: string;
-  createdAt: string;
-  updatedAt?: string;
-}
-
-export interface BodyParaOptions {
-  body1: 'focus' | 'counter' | null;
-  body2: 'focus' | 'counter' | null;
-  body3: 'reason' | 'counter' | null;
-}
-
 export type WritingMode = 'type' | 'handwrite';
-
 export type AppView = 'welcome' | 'outline' | 'essay';

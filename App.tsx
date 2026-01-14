@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
@@ -5,6 +6,7 @@ import DraftHistoryModal from './components/DraftHistoryModal';
 import OutlineHistoryModal from './components/OutlineHistoryModal';
 import WelcomeScreen from './components/WelcomeScreen';
 import OutlineBuilder from './components/OutlineBuilder';
+import RetrievalPractice from './components/RetrievalPractice';
 import { SpeakerWaveIcon } from './components/icons';
 import { 
     content, 
@@ -12,6 +14,7 @@ import {
     thirdReasonSteps, 
     mixedBody1Steps, 
     mixedBody2Steps, 
+    mixedBody3Steps,
     standardEvidence3Steps, 
     counterEvidence3Steps, 
     mixedStandardEvidence1,
@@ -23,123 +26,278 @@ import {
 import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
-import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft } from './types';
-import { getSentences, cleanArrows } from './services/textUtils';
+import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats } from './types';
+import { getSentences, cleanArrows, calculateRevisionStats } from './services/textUtils';
+import { getQuestionsForPara, QuizQuestion } from './services/quizService';
 
-const TideBanner: React.FC<{ steps: Step[], currentStepIndex: number, currentParagraphType: ParagraphType | null }> = ({ steps, currentStepIndex, currentParagraphType }) => {
-    const currentStep = steps[currentStepIndex];
-    if (!currentStep) return null;
+const formatTime = (seconds: number) => {
+    const mins = Math.floor(Math.abs(seconds) / 60);
+    const secs = Math.abs(seconds) % 60;
+    const sign = seconds < 0 ? "-" : "";
+    return `${sign}${mins}:${secs.toString().padStart(2, '0')}`;
+};
+
+const MinimalTimer: React.FC<{ 
+    seconds: number, 
+    isRunning: boolean, 
+    onTogglePause: () => void, 
+    isVisible: boolean,
+    mode: 'up' | 'down',
+    limitSeconds: number,
+    isCollapsed: boolean,
+    onToggleCollapse: () => void
+}> = ({ seconds, isRunning, onTogglePause, isVisible, mode, limitSeconds, isCollapsed, onToggleCollapse }) => {
+    const displaySeconds = mode === 'up' ? seconds : limitSeconds - seconds;
+    const isOverTime = mode === 'down' && displaySeconds < 0;
     
+    if (!isVisible) return null;
+
+    if (isCollapsed) {
+        return (
+            <button 
+                onClick={(e) => { e.stopPropagation(); onToggleCollapse(); }}
+                className={`p-2.5 rounded-xl border-2 transition-all shadow-sm ${isOverTime ? 'border-red-500 bg-red-50 text-red-600 animate-pulse' : 'border-indigo-100 bg-white text-indigo-600 hover:bg-indigo-50'}`}
+                title="Show clock"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-6 h-6">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </svg>
+            </button>
+        );
+    }
+
+    return (
+        <div 
+            onClick={onToggleCollapse}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border-2 transition-all cursor-pointer shadow-sm ${isOverTime ? 'border-red-500 bg-red-50 animate-pulse' : 'border-indigo-100 bg-indigo-50/50 hover:bg-indigo-100'}`}
+        >
+            <span className={`text-xl font-black font-mono leading-none ${isOverTime ? 'text-red-600' : 'text-indigo-600'}`}>
+                {formatTime(displaySeconds)}
+            </span>
+            <button onClick={(e) => { e.stopPropagation(); onTogglePause(); }} className={`p-1 rounded-full transition-colors ${isRunning ? 'text-indigo-400 hover:text-indigo-600' : 'text-red-500 hover:text-red-700'}`}>
+                {isRunning ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" className="w-4 h-4"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" className="w-4 h-4"><path d="M8 5v14l11-7z"/></svg>
+                )}
+            </button>
+        </div>
+    );
+};
+
+const MnemonicItem: React.FC<{ 
+    letter: string, 
+    tooltip: string, 
+    isActive: boolean, 
+    id: string, 
+    activeId: string | null, 
+    onToggle: (id: string | null) => void,
+    forceActive?: boolean
+}> = ({ letter, tooltip, isActive, id, activeId, onToggle, forceActive }) => {
+    const isPopped = activeId === id;
+    
+    return (
+        <div className="relative group flex items-center justify-center">
+            <button 
+                onClick={(e) => { e.stopPropagation(); onToggle(isPopped ? null : id); }}
+                onMouseEnter={() => onToggle(id)}
+                onMouseLeave={() => onToggle(null)}
+                className={`text-4xl font-black transition-all duration-300 block focus:outline-none ${isActive || forceActive ? 'text-indigo-600 scale-125' : 'text-slate-300'} ${isPopped ? 'ring-4 ring-indigo-100 rounded-lg px-2' : ''}`}
+            >
+                {letter}
+            </button>
+            {isPopped && (
+                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-4 w-64 bg-slate-800 text-white text-2xl p-5 rounded-2xl shadow-2xl z-[500] animate-fadeIn pointer-events-none text-center font-black leading-tight border-2 border-slate-700">
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-[12px] border-transparent border-b-slate-800" />
+                    {tooltip}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const TideBanner: React.FC<{ 
+    steps: Step[], 
+    currentStepIndex: number, 
+    currentParagraphType: ParagraphType | null,
+    timerProps: {
+        seconds: number,
+        isRunning: boolean,
+        onTogglePause: () => void,
+        isVisible: boolean,
+        mode: 'up' | 'down',
+        limitSeconds: number,
+        isCollapsed: boolean,
+        onToggleCollapse: () => void
+    }
+}> = ({ steps, currentStepIndex, currentParagraphType, timerProps }) => {
+    const [activeMnemonic, setActiveMnemonic] = useState<string | null>(null);
+    const currentStep = steps[currentStepIndex];
+    
+    useEffect(() => {
+        const handler = () => setActiveMnemonic(null);
+        window.addEventListener('mousedown', handler);
+        return () => window.removeEventListener('mousedown', handler);
+    }, []);
+
+    if (!currentStep) return null;
     const isBody = currentParagraphType?.startsWith('body');
     const isIntro = currentParagraphType === 'introduction';
-    
-    if (isIntro) {
+
+    const handleToggle = (id: string | null) => {
+        setActiveMnemonic(id);
+    };
+
+    const renderMnemonic = () => {
+        if (isIntro) {
+            const acronymSteps = steps.map((s, idx) => ({ step: s, index: idx })).filter(item => item.step.acronymLetter);
+            return acronymSteps.map((item, idx) => {
+                let isActive = item.index === currentStepIndex;
+                if (item.step.acronymLetter === 'B' && currentStep.id.startsWith('bridge')) isActive = true;
+                return (
+                    <MnemonicItem 
+                        key={idx} 
+                        id={`intro-banner-${idx}`}
+                        activeId={activeMnemonic}
+                        onToggle={handleToggle}
+                        letter={item.step.acronymLetter!} 
+                        tooltip={item.step.acronymTooltip!} 
+                        isActive={isActive} 
+                    />
+                );
+            });
+        }
+        if (isBody) {
+            const sequence: { letter: string, index: number, id: string, tooltip: string }[] = [];
+            const tStepIdx = steps.findIndex(s => s.id === 'topic_sentence');
+            const i1StepIdx = steps.findIndex(s => s.id === 'evidence1' || s.id === 'evidence_counter_1' || s.id === 'mixed_evidence_choice_1');
+            const d1StepIdx = steps.findIndex(s => s.id === 'analyze1' || s.id === 'rebuttal_1');
+            const eStepIdx = steps.findIndex(s => s.stepType === 'conclusion');
+            sequence.push({ letter: 'T', index: tStepIdx >= 0 ? tStepIdx : 0, id: 'T', tooltip: 'Topic introduction' });
+            sequence.push({ letter: 'I', index: i1StepIdx >= 0 ? i1StepIdx : 1, id: 'I1', tooltip: 'Important evidence' });
+            sequence.push({ letter: 'D', index: d1StepIdx >= 0 ? d1StepIdx : 2, id: 'D1', tooltip: 'Detailed explanation' });
+            const i2Step = steps.find(s => s.id === 'evidence2' || s.id === 'evidence_counter_2' || s.id === 'mixed_evidence_choice_2');
+            const d2Step = steps.find(s => s.id === 'analyze2' || s.id === 'rebuttal_2');
+            if (i2Step && currentStepIndex >= steps.indexOf(i2Step)) {
+                sequence.push({ letter: 'I', index: steps.indexOf(i2Step), id: 'I2', tooltip: 'More evidence' });
+                if (d2Step) sequence.push({ letter: 'D', index: steps.indexOf(d2Step), id: 'D2', tooltip: 'More explanation' });
+            }
+            const i3Step = steps.find(s => s.id === 'evidence3' || s.id === 'evidence_counter_3' || s.id === 'check_mixed_evidence_final');
+            const d3Step = steps.find(s => s.id === 'analyze3' || s.id === 'rebuttal_3');
+            if (i3Step && currentStepIndex >= steps.indexOf(i3Step)) {
+                sequence.push({ letter: 'I', index: steps.indexOf(i3Step), id: 'I3', tooltip: 'Third piece of evidence' });
+                if (d3Step) sequence.push({ letter: 'D', index: steps.indexOf(d3Step), id: 'D2', tooltip: 'Final explanation' });
+            }
+            sequence.push({ letter: 'E', index: eStepIdx >= 0 ? eStepIdx : 99, id: 'E', tooltip: 'End of paragraph' });
+            return sequence.map((item, idx) => {
+                let isActive = item.index === currentStepIndex;
+                const currId = currentStep.id;
+                if (item.id === 'I1' && currId === 'mixed_evidence_choice_1') isActive = true;
+                if (item.id === 'I2' && currId === 'mixed_evidence_choice_2') isActive = true;
+                if (item.id === 'I3' && currId === 'check_mixed_evidence_final') isActive = true;
+                if (item.letter === 'I' && currId.includes('evidence')) {
+                     if (item.id.includes('1') && (currId === 'evidence1' || currId === 'evidence_counter_1')) isActive = true;
+                     if (item.id.includes('2') && (currId === 'evidence2' || currId === 'evidence_counter_2')) isActive = true;
+                     if (item.id.includes('3') && (currId === 'evidence3' || currId === 'evidence_counter_3')) isActive = true;
+                }
+                if (item.letter === 'D' && (currId.includes('analyze') || currId.includes('rebuttal'))) {
+                     if (item.id.includes('1') && (currId === 'analyze1' || currId === 'rebuttal_1')) isActive = true;
+                     if (item.id.includes('2') && (currId === 'analyze2' || currId === 'rebuttal_2')) isActive = true;
+                     if (item.id.includes('3') && (currId === 'analyze3' || currId === 'rebuttal_3')) isActive = true;
+                }
+                return (
+                    <MnemonicItem 
+                        key={idx} 
+                        id={`body-banner-${idx}`}
+                        activeId={activeMnemonic}
+                        onToggle={handleToggle}
+                        letter={item.letter} 
+                        tooltip={item.tooltip} 
+                        isActive={isActive} 
+                    />
+                );
+            });
+        }
         const acronymSteps = steps.map((s, idx) => ({ step: s, index: idx })).filter(item => item.step.acronymLetter);
-        return (
-            <div className="bg-white rounded-lg shadow-sm p-4 flex justify-center items-center gap-8 sm:gap-12 select-none mb-1">
-                {acronymSteps.map((item, idx) => {
-                    let isActive = item.index === currentStepIndex;
-                    if (item.step.acronymLetter === 'B' && currentStep.id.startsWith('bridge')) isActive = true;
-                    return (
-                        <div key={idx} className="relative group cursor-help" title={item.step.acronymTooltip}>
-                            <span 
-                                className={`text-4xl font-black transition-all duration-300 block ${isActive ? 'text-indigo-600 scale-125' : 'text-slate-300'}`}
-                            >
-                                {item.step.acronymLetter}
-                            </span>
-                        </div>
-                    );
-                })}
-            </div>
-        );
-    }
-
-    if (isBody) {
-        const sequence: { letter: string, index: number, id: string, tooltip: string }[] = [];
-        
-        const tStepIdx = steps.findIndex(s => s.id === 'topic_sentence');
-        const i1StepIdx = steps.findIndex(s => s.id === 'evidence1' || s.id === 'evidence_counter_1' || s.id === 'mixed_evidence_choice_1');
-        const d1StepIdx = steps.findIndex(s => s.id === 'analyze1' || s.id === 'rebuttal_1');
-        const eStepIdx = steps.findIndex(s => s.stepType === 'conclusion');
-
-        sequence.push({ letter: 'T', index: tStepIdx >= 0 ? tStepIdx : 0, id: 'T', tooltip: 'Topic introduction' });
-        sequence.push({ letter: 'I', index: i1StepIdx >= 0 ? i1StepIdx : 1, id: 'I1', tooltip: 'Important evidence' });
-        sequence.push({ letter: 'D', index: d1StepIdx >= 0 ? d1StepIdx : 2, id: 'D1', tooltip: 'Detailed explanation' });
-
-        const i2Step = steps.find(s => s.id === 'evidence2' || s.id === 'evidence_counter_2' || s.id === 'mixed_evidence_choice_2');
-        const d2Step = steps.find(s => s.id === 'analyze2' || s.id === 'rebuttal_2');
-        
-        if (i2Step && currentStepIndex >= steps.indexOf(i2Step)) {
-            sequence.push({ letter: 'I', index: steps.indexOf(i2Step), id: 'I2', tooltip: 'More evidence' });
-            if (d2Step) sequence.push({ letter: 'D', index: steps.indexOf(d2Step), id: 'D2', tooltip: 'More explanation' });
-        }
-
-        const i3Step = steps.find(s => s.id === 'evidence3' || s.id === 'evidence_counter_3' || s.id === 'check_mixed_evidence_final');
-        const d3Step = steps.find(s => s.id === 'analyze3' || s.id === 'rebuttal_3');
-
-        if (i3Step && currentStepIndex >= steps.indexOf(i3Step)) {
-            sequence.push({ letter: 'I', index: steps.indexOf(i3Step), id: 'I3', tooltip: 'Third piece of evidence' });
-            if (d3Step) sequence.push({ letter: 'D', index: steps.indexOf(d3Step), id: 'D2', tooltip: 'Final explanation' });
-        }
-
-        sequence.push({ letter: 'E', index: eStepIdx >= 0 ? eStepIdx : 99, id: 'E', tooltip: 'End of paragraph' });
-
-        return (
-            <div className="bg-white rounded-lg shadow-sm p-4 flex justify-center items-center gap-8 sm:gap-12 select-none mb-1">
-                {sequence.map((item, idx) => {
-                    let isActive = item.index === currentStepIndex;
-                    const currId = currentStep.id;
-
-                    if (item.id === 'I1' && currId === 'mixed_evidence_choice_1') isActive = true;
-                    if (item.id === 'I2' && currId === 'mixed_evidence_choice_2') isActive = true;
-                    if (item.id === 'I3' && currId === 'check_mixed_evidence_final') isActive = true;
-
-                    if (item.letter === 'I' && currId.includes('evidence')) {
-                         if (item.id.includes('1') && (currId === 'evidence1' || currId === 'evidence_counter_1')) isActive = true;
-                         if (item.id.includes('2') && (currId === 'evidence2' || currId === 'evidence_counter_2')) isActive = true;
-                         if (item.id.includes('3') && (currId === 'evidence3' || currId === 'evidence_counter_3')) isActive = true;
-                    }
-                    if (item.letter === 'D' && (currId.includes('analyze') || currId.includes('rebuttal'))) {
-                         if (item.id.includes('1') && (currId === 'analyze1' || currId === 'rebuttal_1')) isActive = true;
-                         if (item.id.includes('2') && (currId === 'analyze2' || currId === 'rebuttal_2')) isActive = true;
-                         if (item.id.includes('3') && (currId === 'analyze3' || currId === 'rebuttal_3')) isActive = true;
-                    }
-
-                    return (
-                        <div key={idx} className="relative group cursor-help" title={item.tooltip}>
-                            <span 
-                                className={`text-4xl font-black transition-all duration-300 block ${isActive ? 'text-indigo-600 scale-125' : 'text-slate-300'}`}
-                            >
-                                {item.letter}
-                            </span>
-                        </div>
-                    );
-                })}
-            </div>
-        );
-    }
-
-    const acronymSteps = steps.map((s, idx) => ({ step: s, index: idx })).filter(item => item.step.acronymLetter);
+        return acronymSteps.map((item, idx) => (
+            <MnemonicItem 
+                key={idx} 
+                id={`misc-banner-${idx}`}
+                activeId={activeMnemonic}
+                onToggle={handleToggle}
+                letter={item.step.acronymLetter!} 
+                tooltip={item.step.acronymTooltip!} 
+                isActive={item.index === currentStepIndex} 
+            />
+        ));
+    };
     return (
-        <div className="bg-white rounded-lg shadow-sm p-4 flex justify-center items-center gap-8 sm:gap-12 select-none mb-1">
-            {acronymSteps.map((item, idx) => (
-                <div key={idx} className="relative group cursor-help" title={item.step.acronymTooltip}>
-                    <span 
-                        className={`text-4xl font-black transition-all duration-300 block ${item.index === currentStepIndex ? 'text-indigo-600 scale-125' : 'text-slate-300'}`}
-                    >
-                        {item.step.acronymLetter}
-                    </span>
-                </div>
-            ))}
+        <div className="bg-white rounded-lg shadow-sm p-4 flex justify-center items-center gap-8 sm:gap-12 select-none mb-1 relative overflow-visible z-[100]">
+            <div className="flex-shrink-0"><MinimalTimer {...timerProps} /></div>
+            <div className="flex items-center gap-8 sm:gap-12">{renderMnemonic()}</div>
         </div>
     );
 }
+
+const ParagraphReinforcement: React.FC<{ type: ParagraphType }> = ({ type }) => {
+    const [activeMnemonic, setActiveMnemonic] = useState<string | null>(null);
+    const isIntro = type === 'introduction';
+    const isBody = type.startsWith('body');
+    const isConclusion = type === 'conclusion';
+    
+    useEffect(() => {
+        const handler = () => setActiveMnemonic(null);
+        window.addEventListener('mousedown', handler);
+        return () => window.removeEventListener('mousedown', handler);
+    }, []);
+
+    const sequence: { letter: string, tooltip: string }[] = [];
+    if (isIntro) {
+        sequence.push({ letter: 'A', tooltip: 'Attention getter (hook)' });
+        sequence.push({ letter: 'B', tooltip: 'Bridge / background' });
+        sequence.push({ letter: 'C', tooltip: 'Claim (thesis statement)' });
+    } else if (isBody) {
+        sequence.push({ letter: 'T', tooltip: 'Topic introduction' });
+        sequence.push({ letter: 'I', tooltip: 'Important evidence' });
+        sequence.push({ letter: 'D', tooltip: 'Detailed explanation' });
+        sequence.push({ letter: 'E', tooltip: 'End of paragraph' });
+    } else if (isConclusion) {
+        sequence.push({ letter: 'X', tooltip: 'eXplain claim again' });
+        sequence.push({ letter: 'Y', tooltip: 'whY it\'s true and important' });
+        sequence.push({ letter: 'Z', tooltip: 'Zing them with a lasting thought' });
+    }
+
+    return (
+        <div className="mb-6 text-center animate-fadeIn">
+            <div className="inline-block bg-indigo-50 px-4 py-1 rounded-full text-indigo-500 text-xs font-black uppercase tracking-widest mb-1 border border-indigo-100">Now Writing</div>
+            <h1 className="text-3xl font-black text-indigo-900 uppercase tracking-tight leading-none mb-4">{content[type].title}</h1>
+            <div className="flex flex-col items-center gap-2">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Memory Key:</span>
+                <div className="flex justify-center items-center gap-8">
+                    {sequence.map((item, idx) => (
+                        <MnemonicItem 
+                            key={idx}
+                            id={`reinforce-${idx}`}
+                            letter={item.letter}
+                            tooltip={item.tooltip}
+                            isActive={false}
+                            forceActive={true}
+                            activeId={activeMnemonic}
+                            onToggle={setActiveMnemonic}
+                        />
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+};
 
 const App: React.FC = () => {
     const [currentView, setCurrentView] = useState<AppView>('welcome');
     const [currentParagraphType, setCurrentParagraphType] = useState<ParagraphType | null>(null);
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
     const [draftText, setDraftText] = useState('');
+    const [originalTextForRevision, setOriginalTextForRevision] = useState<string>('');
     const [savedDrafts, setSavedDrafts] = useState<EssayDraft[]>([]);
     const [currentEssayId, setCurrentEssayId] = useState<number | null>(null);
     const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -159,10 +317,45 @@ const App: React.FC = () => {
     const [savedOutlines, setSavedOutlines] = useState<OutlineDraft[]>([]);
     const [editorFontSize, setEditorFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
     const [flowBlankIndex, setFlowBlankIndex] = useState<number | null>(null);
+    
+    // Body 3 Specific states
+    const [showBody3ReasonWarning, setShowBody3ReasonWarning] = useState(false);
+    const [showBody3MixChoice, setShowBody3MixChoice] = useState(false);
+
+    // Timer state
+    const [timerMode, setTimerMode] = useState<'up' | 'down'>('up');
+    const [timerLimitSeconds, setTimerLimitSeconds] = useState<number>(300); 
+    const [timerVisible, setTimerVisible] = useState<boolean>(true);
+    const [timerSeconds, setTimerSeconds] = useState<number>(0);
+    const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
+    const [showTimerConfig, setShowTimerConfig] = useState<boolean>(false);
+    const [showInactivityModal, setShowInactivityModal] = useState<boolean>(false);
+    const [isTimerInitialized, setIsTimerInitialized] = useState<boolean>(false);
+    const [timerCollapsed, setTimerCollapsed] = useState(false);
+    const lastActivityRef = useRef<number>(Date.now());
+    const timerIntervalRef = useRef<number | null>(null);
+    
+    // Quiz state
+    const [quizPending, setQuizPending] = useState(false);
+    const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
+    const [showPerformanceSummary, setShowPerformanceSummary] = useState(false);
 
     const prevStepIdRef = useRef<string | null>(null);
 
     useEffect(() => { setSavedDrafts(getSavedDrafts()); }, []);
+
+    useEffect(() => {
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            const hasActualText = draftText.replace(/➜\s?/g, '').trim().length > 0;
+            if (currentParagraphType && hasActualText) {
+                e.preventDefault();
+                e.returnValue = ''; 
+                return ''; 
+            }
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [currentParagraphType, draftText]);
 
     useEffect(() => {
         const savedSize = localStorage.getItem('editorFontSize');
@@ -174,27 +367,67 @@ const App: React.FC = () => {
         prefetch("How will you write your paragraph?");
     }, []);
 
-    useEffect(() => {
-        stopSpeech();
-    }, [currentStepIndex, currentParagraphType, currentView]);
+    useEffect(() => { stopSpeech(); }, [currentStepIndex, currentParagraphType, currentView]);
 
     useEffect(() => {
-        if (showAudioPreference) {
-            speak("Do you want to hear the directions read out loud?");
-        }
+        if (showAudioPreference) speak("Do you want to hear the directions read out loud?");
     }, [showAudioPreference]);
 
     useEffect(() => {
-        if (showWritingModeScreen && autoAudio) {
-            speak("How will you write your paragraph?");
-        }
+        if (showWritingModeScreen && autoAudio) speak("How will you write your paragraph?");
     }, [showWritingModeScreen, autoAudio]);
+
+    // Inactivity listener
+    useEffect(() => {
+        const handleInteraction = () => {
+            lastActivityRef.current = Date.now();
+            if (showInactivityModal) {
+                 setShowInactivityModal(false);
+                 setIsTimerRunning(true);
+            }
+        };
+        window.addEventListener('mousedown', handleInteraction);
+        window.addEventListener('keydown', handleInteraction);
+        window.addEventListener('touchstart', handleInteraction);
+        return () => {
+            window.removeEventListener('mousedown', handleInteraction);
+            window.removeEventListener('keydown', handleInteraction);
+            window.removeEventListener('touchstart', handleInteraction);
+        };
+    }, [showInactivityModal]);
+
+    // Timer Interval logic
+    useEffect(() => {
+        if (isTimerRunning) {
+            timerIntervalRef.current = window.setInterval(() => {
+                setTimerSeconds(s => s + 1);
+                if (writingMode === 'handwrite' && timerMode === 'down') return;
+                if (Date.now() - lastActivityRef.current > 4 * 60 * 1000) {
+                    setIsTimerRunning(false);
+                    setShowInactivityModal(true);
+                    if (autoAudio) speak("Are you still there? Timer paused.");
+                }
+            }, 1000);
+        } else {
+            if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+        }
+        return () => { if (timerIntervalRef.current) clearInterval(timerIntervalRef.current); };
+    }, [isTimerRunning, autoAudio, writingMode, timerMode]);
+
+    useEffect(() => {
+        if (paragraphContent && !isTimerInitialized && !showTimerConfig && !showWritingModeScreen && !showAudioPreference && currentParagraphType) {
+            setIsTimerRunning(true);
+            setIsTimerInitialized(true);
+            lastActivityRef.current = Date.now();
+        }
+    }, [paragraphContent, isTimerInitialized, showTimerConfig, showWritingModeScreen, showAudioPreference, currentParagraphType]);
 
     const resetState = useCallback(() => {
         const cleaned = cleanArrows(draftText);
         setCurrentParagraphType(null);
         setCurrentStepIndex(0);
         setDraftText(cleaned);
+        setOriginalTextForRevision('');
         setParagraphContent(null);
         setIsCheckingFlow(false);
         setShowAudioPreference(false);
@@ -205,30 +438,82 @@ const App: React.FC = () => {
         setCurrentEssayId(null);
         setFlowBlankIndex(null);
         setPendingParagraphType(null);
+        setQuizPending(false);
+        setShowPerformanceSummary(false);
+        setIsTimerRunning(false);
+        setIsTimerInitialized(false);
+        setTimerSeconds(0);
+        setShowTimerConfig(false);
+        setTimerCollapsed(false);
+        setShowBody3ReasonWarning(false);
+        setShowBody3MixChoice(false);
+        setCurrentView('welcome'); // Force return to menu view
         stopSpeech();
     }, [draftText]);
 
-    const handleSaveAndMenu = async () => {
+    const performSave = async () => {
         const cleaned = cleanArrows(draftText);
         if (currentParagraphType && writingMode === 'type') {
             const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, cleaned);
             setSavedDrafts(updatedDrafts);
-
-            // Automatically trigger the Google Docs export process
-            const draftToExport = updatedDrafts[0]; // saveParagraphToDraft ensures updated is first
+            if (currentEssayId === null && updatedDrafts.length > 0) {
+                setCurrentEssayId(updatedDrafts[0].id);
+            }
+            const draftToExport = updatedDrafts[0]; 
             if (draftToExport) {
                 const fullExportText = formatEssayForExport(draftToExport);
                 exportToGoogleDocs(draftToExport.name, fullExportText).catch(err => {
-                    // Suppress noise for user-cancelled popups
                     const errorMsg = typeof err === 'string' ? err : err?.message || '';
                     if (!errorMsg.includes('Popup window closed') && err?.error !== 'popup_closed_by_user') {
                         console.error("Automatic Google Docs export failed:", err);
                     }
                 });
             }
+            return updatedDrafts[0];
         }
+        return null;
+    };
+
+    const handleSaveOnly = async () => { await performSave(); };
+    const handleSaveAndMenu = async () => {
+        await performSave();
         setShowHistoryModal(true);
         resetState();
+    };
+
+    const handleFinishWriting = () => {
+        if (!currentParagraphType) return;
+        setIsTimerRunning(false); 
+        setShowPerformanceSummary(true);
+    };
+
+    const startQuiz = () => {
+        setShowPerformanceSummary(false);
+        const isCounter = paragraphContent?.some(s => s.id.includes('counter') || s.id.includes('rebuttal')) || false;
+        const questions = getQuestionsForPara(currentParagraphType!, isCounter);
+        setQuizQuestions(questions);
+        setQuizPending(true);
+    }
+
+    const handleQuizComplete = async () => {
+        setQuizPending(false);
+        await performSave();
+        setShowHistoryModal(true);
+        resetState();
+    };
+
+    const handleTimerSetupChoice = (mode: 'up' | 'down' | 'hide', limitInSeconds: number = 0) => {
+        setTimerMode(mode === 'down' ? 'down' : 'up');
+        setTimerVisible(mode !== 'hide');
+        setTimerLimitSeconds(limitInSeconds);
+        setTimerSeconds(0);
+        setShowTimerConfig(false);
+        
+        if (currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') {
+            setShowWritingModeScreen(true);
+        } else {
+            setShowWritingModeScreen(false);
+        }
     };
 
     const buildFullEssayString = (draft: EssayDraft, activePara: ParagraphType | null, insertArrow: boolean) => {
@@ -237,14 +522,9 @@ const App: React.FC = () => {
         order.forEach((type) => {
             let contentStr = draft.parts[type] || "";
             const isCurrent = type === activePara;
-            
-            if (isCurrent && insertArrow) {
-                result += (result ? "\n\n" : "") + "➜ " + contentStr;
-            } else if (contentStr) {
-                result += (result ? "\n\n" : "") + contentStr;
-            } else if (isCurrent) {
-                result += (result ? "\n\n" : "") + "➜ ";
-            }
+            if (isCurrent && insertArrow) result += (result ? "\n\n" : "") + "➜ " + contentStr;
+            else if (contentStr) result += (result ? "\n\n" : "") + contentStr;
+            else if (isCurrent) result += (result ? "\n\n" : "") + "➜ ";
         });
         return result;
     };
@@ -252,22 +532,16 @@ const App: React.FC = () => {
     useEffect(() => {
         const currentStep = paragraphContent?.[currentStepIndex];
         const isFlowStep = currentStep?.id === 'flow_check';
-        
-        if (prevStepIdRef.current === 'flow_check' && !isFlowStep) {
-            setDraftText(cleanArrows(draftText));
-        }
-
+        if (prevStepIdRef.current === 'flow_check' && !isFlowStep) setDraftText(cleanArrows(draftText));
         if (isFlowStep && flowBlankIndex !== null) {
             const baseText = cleanArrows(draftText);
             const sentences = getSentences(baseText);
-            
             if (flowBlankIndex < sentences.length) {
                 const updatedSentences = [...sentences];
                 updatedSentences[flowBlankIndex] = `➜ ${updatedSentences[flowBlankIndex]}`;
                 setDraftText(updatedSentences.join(''));
             }
         }
-        
         prevStepIdRef.current = currentStep?.id || null;
     }, [flowBlankIndex, currentStepIndex, draftText, paragraphContent]);
 
@@ -292,9 +566,8 @@ const App: React.FC = () => {
             const draft = savedDrafts.find(d => d.id === draftId);
             if (draft) {
                 setCurrentEssayId(draftId);
-                if (draft.parts[pendingParagraphType]) {
-                    setShowDraftOverlapWarning(true);
-                } else {
+                if (draft.parts[pendingParagraphType]) setShowDraftOverlapWarning(true);
+                else {
                     setCurrentParagraphType(pendingParagraphType);
                     setShowAudioPreference(true);
                     setDraftText(buildFullEssayString(draft, pendingParagraphType, true));
@@ -309,20 +582,41 @@ const App: React.FC = () => {
         const draft = savedDrafts.find(d => d.id === currentEssayId);
         if (draft) {
             setCurrentParagraphType(pendingParagraphType);
-            setParagraphContent(content[pendingParagraphType!].steps);
-            setCurrentStepIndex(-1); // Overview screen
+            let steps = content[pendingParagraphType!].steps;
+            if (pendingParagraphType === 'body3') {
+                const lower = (draft.parts[pendingParagraphType!] || '').toLowerCase();
+                if (lower.includes('argue') || lower.includes('naysayer') || lower.includes('opponent')) {
+                    steps = counterArgumentSteps;
+                } else {
+                    steps = thirdReasonSteps;
+                }
+            }
+            setParagraphContent(steps);
+            setOriginalTextForRevision(draft.parts[pendingParagraphType!] || '');
+            setCurrentStepIndex(-1); // Overview
             setWritingMode('type');
             setDraftText(buildFullEssayString(draft, pendingParagraphType, true));
         }
     };
 
     const handleStartRevision = (type: ParagraphType, text: string) => {
+        setIsRevisionMode(true);
+        setOriginalTextForRevision(text);
         setDraftText("➜ " + text);
         setCurrentParagraphType(type);
-        setParagraphContent(content[type].steps);
-        setCurrentStepIndex(-1); // Revision overview screen
+        
+        let steps = content[type].steps;
+        if (type === 'body3') {
+            const lower = text.toLowerCase();
+            if (lower.includes('argue') || lower.includes('naysayer') || lower.includes('opponent') || lower.includes('misconception')) {
+                steps = counterArgumentSteps;
+            } else {
+                steps = thirdReasonSteps;
+            }
+        }
+        setParagraphContent(steps);
+        setCurrentStepIndex(-1); // Overview
         setWritingMode('type');
-        setIsRevisionMode(true);
         setCurrentView('essay');
     };
 
@@ -342,11 +636,24 @@ const App: React.FC = () => {
     };
 
     const proceedWithParaOption = (para: ParagraphType, option: string) => {
-        if (para === 'body3') setParagraphContent(option === 'reason' ? thirdReasonSteps : counterArgumentSteps);
+        if (para === 'body3') {
+            if (option === 'reason') {
+                setShowBody3ReasonWarning(true);
+            } else {
+                setParagraphContent(counterArgumentSteps);
+                setShowTimerConfig(true);
+            }
+        }
         else if (para === 'body1') setParagraphContent(option === 'counter' ? mixedBody1Steps : content.body1.steps);
         else if (para === 'body2') setParagraphContent(option === 'counter' ? mixedBody2Steps : content.body2.steps);
         else setParagraphContent(content[para].steps);
-        setCurrentStepIndex(0);
+        if (para !== 'body3' || option === 'counter') setShowTimerConfig(true);
+    };
+
+    const handleBody3ReasonChoice = (isMixed: boolean) => {
+        setShowBody3MixChoice(false);
+        setParagraphContent(isMixed ? mixedBody3Steps : thirdReasonSteps);
+        setShowTimerConfig(true);
     };
 
     const handleMixedEvidenceChoice = (choice: 'standard' | 'counter') => {
@@ -355,24 +662,16 @@ const App: React.FC = () => {
         const isFirstChoice = currentStepId === 'mixed_evidence_choice_1';
         const countCounter = paragraphContent.filter(s => s.id.includes('counter')).length;
         const isFirstCounter = countCounter === 0;
-
         let subSteps: Step[] = [];
-        if (choice === 'standard') {
-            subSteps = isFirstChoice ? mixedStandardEvidence1 : mixedStandardEvidence2;
-        } else {
-            subSteps = isFirstCounter ? mixedCounterEvidence1 : mixedCounterEvidence2;
-        }
-        
+        if (choice === 'standard') subSteps = isFirstChoice ? mixedStandardEvidence1 : mixedStandardEvidence2;
+        else subSteps = isFirstCounter ? mixedCounterEvidence1 : mixedCounterEvidence2;
         const newContent = [...paragraphContent];
         newContent.splice(currentStepIndex + 1, 0, ...subSteps);
         setParagraphContent(newContent);
         setCurrentStepIndex(currentStepIndex + 1);
     };
 
-    const handleMixedEvidenceFinished = () => {
-        setCurrentStepIndex(currentStepIndex + 1);
-    };
-
+    const handleMixedEvidenceFinished = () => { setCurrentStepIndex(currentStepIndex + 1); };
     const handleAddMoreEvidence = (type: string) => {
         if (!paragraphContent) return;
         const subSteps = type === 'standard' ? standardEvidence3Steps : counterEvidence3Steps;
@@ -403,15 +702,16 @@ const App: React.FC = () => {
 
     const getHighlightIndices = () => {
         if (manualHighlightIndex !== null) return manualHighlightIndex;
-        if (!isRevisionMode) return null;
         
-        if (currentStepIndex >= 0 && paragraphContent) {
-            const step = paragraphContent[currentStepIndex];
+        // NO HIGHLIGHT on initial menu screen
+        if (isRevisionMode && currentStepIndex === -1) return null;
+
+        if (isRevisionMode && currentStepIndex >= 0 && paragraphContent) {
             const sentences = getSentences(draftText);
             if (sentences.length === 0) return null;
 
             const arrowIdx = sentences.findIndex(s => s.includes('➜'));
-            if (arrowIdx === -1) return null;
+            if (arrowIdx === -1) return 0; 
 
             let endOfPara = arrowIdx;
             while (endOfPara < sentences.length - 1) {
@@ -421,112 +721,209 @@ const App: React.FC = () => {
             }
 
             const numLocal = endOfPara - arrowIdx + 1;
+            const step = paragraphContent[currentStepIndex];
 
             if (currentParagraphType === 'introduction') {
                 if (step.id === 'hook') return arrowIdx;
-                if (step.id === 'thesis') return arrowIdx + numLocal - 1;
-                const bridgeIdxs = [];
-                for (let i = 1; i < numLocal - 1; i++) bridgeIdxs.push(arrowIdx + i);
-                return bridgeIdxs.length ? bridgeIdxs : null;
+                if (step.id === 'thesis') return endOfPara;
+                if (step.id.includes('bridge')) {
+                    const groupIdxs = [];
+                    for (let i = 1; i < numLocal - 1; i++) groupIdxs.push(arrowIdx + i);
+                    return groupIdxs.length ? groupIdxs : arrowIdx + 1;
+                }
             }
 
             if (currentParagraphType === 'conclusion') {
                 if (step.id.includes('restate_claim') || step.id === 'restate_thesis') return arrowIdx;
-                if (step.id === 'end_with_bang') return arrowIdx + numLocal - 1;
+                if (step.id === 'end_with_bang') return endOfPara;
                 const reasonIdxs = [];
                 for (let i = 1; i < numLocal - 1; i++) reasonIdxs.push(arrowIdx + i);
-                return reasonIdxs.length ? reasonIdxs : null;
+                return reasonIdxs.length ? reasonIdxs : arrowIdx + 1;
             }
 
             if (currentParagraphType?.startsWith('body')) {
                 if (step.id === 'topic_sentence') return arrowIdx;
-                if (step.id.includes('conclusion')) return arrowIdx + numLocal - 1;
+                if (step.id.includes('conclusion')) return endOfPara;
+                
+                // Enhanced Evidence Detection Regex
+                // Looks for quotes or common citation patterns (e.g., "Text 1 line 5")
+                const evidenceRegex = /["“”]|((?:Text|Source)\s*(?:[0-9]{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve).*\bline\b.*?\d+)/i;
                 
                 if (step.id.includes('evidence')) {
-                    const idxs: number[] = []; 
+                    const evSentencesIdxs: number[] = [];
                     for (let i = 1; i < numLocal - 1; i++) {
-                        // Strictly check for quotation marks to determine if a sentence is evidence
-                        if (sentences[arrowIdx + i].includes('"')) {
-                            idxs.push(arrowIdx + i);
-                        }
+                        if (evidenceRegex.test(sentences[arrowIdx + i])) evSentencesIdxs.push(arrowIdx + i);
                     }
-                    return idxs.length ? idxs : null;
+                    // For sub-step mapping: if we are at "Evidence 2" step, we might want to narrow, but paragraph logic is acceptable
+                    return evSentencesIdxs.length ? evSentencesIdxs : arrowIdx + 1;
                 }
-                
                 if (step.stepType === 'analysis' || step.stepType === 'rebuttal') {
-                    const idxs: number[] = [];
+                    const anaSentencesIdxs: number[] = [];
                     for (let i = 1; i < numLocal - 1; i++) {
-                        // Identify analysis/rebuttal sentences by the absence of quotation marks
-                        if (!sentences[arrowIdx + i].includes('"')) {
-                            idxs.push(arrowIdx + i);
-                        }
+                        if (!evidenceRegex.test(sentences[arrowIdx + i])) anaSentencesIdxs.push(arrowIdx + i);
                     }
-                    return idxs.length ? idxs : null;
+                    return anaSentencesIdxs.length ? anaSentencesIdxs : arrowIdx + 2;
                 }
             }
+            return arrowIdx;
         }
         return null;
     };
 
+    const getDynamicParagraphTitle = () => {
+        if (!currentParagraphType) return "";
+        if (currentParagraphType === 'body3' && paragraphContent) {
+            const isCounter = paragraphContent.some(s => s.id.includes('counter') || s.stepType === 'rebuttal');
+            return isCounter ? "Counterargument Paragraph" : "Third Reason Paragraph";
+        }
+        return content[currentParagraphType].title;
+    };
+
     const NavigationFooter = () => (
         <div className="mt-12 pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-4 w-full max-w-4xl px-4">
-            <button 
-                onClick={resetState}
-                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
-            >
-                Back to Menu
-            </button>
-            <button 
-                onClick={() => setCurrentView('outline')}
-                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
-            >
-                Outline Builder
-            </button>
-            <button 
-                onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }}
-                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
-            >
-                Saved Outlines
-            </button>
-            <button 
-                onClick={() => setShowHistoryModal(true)}
-                className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
-            >
-                Saved Drafts
-            </button>
+            <button onClick={resetState} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Back to Menu</button>
+            <button onClick={() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
+            <button onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Outlines</button>
+            <button onClick={() => setShowHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Drafts</button>
         </div>
     );
 
     const ParagraphButton = ({ type }: { type: ParagraphType }) => (
-        <button 
-            onClick={() => handleParagraphTypeSelection(type)} 
-            className="p-8 sm:p-10 w-full bg-white rounded-xl shadow-md hover:shadow-xl hover:scale-105 transition-all font-black text-xl text-indigo-700 border-2 border-transparent hover:border-indigo-100 flex items-center justify-center text-center h-full"
-        >
+        <button onClick={() => handleParagraphTypeSelection(type)} className="p-8 sm:p-10 w-full bg-white rounded-xl shadow-md hover:shadow-xl hover:scale-105 transition-all font-black text-xl text-indigo-700 border-2 border-transparent hover:border-indigo-100 flex items-center justify-center text-center h-full">
             {content[type].title.replace(' Paragraph', '')}
         </button>
     );
+
+    const TimerConfigScreen = () => {
+        const [tempLimit, setTempLimit] = useState(5);
+        const limitOptions = Array.from({ length: 25 }, (_, i) => 3 + i * 0.5);
+        return (
+            <div className="flex-grow flex flex-col items-center justify-center animate-fadeIn">
+                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-lg w-full mx-4">
+                    {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
+                    <h2 className="text-3xl font-black text-indigo-900 mb-8 leading-tight">Paragraph Goal Time</h2>
+                    <div className="space-y-4">
+                        <button onClick={() => handleTimerSetupChoice('up')} className="w-full bg-white border-2 border-slate-200 p-4 rounded-xl font-bold text-lg text-slate-700 hover:border-indigo-600 hover:bg-indigo-50 transition-all">Show the clock so I can track my time.</button>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                             <button onClick={() => handleTimerSetupChoice('down', tempLimit * 60)} className="flex-grow bg-indigo-600 text-white p-4 rounded-xl font-bold text-lg hover:bg-indigo-700 transition-all shadow-md">Count down for a challenge</button>
+                            <select value={tempLimit} onChange={(e) => setTempLimit(parseFloat(e.target.value))} className="bg-indigo-50 border-2 border-indigo-200 rounded-xl px-4 py-2 font-black text-indigo-700 outline-none">
+                                {limitOptions.map(opt => <option key={opt} value={opt}>{opt} minutes</option>)}
+                            </select>
+                        </div>
+                        <button onClick={() => handleTimerSetupChoice('hide')} className="w-full bg-white border-2 border-slate-200 p-4 rounded-xl font-bold text-lg text-slate-500 hover:bg-slate-50 transition-all">Hide the clock.</button>
+                    </div>
+                </div>
+                <NavigationFooter />
+            </div>
+        );
+    };
+
+    const PerformanceSummaryScreen = () => {
+        const cleanText = cleanArrows(draftText);
+        const allWords = cleanText.trim().split(/\s+/).filter(w => w.length > 0);
+        const totalWordCount = allWords.length;
+        let totalQuotedWords = 0;
+        const quoteRegex = /"([^"]+)"/g;
+        let match;
+        while ((match = quoteRegex.exec(cleanText)) !== null) {
+            const wordsInQuote = match[1].trim().split(/\s+/).filter(w => w.length > 0);
+            if (wordsInQuote.length >= 3) totalQuotedWords += wordsInQuote.length;
+        }
+        const originalWordCount = totalWordCount - totalQuotedWords;
+        const timeSpent = formatTime(timerSeconds);
+
+        let expectedWordCount = 27; 
+        if (currentParagraphType?.startsWith('body')) expectedWordCount = 54;
+        
+        const isShort = writingMode === 'type' && originalWordCount < expectedWordCount;
+        let feedback = isShort ? "Want to check if you missed any steps?" : "Great job finishing your paragraph!";
+        let title = isShort ? "Are you sure? The paragraph is short." : "Paragraph Complete!";
+
+        if (timerMode === 'down' && !isShort) {
+            const diff = timerLimitSeconds - timerSeconds;
+            if (diff >= 0) { feedback = "Great work! You finished within your goal time! 🥳🚀"; }
+            else {
+                const absoluteDiff = Math.abs(diff);
+                feedback = absoluteDiff <= 60 ? `So close! You only went over by ${formatTime(absoluteDiff)}. Keep it up! 💪` : `You finished! You went over your goal by ${formatTime(absoluteDiff)}. 👍`;
+            }
+        }
+
+        const revisionStats = isRevisionMode ? calculateRevisionStats(originalTextForRevision, draftText) : null;
+
+        return (
+            <div className="flex-grow flex flex-col items-center justify-center p-4 bg-indigo-950/95 backdrop-blur-xl animate-fadeIn z-[300] fixed inset-0 overflow-y-auto">
+                <div className="bg-white p-10 rounded-[2rem] shadow-2xl text-center max-w-2xl w-full z-20">
+                    <h2 className={`text-4xl font-black mb-6 uppercase tracking-tight ${isShort ? 'text-amber-600' : 'text-indigo-900'}`}>{title}</h2>
+                    
+                    <div className="grid grid-cols-2 gap-4 mb-6">
+                        <div className="bg-indigo-50 p-4 rounded-2xl border-2 border-indigo-100 flex flex-col justify-center">
+                            <span className="block text-indigo-400 font-black text-[10px] uppercase tracking-widest mb-1">Time</span>
+                            <span className="text-2xl font-black text-indigo-900 font-mono">{timeSpent}</span>
+                        </div>
+                        <div className={`${isShort ? 'bg-red-50 border-red-200' : 'bg-indigo-50 border-indigo-100'} p-4 rounded-2xl border-2 flex flex-col justify-center transition-colors`}>
+                            <span className={`block font-black text-[10px] uppercase tracking-widest mb-1 ${isShort ? 'text-red-400' : 'text-indigo-400'}`}>Final Words</span>
+                            <span className={`text-2xl font-black font-mono ${isShort ? 'text-red-600' : 'text-indigo-900'}`}>{originalWordCount}</span>
+                        </div>
+                    </div>
+
+                    {revisionStats && (
+                        <div className="bg-slate-50 border-2 border-slate-100 rounded-3xl p-6 mb-8 grid grid-cols-3 gap-4 animate-fadeIn">
+                            <div className="flex flex-col">
+                                <span className="text-[10px] font-black text-green-500 uppercase tracking-widest mb-1">Added</span>
+                                <span className="text-2xl font-black text-green-600">+{revisionStats.added}</span>
+                            </div>
+                            <div className="flex flex-col border-x border-slate-200">
+                                <span className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-1">Deleted</span>
+                                <span className="text-2xl font-black text-red-500">-{revisionStats.deleted}</span>
+                            </div>
+                            <div className="flex flex-col">
+                                <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">Changed</span>
+                                <span className="text-2xl font-black text-indigo-600">{revisionStats.changed}</span>
+                            </div>
+                        </div>
+                    )}
+
+                    <p className="text-2xl text-slate-700 font-bold mb-10 leading-relaxed">{feedback}</p>
+                    <div className="flex flex-col gap-4">
+                        {isShort ? (
+                            <>
+                                <button onClick={() => setShowPerformanceSummary(false)} className="w-full bg-indigo-600 text-white py-6 rounded-2xl font-black text-2xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-3">Yes, go back to edit</button>
+                                <button onClick={startQuiz} className="w-full bg-slate-200 text-slate-700 py-4 rounded-2xl font-black text-xl hover:bg-slate-300 transition-all">No, continue</button>
+                            </>
+                        ) : (
+                            <>
+                                <button onClick={startQuiz} className="w-full bg-indigo-600 text-white py-6 rounded-2xl font-black text-2xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-3">Continue <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" /></svg></button>
+                                <button onClick={() => setShowPerformanceSummary(false)} className="w-full bg-white border-2 border-slate-200 text-slate-500 py-4 rounded-2xl font-black text-xl hover:bg-slate-50 hover:text-slate-700 transition-all">Back to Edit</button>
+                            </>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    };
 
     return (
         <div className="flex flex-col h-screen bg-slate-100 overflow-hidden relative">
             <DraftHistoryModal isOpen={showHistoryModal} onClose={() => setShowHistoryModal(false)} drafts={savedDrafts} />
             <OutlineHistoryModal isOpen={showOutlineModal} onClose={() => setShowOutlineModal(false)} outlines={savedOutlines} />
-            
-            {currentView !== 'welcome' && (
-                <div className="fixed top-4 right-4 z-[100] pointer-events-auto">
-                    <button 
-                        onClick={() => {
-                            const next = !autoAudio;
-                            setAutoAudio(next);
-                            if (!next) stopSpeech();
-                        }}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-black shadow-lg transition-all border ${autoAudio ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700' : 'bg-white text-indigo-600 border-indigo-200 hover:bg-indigo-50'}`}
-                    >
-                        <SpeakerWaveIcon className="w-4 h-4" />
-                        {autoAudio ? 'STOP READ-ALOUD' : 'START READ-ALOUD'}
+            {showPerformanceSummary && <PerformanceSummaryScreen />}
+            {quizPending && <RetrievalPractice questions={quizQuestions} onComplete={handleQuizComplete} autoAudio={autoAudio} onToggleAudio={() => { setAutoAudio(!autoAudio); if (autoAudio) stopSpeech(); }} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} onBack={resetState} onSaveAndMenu={handleSaveAndMenu} finalTime={formatTime(timerSeconds)} />}
+            {currentView !== 'welcome' && !quizPending && !showPerformanceSummary && (
+                <div className="fixed top-4 right-4 z-[100] pointer-events-auto flex items-center gap-3">
+                    <button onClick={() => { setAutoAudio(!autoAudio); if (autoAudio) stopSpeech(); }} className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-black shadow-lg transition-all border ${autoAudio ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700' : 'bg-white text-indigo-600 border-indigo-200 hover:bg-indigo-50'}`}>
+                        <SpeakerWaveIcon className="w-4 h-4" />{autoAudio ? 'STOP READ-ALOUD' : 'START READ-ALOUD'}
                     </button>
                 </div>
             )}
-
+            {showInactivityModal && (
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-[500] p-4">
+                    <div className="bg-white p-10 rounded-[2rem] shadow-2xl text-center max-sm:max-w-xs">
+                        <h3 className="text-3xl font-black text-indigo-900 mb-4">Are you still there?</h3>
+                        <p className="text-slate-600 font-bold mb-8 text-lg">Your timer has been paused. Press resume to keep working!</p>
+                        <button onClick={() => { setShowInactivityModal(false); setIsTimerRunning(true); lastActivityRef.current = Date.now(); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl">I'm Back! Resume</button>
+                    </div>
+                </div>
+            )}
             {currentView === 'welcome' && <WelcomeScreen onNavigate={(view) => setCurrentView(view)} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} onStartRevision={handleStartRevision} />}
             {currentView === 'outline' && <OutlineBuilder onBack={() => setCurrentView('welcome')} onComplete={() => setCurrentView('essay')} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} />}
             {currentView === 'essay' && (
@@ -535,51 +932,16 @@ const App: React.FC = () => {
                         <div className="flex-grow flex flex-col items-center justify-center p-4 overflow-y-auto">
                             <button onClick={() => setCurrentView('welcome')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back to Menu</button>
                             <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-8">Which paragraph are you writing?</h2>
-                            
                             <div className="flex flex-col gap-6 max-w-4xl w-full mb-12 px-4">
-                                {/* Introduction Row */}
-                                <div className="flex justify-center">
-                                    <div className="w-full sm:w-1/3">
-                                        <ParagraphButton type="introduction" />
-                                    </div>
-                                </div>
-                                
-                                {/* Body Grid Row */}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                                    <ParagraphButton type="body1" />
-                                    <ParagraphButton type="body2" />
-                                    <ParagraphButton type="body3" />
-                                </div>
-
-                                {/* Conclusion Row */}
-                                <div className="flex justify-center">
-                                    <div className="w-full sm:w-1/3">
-                                        <ParagraphButton type="conclusion" />
-                                    </div>
-                                </div>
+                                <div className="flex justify-center"><div className="w-full sm:w-1/3"><ParagraphButton type="introduction" /></div></div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6"><ParagraphButton type="body1" /><ParagraphButton type="body2" /><ParagraphButton type="body3" /></div>
+                                <div className="flex justify-center"><div className="w-full sm:w-1/3"><ParagraphButton type="conclusion" /></div></div>
                             </div>
-
                             <div className="pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-4xl pb-12 px-4">
-                                <button 
-                                    onClick={() => setCurrentView('outline')}
-                                    className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
-                                >
-                                    Outline Builder
-                                </button>
-                                <button 
-                                    onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }}
-                                    className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
-                                >
-                                    Saved Outlines
-                                </button>
-                                <button 
-                                    onClick={() => setShowHistoryModal(true)}
-                                    className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm"
-                                >
-                                    Saved Drafts
-                                </button>
+                                <button onClick={() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
+                                <button onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Outlines</button>
+                                <button onClick={() => setShowHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Drafts</button>
                             </div>
-
                             {showDraftSelectionModal && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
                                     <div className="bg-white p-6 rounded shadow-xl w-full max-sm:max-w-xs">
@@ -592,9 +954,7 @@ const App: React.FC = () => {
                             {showDraftOverlapWarning && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
                                     <div className="bg-white p-8 rounded-xl shadow-xl text-center max-w-sm">
-                                        <p className="mb-6 text-xl text-slate-700 font-medium leading-relaxed">
-                                            You already have a draft for this paragraph. <br/><br/> Do you want to revise it or start a new draft?
-                                        </p>
+                                        <p className="mb-6 text-xl text-slate-700 font-medium leading-relaxed">You already have a draft for this paragraph. <br/><br/> Do you want to revise it or start a new draft?</p>
                                         <div className="flex flex-col gap-3">
                                             <button onClick={handleReviseDraft} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 shadow-md">Revise My Draft</button>
                                             <button onClick={() => handleDraftSelection('new')} className="bg-white text-indigo-600 border-2 border-indigo-100 px-6 py-3 rounded-lg font-bold hover:bg-indigo-50">Start a new draft instead</button>
@@ -607,34 +967,74 @@ const App: React.FC = () => {
                         showAudioPreference ? (
                             <div className="flex-grow flex flex-col items-center justify-center">
                                 <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
+                                    {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">Do you want to hear the directions read out loud?</p>
                                     <div className="flex gap-4">
-                                      <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); setShowWritingModeScreen(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md">Yes</button>
-                                      <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); setShowWritingModeScreen(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50">No</button>
+                                      <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); if (currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Yes</button>
+                                      <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); if (currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">No</button>
                                     </div>
                                 </div>
                                 <NavigationFooter />
                             </div>
+                        ) : showTimerConfig ? (
+                            <TimerConfigScreen />
                         ) : showWritingModeScreen ? (
                             <div className="flex-grow flex flex-col items-center justify-center">
                                 <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
+                                    {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">How will you write your paragraph?</p>
                                     <div className="flex gap-4">
-                                      <button onClick={() => { stopSpeech(); handleWritingModeChoice('type'); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md">Type it here</button>
-                                      <button onClick={() => { stopSpeech(); handleWritingModeChoice('handwrite'); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50">On paper</button>
+                                      <button onClick={() => { stopSpeech(); handleWritingModeChoice('type'); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Type it here</button>
+                                      <button onClick={() => { stopSpeech(); handleWritingModeChoice('handwrite'); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">On paper</button>
                                     </div>
                                 </div>
                                 <NavigationFooter />
+                            </div>
+                        ) : showBody3ReasonWarning ? (
+                            <div className="flex-grow flex flex-col items-center justify-center z-50 p-4">
+                                <div className="bg-white rounded-3xl shadow-2xl p-10 max-w-lg w-full text-center border-4 border-amber-100">
+                                    <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-10 h-10 text-amber-600"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
+                                    </div>
+                                    <h3 className="text-3xl font-black text-slate-900 mb-4">Are you sure?</h3>
+                                    <p className="text-xl text-slate-600 font-bold mb-10 leading-relaxed">
+                                        Only choose "Third Reason" if you have been including counterarguments and rebuttals <span className="text-indigo-600">throughout</span> your other body paragraphs.
+                                    </p>
+                                    <div className="flex flex-col gap-4">
+                                        <button 
+                                            onClick={() => { setShowBody3ReasonWarning(false); setShowBody3MixChoice(true); }} 
+                                            className="bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl shadow-indigo-100 transition-all active:scale-95"
+                                        >
+                                            Yes, I'm sure
+                                        </button>
+                                        <button 
+                                            onClick={() => setShowBody3ReasonWarning(false)} 
+                                            className="bg-white text-slate-500 py-4 rounded-2xl font-black text-lg hover:bg-slate-50 transition-all"
+                                        >
+                                            Wait, go back
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : showBody3MixChoice ? (
+                            <div className="flex-grow flex flex-col items-center justify-center p-4">
+                                <div className="bg-white p-12 rounded-[2rem] shadow-2xl text-center max-w-lg w-full">
+                                    <ParagraphReinforcement type="body3" />
+                                    <p className="mb-10 text-2xl text-slate-700 font-bold leading-relaxed">For this third reason, do you want to focus only on your side, or do you want to include a relevant counterargument?</p>
+                                    <div className="grid grid-cols-1 gap-4">
+                                        <button onClick={() => handleBody3ReasonChoice(false)} className="bg-indigo-600 text-white px-8 py-5 rounded-2xl w-full font-black text-xl hover:bg-indigo-700 shadow-xl shadow-indigo-100 transition-all active:scale-95">Just focus on my side</button>
+                                        <button onClick={() => handleBody3ReasonChoice(true)} className="bg-white text-indigo-600 border-4 border-indigo-50 px-8 py-5 rounded-2xl w-full font-black text-xl hover:bg-indigo-50 transition-all active:scale-95">Mix in a counterargument</button>
+                                    </div>
+                                </div>
                             </div>
                         ) : !paragraphContent ? (
                             <div className="flex-grow flex flex-col items-center justify-center">
                                 <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
+                                    {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">{content[currentParagraphType].initialQuestion?.prompt || "Setting up your paragraph..."}</p>
                                     <div className="space-y-4">
                                         {content[currentParagraphType].initialQuestion?.options.map(o => (
-                                            <button key={o.key} onClick={() => { stopSpeech(); proceedWithParaOption(currentParagraphType, o.key); }} className="bg-indigo-600 text-white px-8 py-4 rounded-lg w-full font-bold text-lg hover:bg-indigo-700 shadow-md transition-all">
-                                                {o.label}
-                                            </button>
+                                            <button key={o.key} onClick={() => { stopSpeech(); proceedWithParaOption(currentParagraphType, o.key); }} className="bg-indigo-600 text-white px-8 py-4 rounded-lg w-full font-bold text-lg hover:bg-indigo-700 shadow-md transition-all active:scale-95">{o.label}</button>
                                         )) || <p className="text-slate-500">Please wait while we load your tools.</p>}
                                     </div>
                                 </div>
@@ -642,54 +1042,41 @@ const App: React.FC = () => {
                             </div>
                         ) : (
                             <div className="flex-grow flex flex-col h-full overflow-hidden">
-                                <TideBanner steps={paragraphContent} currentStepIndex={currentStepIndex} currentParagraphType={currentParagraphType} />
+                                <TideBanner steps={paragraphContent} currentStepIndex={currentStepIndex} currentParagraphType={currentParagraphType} timerProps={{ seconds: timerSeconds, isRunning: isTimerRunning, onTogglePause: () => setIsTimerRunning(!isTimerRunning), isVisible: timerVisible, mode: timerMode, limitSeconds: timerLimitSeconds, isCollapsed: timerCollapsed, onToggleCollapse: () => setTimerCollapsed(!timerCollapsed) }} />
                                 <div className="flex-grow flex flex-col md:flex-row h-full overflow-hidden">
                                     <div className="w-full md:w-1/2 overflow-y-auto p-4 border-r bg-white h-full scroll-smooth">
                                         <GuidancePanel 
-                                            step={paragraphContent[currentStepIndex] || null} 
-                                            paragraphTitle={content[currentParagraphType].title} 
+                                            step={currentStepIndex === -1 ? null : paragraphContent[currentStepIndex]} 
+                                            paragraphTitle={getDynamicParagraphTitle()} 
                                             onNextStep={() => setCurrentStepIndex(currentStepIndex + 1)} 
                                             onPreviousStep={() => { if (currentStepIndex > 0) setCurrentStepIndex(currentStepIndex - 1); else if (currentStepIndex === 0 && isRevisionMode) setCurrentStepIndex(-1); else resetState(); }} 
                                             isFirstStep={currentStepIndex === 0} 
                                             isLastStep={currentStepIndex === paragraphContent.length - 1} 
-                                            onFinish={handleSaveAndMenu} 
+                                            onFinish={handleFinishWriting} 
                                             punctuationError={false} 
                                             autoAudio={autoAudio} 
                                             isCheckingFlow={isCheckingFlow} 
                                             onHighlightSentence={setManualHighlightIndex} 
-                                            onHighlightRanges={setManualHighlightRanges}
+                                            onHighlightRanges={setManualHighlightRanges} 
                                             draftText={draftText} 
                                             onForceNextStep={() => setCurrentStepIndex(currentStepIndex + 1)} 
                                             writingMode={writingMode} 
                                             onSetPunctuationError={() => {}} 
                                             isRevisionMode={isRevisionMode} 
                                             onRevisionStepSelect={setCurrentStepIndex} 
-                                            revisionSteps={paragraphContent}
-                                            fontSize={editorFontSize}
-                                            onMixedEvidenceChoice={handleMixedEvidenceChoice}
-                                            onMixedEvidenceFinished={handleMixedEvidenceFinished}
-                                            onAddMoreEvidence={handleAddMoreEvidence}
-                                            onForceCounterDecision={handleForceCounterDecision}
-                                            onFlowBlankIndexChange={setFlowBlankIndex}
-                                            onJumpToChecking={handleJumpToChecking}
+                                            revisionSteps={paragraphContent} 
+                                            fontSize={editorFontSize} 
+                                            onMixedEvidenceChoice={handleMixedEvidenceChoice} 
+                                            onMixedEvidenceFinished={handleMixedEvidenceFinished} 
+                                            onAddMoreEvidence={handleAddMoreEvidence} 
+                                            onForceCounterDecision={handleForceCounterDecision} 
+                                            onFlowBlankIndexChange={setFlowBlankIndex} 
+                                            onJumpToChecking={handleJumpToChecking} 
+                                            onBackToRevisionMenu={() => setCurrentStepIndex(-1)} 
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full">
-                                        <DraftPanel 
-                                            draftText={draftText} 
-                                            onDraftChange={setDraftText} 
-                                            onStartOver={resetState} 
-                                            onViewDrafts={() => setShowHistoryModal(true)} 
-                                            onViewOutlines={() => setShowOutlineModal(true)} 
-                                            onReportIssue={() => {}} 
-                                            onSaveAndMenu={handleSaveAndMenu} 
-                                            highlightedSentenceIndexes={getHighlightIndices()} 
-                                            highlightedRanges={manualHighlightRanges}
-                                            writingMode={writingMode} 
-                                            isRevisionMode={isRevisionMode}
-                                            onFontSizeChange={setEditorFontSize}
-                                            showFlowBlankIndex={flowBlankIndex}
-                                        />
+                                        <DraftPanel draftText={draftText} onDraftChange={setDraftText} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => setShowOutlineModal(true)} onReportIssue={() => {}} onSaveOnly={handleSaveOnly} onSaveAndMenu={handleSaveAndMenu} highlightedSentenceIndexes={getHighlightIndices()} highlightedRanges={manualHighlightRanges} writingMode={writingMode} isRevisionMode={isRevisionMode} onFontSizeChange={setEditorFontSize} showFlowBlankIndex={flowBlankIndex} />
                                     </div>
                                 </div>
                             </div>

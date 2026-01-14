@@ -54,6 +54,19 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
 
+    // Warn before closing tab if there are unsaved changes in the outline
+    useEffect(() => {
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (isDirty) {
+                e.preventDefault();
+                e.returnValue = ''; // Standard for Chrome/Firefox
+                return ''; // Standard for older browsers
+            }
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [isDirty]);
+
     useEffect(() => {
         if (step > 0 && scrollContainerRef.current) {
             scrollContainerRef.current.scrollTo({ top: scrollContainerRef.current.scrollHeight, behavior: 'smooth' });
@@ -278,7 +291,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                     if (idx === 2 && !body3Type) {
                                         return (
                                             <div key={idx} className="bg-slate-50 p-6 rounded-lg border border-slate-200 text-center animate-fadeIn">
-                                                <h3 className="font-bold text-indigo-700 mb-4 text-xl">Body Paragraph 3</h3>
+                                                <h3 className="font-bold text-indigo-700 mb-4 text-xl text-slate-900">Body Paragraph 3</h3>
                                                 <div className="flex gap-4 justify-center">
                                                     <button onClick={() => handleBody3Selection('counter')} className="bg-white text-slate-700 border-2 border-slate-300 px-6 py-3 rounded-lg font-bold hover:bg-slate-50">Counterargument</button>
                                                     <button onClick={() => handleBody3Selection('reason')} className="bg-white text-slate-700 border-2 border-slate-300 px-6 py-3 rounded-lg font-bold hover:bg-slate-50">Third Reason</button>
@@ -327,8 +340,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                 {showExitWarning && (
                     <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-[100] p-4">
                         <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 text-center">
-                            <h3 className="text-xl font-bold mb-2">Unsaved Work</h3>
-                            <p className="mb-6">Do you want to save your progress before exiting?</p>
+                            <h3 className="text-xl font-bold mb-2 text-slate-900">Unsaved Work</h3>
+                            <p className="mb-6 text-slate-700">Do you want to save your progress before exiting?</p>
                             <div className="flex flex-col gap-3">
                                 <button onClick={() => { saveCurrentState(); onBack(); }} className="bg-indigo-600 text-white py-3 rounded-lg font-bold hover:bg-indigo-700">Save & Exit</button>
                                 <button onClick={onBack} className="bg-white border-2 border-slate-200 py-3 rounded-lg font-bold hover:bg-slate-50 text-slate-700">Exit Without Saving</button>
@@ -341,8 +354,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                 {showThirdReasonWarning && (
                     <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-[100] p-4">
                         <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 text-center">
-                            <h3 className="text-xl font-bold mb-4">Are you sure?</h3>
-                            <p className="mb-6">Only choose "Third Reason" if you have been including counterarguments and rebuttals throughout your other body paragraphs.</p>
+                            <h3 className="text-xl font-bold mb-4 text-slate-900">Are you sure?</h3>
+                            <p className="mb-6 text-slate-700 leading-relaxed">Only choose "Third Reason" if you have been including counterarguments and rebuttals throughout your other body paragraphs.</p>
                             <div className="flex flex-col gap-3">
                                 <button onClick={confirmThirdReason} className="bg-indigo-600 text-white py-3 rounded-lg font-bold hover:bg-indigo-700">Yes, I'm sure</button>
                                 <button onClick={() => setShowThirdReasonWarning(false)} className="bg-white border border-slate-300 py-3 rounded-lg font-bold hover:bg-slate-50 text-slate-700">Cancel</button>

@@ -1,3 +1,4 @@
+
 import { ParagraphContent, ParagraphType, Step, AnalysisStrategy } from '../types';
 
 const analysisStrategies: AnalysisStrategy[] = [
@@ -190,11 +191,9 @@ const rebuttalSuggestions = [
     ]}
 ];
 
-const sharedRewordingStrategies = [
-    { stem: "Replace some words with synonyms." },
-    { stem: "Instead of an adjective phrase, use a verb phrase." },
-    { stem: "Instead of a verb phrase, use an adjective phrase." },
-    { stem: "Combine two short sentences using a conjunction like 'and' or 'but'." }
+const rebuttalRevisionQuestions = [
+    "Did you explain why this exact quote is wrong or weak? (Revise if you went off-topic or repeated your claim with no new ideas.)",
+    "Could you bring in another quote to help prove how wrong/weak this counterargument is?"
 ];
 
 const conclusionSentenceSuggestions = [
@@ -208,7 +207,12 @@ const conclusionSentenceSuggestions = [
       { stem: "In essence, ..." },
       { stem: "Above all, ..." }
     ] },
-    { purpose: "Strategies to restate topic sentence", stems: sharedRewordingStrategies }
+    { purpose: "Strategies to restate topic sentence", stems: [
+        { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nReplace some words with synonyms.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color]." },
+        { stem: "[bold][italic]Action Check[/italic][/bold]\nInstead of an adjective phrase, use a verb phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The policy is [color:blue]very effective[/color].\n[color:green]Revised:[/color] The policy [color:green]produces results[/color]." },
+        { stem: "[bold][italic]Description Check[/italic][/bold]\nInstead of a verb phrase, use an adjective phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The plan [color:blue]failed miserably[/color].\n[color:green]Revised:[/color] The plan was [color:green]completely unsuccessful[/color]." },
+        { stem: "[bold][italic]Sentence Fusion[/italic][/bold]\nCombine two short sentences using a conjunction like 'and' or 'but'.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Exercise is good. It helps your heart.\n[color:green]Revised:[/color] Exercise is good [color:green]because[/color] it helps your heart." }
+    ] }
 ];
 
 const counterConclusionSuggestions = [
@@ -278,78 +282,92 @@ const flowCheckStep: Step = {
   instruction: 'Look for the arrow. Do you need to add a transition after the arrow to help the yellow sentence connect to the sentence before it?' 
 };
 const repetitionCheckStep: Step = { id: 'repetition_check', title: 'Check for Repetitiveness', instruction: 'Let\'s check your draft for words that are repeated too often.' };
-const argumentativeCheckStep: Step = { id: 'argumentative_check', title: 'Check Argumentative Details', instruction: 'Check that you have quotation marks before AND after every quote you used, and check that you cited where each quote came from.' };
+const argumentativeCheckStep: Step = { id: 'argumentative_check', title: 'Check Quotation Marks and Citations', instruction: 'Check that you have quotation marks before AND after every quote you used, and check that you cited where each quote came from.' };
 
 const checkingSequence = [capitalizationCheckStep, argumentativeCheckStep, flowCheckStep, repetitionCheckStep];
 
 export const standardEvidence3Steps: Step[] = [
-    { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Introduce your third piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Analyze this third piece of evidence.', stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Introduce your third piece of evidence.', revisionQuestions: ["Does this evidence directly support your reason?", "Is the source clearly identified?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+    { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Analyze this third piece of evidence.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
 ];
 
 export const counterEvidence3Steps: Step[] = [
-    { id: 'evidence_counter_3', title: 'Introduce Counter-Evidence #3', instruction: 'Introduce a third piece of evidence for the other side.', acronymLetter: 'I', acronymTooltip: 'Important evidence for the other side', suggestions: [{ purpose: "Some counterargument quote introductions", stems: counterQuoteStems }] },
-    { id: 'rebuttal_3', title: 'Rebut Evidence #3', stepType: 'rebuttal', instruction: 'Knock down this third point.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
+    { id: 'evidence_counter_3', title: 'Introduce Counter-Evidence #3', instruction: 'Introduce a third piece of evidence for the other side.', revisionQuestions: ["Is it clear that this is what the OTHER side believes?", "Did you attribute this to a specific source?"], acronymLetter: 'I', acronymTooltip: 'Important evidence for the other side', suggestions: [{ purpose: "Some counterargument quote introductions", stems: counterQuoteStems }] },
+    { id: 'rebuttal_3', title: 'Rebut Evidence #3', stepType: 'rebuttal', instruction: 'Knock down this third point.', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
 ];
 
 export const mixedStandardEvidence1: Step[] = [
-    { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you introduce it smoothly?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
+    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["Did you connect this to your claim?", "Could you use a better strategy like an analogy or example?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
 ];
 
 export const mixedCounterEvidence1: Step[] = [
-    { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce evidence for the other side.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
-    { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Explain why this point is wrong or weak.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
+    { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce evidence for the other side.', revisionQuestions: ["Is it clear that this is the opposition's view?", "Did you cite the source correctly?"], acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+    { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Explain why this point is wrong or weak.', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
 ];
 
 export const mixedStandardEvidence2: Step[] = [
-    { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze it.', stepType: 'analysis', acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence different from the first piece?", "Does it add something new?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["Did you explain the significance of this detail?", "Is it clear how it supports your reason?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
 ];
 
 export const mixedCounterEvidence2: Step[] = [
-    { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Introduce a second piece of evidence for the other side.', acronymLetter: '', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
-    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Explain why this point is wrong or weak.', acronymLetter: '', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
+    { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Introduce a second piece of evidence for the other side.', revisionQuestions: ["Is this a common opposing view?", "Did you cite it correctly?"], acronymLetter: '', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Explain why this second point is also incorrect.', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: '', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
 ];
 
 export const mixedForceCounterSteps: Step[] = [
-    { id: 'evidence_counter_forced', title: 'Introduce Counter-Evidence', instruction: 'Introduce a piece of evidence for the other side.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
-    { id: 'rebuttal_forced', title: 'Rebuttal', stepType: 'rebuttal', instruction: 'Explain why this point is wrong or weak.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
+    { id: 'evidence_counter_forced', title: 'Introduce Counter-Evidence', instruction: 'Introduce a piece of evidence for the other side.', revisionQuestions: ["Is the counterargument presented fairly?", "Is the source cited?"], acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+    { id: 'rebuttal_forced', title: 'Rebuttal', stepType: 'rebuttal', instruction: 'Explain why this point is wrong or weak.', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
 ];
 
-export const thirdReasonSteps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your third reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
+const sharedBody3TopicSentenceSteps = [
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your third reason.', revisionQuestions: ["Does this introduce a brand new reason?", "Is it clear and strong?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "A third reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
         { stem: "In addition to previous points, placeholder_claim is also true because placeholder_reason." },
         { stem: "Finally, we must consider how placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) due to ____." }
-    ] }] },
-    { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
-    { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    ] }] }
+];
+
+export const thirdReasonSteps: Step[] = [
+    ...sharedBody3TopicSentenceSteps,
+    { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Is the citation accurate?", "Did you introduce the quote smoothly?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
+    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason in your topic sentence?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence different from the first?", "Does it provide more support?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', revisionQuestions: ["Did you comment on a consequence of this evidence?", "Is the analysis deep enough?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
     { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
-    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
+    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Did you avoid using the exact same words as your topic sentence?", "Is there a clear transition?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
+    ...checkingSequence
+];
+
+export const mixedBody3Steps: Step[] = [
+    ...sharedBody3TopicSentenceSteps,
+    { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
+    { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
+    { id: 'check_mixed_evidence_final', title: 'More Evidence?', instruction: 'Do you want to add another piece of evidence?', acronymLetter: '' },
+    { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Strengthen your essay with a counterargument.', acronymLetter: '' },
+    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', revisionQuestions: ["Did you reinforce your reason clearly?", "Is there a strong closing thought?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
 ];
 
 export const counterArgumentSteps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start by stating the opposing view, meaning the side you are NOT on.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Counter-argument topic sentences", stems: [ 
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start by stating the opposing view, meaning the side you are NOT on.', revisionQuestions: ["Is it clear that this is the side you DISAGREE with?", "Is the counterargument stated clearly?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Counter-argument topic sentences", stems: [ 
         { stem: "Some people argue that placeholder_counterargument." },
         { stem: "The opposing view suggests that placeholder_counterargument." },
         { stem: "It is often claimed by others that placeholder_counterargument." },
         { stem: "A common argument against this position is that placeholder_counterargument." }
     ] }] },
-    { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce a piece of evidence that supports the opposing view.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
-    { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Now, explain why this point is wrong or weak (rebuttal).', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
-    { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Introduce a second piece of evidence for the opposing view.', acronymLetter: '', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
-    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Explain why this second point is also incorrect.', acronymLetter: '', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
+    { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce a piece of evidence that supports the opposing view.', revisionQuestions: ["Is the evidence credible for the other side?", "Did you cite the source?"], acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+    { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Now, explain why this point is wrong or weak (rebuttal).', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
+    { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Introduce a second piece of evidence for the opposing view.', revisionQuestions: ["Is this a different piece of evidence from the first one?", "Did you use a different citation?"], acronymLetter: '', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Explain why this second point is also incorrect.', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: '', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
     { id: 'check_more_evidence_counter', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'counter' },
-    { id: 'conclusion_sentence_counter', title: 'Concluding Sentence', instruction: 'Wrap up by reinforcing your own claim.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End (Bring it back to your side)', suggestions: counterConclusionSuggestions },
+    { id: 'conclusion_sentence_counter', title: 'Concluding Sentence', instruction: 'Wrap up by reinforcing your own claim.', revisionQuestions: ["Does this end on a strong note for YOUR side?", "Is the connection back to your thesis clear?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End (Bring it back to your side)', suggestions: counterConclusionSuggestions },
     ...checkingSequence
 ];
 
 export const mixedBody1Steps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your first reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your first reason.', revisionQuestions: ["Is your first reason stated clearly?", "Does it support your thesis?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "One reason to believe placeholder_claim is that placeholder_reason." },
         { stem: "In support of this claim, it is clear that placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) because ____." },
         { stem: "The most significant reason why placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) involves ____." }
@@ -358,21 +376,21 @@ export const mixedBody1Steps: Step[] = [
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
     { id: 'check_mixed_evidence_final', title: 'More Evidence?', instruction: 'Do you want to add another piece of evidence?', acronymLetter: '' },
     { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Strengthen your essay with a counterargument.', acronymLetter: '' },
-    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
+    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', revisionQuestions: ["Did you reinforce your reason clearly?", "Is there a strong closing thought?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
 ];
 
 export const mixedBody2Steps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', revisionQuestions: ["Is your second reason stated clearly?", "Is it different from the first?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "A second reason to agree that placeholder_claim is placeholder_reason." },
-        { stem: "Furthermore, placeholder_topic proves to be ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) in that ____." },
-        { stem: "Another point to consider is how placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) specifically because ____." }
+        { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____." },
+        { stem: "Another point to consider in support of placeholder_topic is placeholder_reason because ____." }
     ] }] },
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
     { id: 'check_mixed_evidence_final', title: 'More Evidence?', instruction: 'Do you want to add another piece of evidence?', acronymLetter: '' },
     { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Strengthen your essay with a counterargument.', acronymLetter: '' },
-    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
+    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', revisionQuestions: ["Did you restate your point using fresh wording?", "Does it connect back to your main claim?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
 ];
 
@@ -380,61 +398,61 @@ export const content: Record<ParagraphType, ParagraphContent> = {
   introduction: {
     title: 'Introduction Paragraph',
     steps: [
-      { id: 'hook', title: 'Hook Your Reader', instruction: "Let's start with a hook to grab your reader's attention. A good hook makes someone want to keep reading.", acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [ { purpose: "Ask an interesting question", stems: [{ stem: "What if ___?" }, { stem: "Have you ever considered ___?" }, { stem: "Where should we draw the line between ___ and ___?" }] }, { purpose: "Make a strong statement", stems: [{ stem: "___ does more harm than good." }, { stem: "It's not about ___, it's about ___." }, { stem: "___ will never happen unless ___." }] }, { purpose: "Use a surprising fact or statistic", stems: [{ stem: "Shocking though it may seem, placeholder_number % of people ___." }, { stem: "Nearly placeholder_number % of ___ will never ___." }, { stem: "Each year, over placeholder_number people will ___." }] }, { purpose: "Tell a mini-story (anecdote)", stems: [{ stem: "One day, I..." }, { stem: "The first time I..." }, { stem: "I can still remember the exact moment when..." }] }, { purpose: "Describe the current situation or an imagined future", stems: [{ stem: "Imagine a world where ___." }, { stem: "Wouldn't it be nice if ___?" }, { stem: "Picture this: ___." }] } ] },
-      { id: 'bridge_background', title: 'Bridge Part 1: Background Info', instruction: "Great start. Now, let's build the bridge to your thesis. First, provide some necessary background information. What does your reader need to know to understand the topic?", acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Give background information", stems: [ { stem: "The definition of placeholder_topic is ___." }, { stem: "placeholder_topic means ___." }, { stem: "The history of placeholder_topic includes ___." }, { stem: "Over time, ___.", note: "State how something has changed or stayed the same over the years." }, { stem: "It is vital to remember that ___.", note: "State an important fact about the topic." } ] } ] },
-      { id: 'bridge_debate', title: 'Bridge Part 2: Sum Up the Debate', instruction: "Next, identify the topic that people are arguing about; point out what is being debated.", acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Sum up the debate", stems: [ { stem: "In conversations about placeholder_topic, a noteworthy dispute is ___." }, { stem: "In the field of placeholder_topic, there is dissension over ___." }, { stem: "In discussions of placeholder_topic, a perennial debate has been ___." }, { stem: "Recently, controversy has sprung up about placeholder_topic." } ] } ] },
-      { id: 'bridge_counter', title: 'Bridge Part 3: Introduce the Counterargument', instruction: "Now, specifically introduce the side you're going to argue against. What is their main claim?", acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Introduce the counterargument", stems: [{ stem: "A common misconception is that..." }, { stem: "One common stance is..." }, { stem: "There are those who feel..." }, { stem: "Some insist..." }] } ] },
-      { id: 'thesis', title: 'State Your Thesis', instruction: "Perfect. It's time for the most important sentence: your thesis statement. This is where you state your claim and your main reasons.", acronymLetter: 'C', acronymTooltip: 'Claim (thesis statement)', suggestions: [ { purpose: "Transition (Agreement)", stems: [{ stem: "Taking all evidence into consideration, ..." }, { stem: "Thus," }, { note: "The evidence clearly points to...", stem: "Consequently, the evidence strongly suggests..." }] }, { purpose: "Transition (Disagreement)", stems: [{ stem: "In fact, however, ..." }, { note: "State your counterargument or conflicting evidence.", stem: "Nevertheless, the facts clearly show that..." }] } ] },
+      { id: 'hook', title: 'Hook Your Reader', instruction: "Let's start with a hook to grab your reader's attention. A good hook makes someone want to keep reading.", revisionQuestions: ["Is your hook interesting enough?", "Could you use a more surprising fact or question?"], acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [ { purpose: "Ask an interesting question", stems: [{ stem: "What if ___?" }, { stem: "Have you ever considered ___?" }, { stem: "Where should we draw the line between ___ and ___?" }] }, { purpose: "Make a strong statement", stems: [{ stem: "___ does more harm than good." }, { stem: "It's not about ___, it's about ___." }, { stem: "___ will never happen unless ___." }] }, { purpose: "Use a surprising fact or statistic", stems: [{ stem: "Shocking though it may seem, placeholder_number % of people ___." }, { stem: "Nearly placeholder_number % of ___ will never ___." }, { stem: "Each year, over placeholder_number people will ___." }] }, { purpose: "Tell a mini-story (anecdote)", stems: [{ stem: "One day, I..." }, { stem: "The first time I..." }, { stem: "I can still remember the exact moment when..." }] }, { purpose: "Describe the current situation or an imagined future", stems: [{ stem: "Imagine a world where ___." }, { stem: "Wouldn't it be nice if ___?" }, { stem: "Picture this: ___." }] } ] },
+      { id: 'bridge_background', title: 'Bridge Part 1: Background Info', instruction: "Great start. Now, let's build the bridge to your thesis. First, provide some necessary background information. What does your reader need to know to understand the topic?", revisionQuestions: ["Is the background info relevant to your argument?", "Did you explain any key terms?"], acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Give background information", stems: [ { stem: "The definition of placeholder_topic is ___." }, { stem: "placeholder_topic means ___." }, { stem: "The history of placeholder_topic includes ___." }, { stem: "Over time, ___.", note: "State how something has changed or stayed the same over the years." }, { stem: "It is vital to remember that ___.", note: "State an important fact about the topic." } ] } ] },
+      { id: 'bridge_debate', title: 'Bridge Part 2: Sum Up the Debate', instruction: "Next, identify the topic that people are arguing about; point out what is being debated.", revisionQuestions: ["Is it clear exactly what the controversy is?", "Did you use a good word like 'dispute' or 'debate'?"], acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Sum up the debate", stems: [ { stem: "In conversations about placeholder_topic, a noteworthy dispute is ___." }, { stem: "In the field of placeholder_topic, there is dissension over ___." }, { stem: "In discussions of placeholder_topic, a perennial debate has been ___." }, { stem: "Recently, controversy has sprung up about placeholder_topic." } ] } ] },
+      { id: 'bridge_counter', title: 'Bridge Part 3: Introduce the Counterargument', instruction: "Now, specifically introduce the side you're going to argue against. What is their main claim?", revisionQuestions: ["Did you present the other side's claim fairly?", "Is it clear that this is the view you will DISAGREE with?"], acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Introduce the counterargument", stems: [{ stem: "A common misconception is that..." }, { stem: "One common stance is..." }, { stem: "There are those who feel..." }, { stem: "Some insist..." }] } ] },
+      { id: 'thesis', title: 'State Your Thesis', instruction: "Perfect. It's time for the most important sentence: your thesis statement. This is where you state your claim and your main reasons.", revisionQuestions: ["Does your thesis answer the prompt?", "Are your two reasons clearly stated?"], acronymLetter: 'C', acronymTooltip: 'Claim (thesis statement)', suggestions: [ { purpose: "Transition (Agreement)", stems: [{ stem: "Taking all evidence into consideration, placeholder_thesis~statement." }, { stem: "Thus, placeholder_thesis~statement." }, { stem: "Hence, the evidence clearly demonstrates that placeholder_thesis~statement." }, { stem: "Consequently, the evidence strongly suggests placeholder_thesis~statement." }] }, { purpose: "Transition (Disagreement)", stems: [{ stem: "In fact, however, placeholder_thesis~statement." }, {stem: "Nevertheless, the facts clearly show that placeholder_thesis~statement." }, {stem: "Although it may not be a popular opinion, the facts are that placeholder_thesis~statement." }, {stem: "Yet, the contrary is true: placeholder_thesis~statement." }] } ] },
       ...checkingSequence
     ],
   },
   body1: {
     title: 'Body Paragraph 1 (Reason 1)',
-    initialQuestion: { prompt: "For this first body paragraph, do you want to focus only on your side, or do you want to include a relevant counterargument?", options: [ { key: 'focus', label: 'Just focus on my side' }, { key: 'counter', label: 'Mix in a counterargument' } ] },
+    initialQuestion: { prompt: "For this first body paragraph, do you want to focus only on your side, or do you want to include a relevant counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (complex)' } ] },
     steps: [
-      { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. This should state the main reason this paragraph will cover.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
+      { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. This should state the main reason this paragraph will cover.', revisionQuestions: ["Does this clearly state your first reason?", "Is it connected back to your thesis?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
         { stem: "In support of this claim, it is clear that placeholder_topic since placeholder_reason." },
         { stem: "The most significant reason for placeholder_topic is placeholder_reason." }
       ] }] },
-      { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence to support your topic sentence. Use your own words to introduce the quote. Cite the quote\'s text and line number.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: "Don't just drop the evidence! Analysis time! How will you help your reader understand your point?", stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
-      { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence. How do you want to break it down?', stepType: 'analysis', acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence to support your topic sentence. Use your own words to introduce the quote. Cite the quote\'s text and line number.', revisionQuestions: ["Is the quote integrated into your own sentence?", "Did you cite the line number?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: "Don't just drop the evidence! Analysis time! How will you help your reader understand your point?", revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence?"], stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence different from the first?", "Is the source cited?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence. How do you want to break it down?', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Is the significance of this detail explained?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
-      { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
+      { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Did you use different wording than the topic sentence?", "Is there a strong connection back to the main point?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
       ...checkingSequence
     ],
   },
   body2: {
     title: 'Body Paragraph 2 (Reason 2)',
-    initialQuestion: { prompt: "For your second body paragraph, will you focus on your side or bring in a counterargument?", options: [ { key: 'focus', label: 'Just focus on my side' }, { key: 'counter', label: 'Mix in a counterargument' } ] },
+    initialQuestion: { prompt: "For your second body paragraph, will you focus on your side or bring in a counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (complex)' } ] },
     steps: [
-       { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
+       { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', revisionQuestions: ["Does this introduce your second reason clearly?", "Is it different from the first?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
         { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
         { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____." },
         { stem: "Another point to consider in support of placeholder_topic is placeholder_reason because ____." }
        ] }] },
-      { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
-      { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you cite the source?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["Did you explain how this supports your reason?", "Could you use an analogy here?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Did you cite it correctly?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific detail matter?", "Did you connect it to the main point?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
-      { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
+      { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Is the restatement fresh?", "Does it provide a sense of closure for the paragraph?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
       ...checkingSequence
     ]
   },
   body3: {
     title: 'Body Paragraph 3 (Counterargument or Reason 3)',
-    initialQuestion: { prompt: "For this paragraph, will you write a full counterargument paragraph where you bring up the other side and rebut it, or will you present a third reason for your argument?", options: [ { key: 'counter', label: 'Counterargument & rebuttal' }, { key: 'reason', label: 'A third reason' } ] },
+    initialQuestion: { prompt: "Will you write a counterargument paragraph that brings up the other side and knock it down, or will you discuss a third reason?", options: [ { key: 'counter', label: 'Counterargument & rebuttal' }, { key: 'reason', label: 'A third reason' } ] },
     steps: [ { id: 'dynamic_step', title: 'Topic Sentence', instruction: '', isDynamic: true } ]
   },
   conclusion: {
     title: 'Conclusion Paragraph',
     steps: [
-      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ { purpose: "Start with a transition", stems: [{ stem: "In the final analysis," }, { stem: "All things considered," }, { stem: "In a word," }, { stem: "Ultimately," }, { stem: "In summary," }] }, { purpose: "Ways to reword your claim", stems: [ { stem: "__Strategy 1: Use Synonyms__\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing. link_thesaurus\n\n*   __Example:__ Instead of saying \"_beneficial_,\" you could say \"_valuable_\" or \"_helpful_.\"" }, { stem: "__Strategy 2: Switch the Halves__\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n*   __Example:__ If you wrote \"_Reason A and Reason B show that Claim C is true_,\" try starting with the claim: \"_Claim C is definitely true because of Reason A and Reason B_.\"" }, { stem: "__Strategy 3: Change the Sentence Structure__\nIf you used one long sentence, try two shorter ones. Or, use a different \"connector\" word (like _since_, _because_, or _due to_)." } ] } ] },
-      { id: 'restate_points', title: 'Restate Main Points', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [{ stem: "This is because ..." }, { stem: "In support of that, ..." }, { stem: "This is evident since ..." }, { note: "State what your reason was.", stem: "Why? Well, ..." }, { stem: "This is due to the fact that ..." }, { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ..." }, { stem: "After all, ..." }] }] },
-      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer a question like: Why does this topic matter? Why does your argument matter? What will happen if people don't listen to you? What will happen if people DO listen to you? What larger issues does this topic connect to?", stems: [{ stem: "Placeholder_topic matters deeply because ___." }, { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___." }, { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result." }, { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea." }, { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. " }, { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone." }, { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___."}, { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result." }, { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all." }, { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere." }, { stem: "I urge that we immediately placeholder_suggested~action so that ___." }, { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___." }, { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead." }, { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea." }, { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___." }, { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___." }] }] },
+      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", revisionQuestions: ["Did you avoid using the exact same wording as your thesis?", "Is your claim still strong and clear?"], acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ { purpose: "Start with a transition", stems: [{ stem: "In the final analysis," }, { stem: "All things considered," }, { stem: "In a word," }, { stem: "Ultimately," }, { stem: "In summary," }] }, { purpose: "Ways to reword your claim", stems: [ { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color]." }, { stem: "[bold][italic]Switch the Halves[/italic][/bold]\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n[bold]Example:[/bold]\n[color:blue]If you wrote:[/color] Reason A and Reason B show that Claim C is true.\n[color:green]Try starting with the claim:[/color] Claim C is definitely true because of Reason A and Reason B." }, { stem: "[bold][italic]Change the Sentence Structure[/italic][/bold]\nIf you used one long sentence, try two shorter ones. Or, use a different connector word (like since, because, or due to)." } ] } ] },
+      { id: 'restate_points', title: 'Restate Main Points', stepType: 'conclusion', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", revisionQuestions: ["Did you cover all your main reasons?", "Is it a brief summary, not a whole new paragraph?"], acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [{ stem: "This is because ..." }, { stem: "In support of that, ..." }, { stem: "In essence, ..." }, { note: "State what your reason was.", stem: "Why? Well, ..." }, { stem: "This is due to the fact that ..." }, { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ..." }, { stem: "After all, ..." }] }, { purpose: "Strategies to summarize", stems: conclusionSentenceSuggestions[1].stems }] },
+      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", revisionQuestions: ["Is your final thought memorable?", "Does it leave the reader with a lasting impression?"], acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer a question like: Why does this topic matter? Why does your argument matter? What will happen if people don't listen to you? What will happen if people DO listen to you? What larger issues does this topic connect to?", stems: [{ stem: "Placeholder_topic matters deeply because ___." }, { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___." }, { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result." }, { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea." }, { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. " }, { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone." }, { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___."}, { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result." }, { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all." }, { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere." }, { stem: "I urge that we immediately placeholder_suggested~action so that ___." }, { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___." }, { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead." }, { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea." }, { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___." }, { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___." }] }] },
       ...checkingSequence
     ],
   },
@@ -452,7 +470,8 @@ export const flowCheckQuestions = [
 export const glossary: Record<string, string> = {
     "topic": "Replace with the general subject of the essay (e.g., 'school uniforms' or 'climate change').",
     "claim": "Replace with your main argument or opinion; what you are trying to prove.",
-    "thesis": "a sentence or two that states your claim and main reasons.",
+    "thesis": "a sentence or two that states your claim and main reasons",
+    "thesis statement": "Replace with a sentence or two that states your side and the reasons you'll focus on.",
     "reason": "Replace with a reason your claim is true. A reason is a main point that is based on more than 1 piece of evidence.",
     "evidence": "facts, quotes, or details from a text that support your reason",
     "analysis": "your explanation of how the evidence supports your reason",
@@ -494,7 +513,7 @@ export const glossary: Record<string, string> = {
      "word": "Replace with a word from the quote.",
      "evidently": "clearly, obviously",
      "consequence or result": "Replace with something that happens BECAUSE of the quoted detail. What did/can it cause or lead to?",
-     "inevitably": "definitely, in a way that can't be stopped",
+     "implicitly": "suggested but not directly stated",
      "why it matters": "Replace with an explanation of why this is a big deal.",
      "group of people": "Replace with a specific group of people (for example, children, veterans, the middle class).",
     "appreciated": "understood, seen for how important it is", 
@@ -525,7 +544,10 @@ export const glossary: Record<string, string> = {
     "establish": "prove",
     "indicate": "show",
     "rests on": "is based on",
-    "evidence type": "Replace with the type of evidence: studies, statistics, history, public opinion or polls, photographs, expert testimony (like a doctor's explanation of an illness or a lawyer's breakdown of a law), anecdote (a personal story that might only be true of one person), prediction or hypothetical situation, etc.",
+    "evidence type": "Replace with the type of evidence:\n\n[grid][item]• studies[/item][item]• statistics[/item][item]• history[/item][item]• public opinion[/item][item]• polls[/item][item]• photographs[/item][item]• expert testimony[/item][item]• anecdote[/item][item]• prediction[/item][item]• hypothetical situation[/item][/grid]",
+    "expert testimony": "Information from a professional with special knowledge, like a doctor explaining an illness or a lawyer explaining a law.",
+    "anecdote": "A personal story or example that might only be true for one person or a small group.",
+    "hypothetical situation": "An imagined situation used to show what might happen in the future or in a different world.",
     "in the final analysis": "in the end, after thinking through everything",
     "ultimately": "finally, in the end",
     "valid": "true",

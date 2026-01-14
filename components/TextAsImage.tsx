@@ -7,13 +7,15 @@ interface TextAsImageProps {
   text: string;
   hideAudioIcon?: boolean;
   fontSize?: 'sm' | 'base' | 'lg' | 'xl';
+  isNested?: boolean;
 }
 
 const SmartPopup: React.FC<{ 
     children: React.ReactNode; 
     className: string; 
     arrowClassName: string; 
-}> = ({ children, className, arrowClassName }) => {
+    onMouseLeave?: () => void;
+}> = ({ children, className, arrowClassName, onMouseLeave }) => {
     const ref = useRef<HTMLDivElement>(null);
     const [adjustX, setAdjustX] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
@@ -46,6 +48,7 @@ const SmartPopup: React.FC<{
             ref={ref} 
             className={getContainerClass()} 
             style={{ transform: `translateX(calc(-50% + ${adjustX}px))` }}
+            onMouseLeave={onMouseLeave}
         >
             {children}
             <div 
@@ -59,7 +62,7 @@ const SmartPopup: React.FC<{
     );
 };
 
-const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, fontSize = 'base' }) => {
+const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, fontSize = 'base', isNested = false }) => {
   const processedText = useMemo(() => {
       let t = text;
       // Normalize various formats to a consistent placeholder_ prefix
@@ -132,8 +135,9 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
       const options = optionsString.split('/').map(s => s.trim());
       return (
          <SmartPopup 
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-white border border-slate-200 text-slate-800 text-sm p-4 rounded-lg shadow-xl z-50 animate-fadeIn pointer-events-none text-left"
+            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-white border border-slate-200 text-slate-800 text-sm p-4 rounded-lg shadow-xl z-50 animate-fadeIn pointer-events-auto text-left"
             arrowClassName="absolute top-full border-4 border-transparent border-t-white drop-shadow-sm"
+            onMouseLeave={() => setActivePickOneIndex(null)}
          >
              <div className="font-bold text-slate-500 text-xs uppercase mb-3 border-b border-slate-100 pb-2">Choose one option:</div>
              <ul className="space-y-3">
@@ -166,20 +170,45 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
       );
   };
 
-  const renderContent = () => {
-    // Regex explained: 
-    // 1. (_{2,}) matches multiple underscores (blanks)
-    // 2. link_thesaurus matches the special link token
-    // 3. __[^_]+__ matches double-underscore bold text
-    // 4. _[^_]+_ matches single-underscore italic text
-    // 5. pick-one matches interactive choices
-    // 6. placeholder_... matches interactive placeholder words
-    // 7. [a-zA-Z0-9'-~%]+ matches standard words (excluding _) - added % to word chars
-    const parts = processedText.split(/(_{2,}|link_thesaurus|__[^_]+__|_[^_]+_|\({1,2}pick one:.+?\)\)|placeholder_[a-zA-Z0-9~]+|[a-zA-Z0-9'-~%]+)/i); 
+  const renderContent = (content: string) => {
+    const parts = content.split(/(\[grid\].*?\[\/grid\]|\[item\].*?\[\/item\]|\[bold\].*?\[\/bold\]|\[italic\].*?\[\/italic\]|\[color:(?:blue|green|red)\].*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9~]+|[a-zA-Z0-9'-~%]+)/is); 
     let firstWordFound = false;
     
     return parts.map((part, index) => {
         if (!part) return null;
+
+        // Structured Grid Tag: [grid]...[/grid]
+        if (part.startsWith('[grid]') && part.endsWith('[/grid]')) {
+            const inner = part.slice(6, -7);
+            return <div key={index} className="grid grid-cols-2 gap-2 mt-2">{renderContent(inner)}</div>;
+        }
+
+        // Structured Item Tag: [item]...[/item]
+        if (part.startsWith('[item]') && part.endsWith('[/item]')) {
+            const inner = part.slice(6, -7);
+            return <div key={index} className="bg-slate-50 p-2 rounded border border-slate-100 text-xs font-bold text-slate-700">{renderContent(inner)}</div>;
+        }
+
+        // Custom Bold Tag: [bold]text[/bold]
+        if (part.startsWith('[bold]') && part.endsWith('[/bold]')) {
+            const inner = part.slice(6, -7);
+            return <b key={index} className="font-black text-indigo-950">{renderContent(inner)}</b>;
+        }
+
+        // Custom Italic Tag: [italic]text[/italic]
+        if (part.startsWith('[italic]') && part.endsWith('[/italic]')) {
+            const inner = part.slice(8, -9);
+            return <i key={index} className="italic">{renderContent(inner)}</i>;
+        }
+
+        // Custom Color Tag: [color:X]text[/color]
+        const colorMatch = part.match(/^\[color:(blue|green|red)\](.*?)\[\/color\]$/i);
+        if (colorMatch) {
+            const color = colorMatch[1].toLowerCase();
+            const inner = colorMatch[2];
+            const colorClass = color === 'blue' ? 'text-blue-600' : color === 'green' ? 'text-green-600' : 'text-red-600';
+            return <span key={index} className={`${colorClass} font-bold`}>{renderContent(inner)}</span>;
+        }
 
         // Thesaurus link
         if (part === 'link_thesaurus') {
@@ -190,25 +219,13 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
             );
         }
 
-        // Blanks (multiple underscores)
+        // Blanks
         if (/^_{2,}$/.test(part)) {
-            firstWordFound = true; // Blanks act as a word for sentence capitalization purposes
+            firstWordFound = true; 
             return <span key={index}>{part}</span>;
         }
 
-        // Italic: _text_
-        if (part.startsWith('_') && part.endsWith('_') && !part.startsWith('__')) {
-            const inner = part.slice(1, -1);
-            return <i key={index} className="italic">{inner}</i>;
-        }
-
-        // Extra Bold: __text__
-        if (part.startsWith('__') && part.endsWith('__')) {
-            const inner = part.slice(2, -2);
-            return <b key={index} className="font-black text-indigo-950">{inner}</b>;
-        }
-
-        const pickOneMatch = part.match(/\({1,2}pick one:\s*(.+?)\)\)/i);
+        const pickOneMatch = part.match(/\(\s?\(\s?pick one:\s*(.+?)\s?\)\s?\)/i);
         if (pickOneMatch) {
             const optionsString = pickOneMatch[1];
             const isActive = activePickOneIndex === index;
@@ -217,7 +234,6 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                      <button
                         type="button"
                         onClick={(e) => togglePickOne(index, e)}
-                        onBlur={() => setTimeout(() => setActivePickOneIndex(null), 200)} 
                         className={`px-1 rounded font-semibold transition-colors italic border-b-2 animate-pulse ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'}`}
                         title="Click to see options"
                      >
@@ -231,7 +247,6 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         let isPlaceholder = false;
         let displayWord = part.replace(/~/g, ' ');
         
-        // Case-insensitive check for placeholder prefix
         if (part.toLowerCase().startsWith('placeholder_')) {
             isPlaceholder = true;
             displayWord = part.substring(12).replace(/~/g, ' ');
@@ -247,12 +262,13 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         if (lower === 'reasons') lower = 'reason';
         const definition = glossary[lower];
 
-        // Any word in this list will ONLY trigger a definition if it is prefixed with placeholder_
         const essayComps = ['topic', 'claim', 'reason', 'thesis', 'someone', 'word', 'number'];
         const descriptivePlaceholders = ['idea', 'detail', 'similar idea', 'flaw', 'restate key point from quote'];
         
         const isDescriptive = descriptivePlaceholders.includes(lower);
-        const shouldInteractive = !!definition && (!essayComps.includes(lower) || isPlaceholder || isDescriptive);
+        // Special case: don't link 'evidence' inside 'evidence type' definition to avoid recursion issues
+        const isSelfLink = isNested && (lower === 'evidence' || lower === 'type');
+        const shouldInteractive = !!definition && !isSelfLink && (!essayComps.includes(lower) || isPlaceholder || isDescriptive);
 
         if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) { 
              const isActive = activeWordIndex === index;
@@ -262,7 +278,6 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                      <button
                         type="button"
                         onClick={(e) => toggleDefinition(index, e)}
-                        onBlur={() => setTimeout(() => setActiveWordIndex(null), 200)} 
                         className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isItalic ? 'animate-pulse' : ''} ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'} ${isItalic ? 'italic' : ''}`}
                         aria-label={`Define ${displayWord}`}
                         title="Click for definition"
@@ -271,11 +286,17 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
                      </button>
                      {isActive && (
                          <SmartPopup
-                             className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 bg-slate-800 text-white text-sm p-3 rounded-lg shadow-xl z-50 animate-fadeIn pointer-events-none text-center"
+                             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${lower === 'evidence type' ? 'w-96' : 'w-64'} bg-slate-800 text-white text-sm p-4 rounded-lg shadow-2xl z-[100] animate-fadeIn pointer-events-auto text-center`}
                              arrowClassName="absolute top-full border-4 border-transparent border-t-slate-800"
+                             onMouseLeave={() => setActiveWordIndex(null)}
                          >
-                             <div className="font-bold mb-1 capitalize border-b border-slate-600 pb-1">{displayWord}</div>
-                             <div className="leading-snug">{definition}</div>
+                             <div className="font-bold mb-2 capitalize border-b border-slate-600 pb-1 flex justify-between items-center">
+                                 <span>{displayWord}</span>
+                                 <button onClick={() => setActiveWordIndex(null)} className="text-slate-400 hover:text-white">&times;</button>
+                             </div>
+                             <div className="leading-relaxed text-left">
+                                 <TextAsImage text={definition} isNested={true} hideAudioIcon={true} fontSize="sm" />
+                             </div>
                          </SmartPopup>
                      )}
                  </span>
@@ -286,15 +307,15 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
   }
 
   return (
-    <div className="relative">
+    <div className={`relative ${isNested ? 'inline' : 'block'}`}>
       <div 
-        className={`select-none text-indigo-900 font-medium leading-relaxed break-words whitespace-pre-wrap ${getFontSizeClass(fontSize)} ${!hideAudioIcon ? 'pr-10' : ''}`}
+        className={`select-none text-indigo-900 font-medium leading-relaxed break-words whitespace-pre-wrap ${getFontSizeClass(fontSize)} ${(!hideAudioIcon && !isNested) ? 'pr-10' : ''} ${isNested ? 'inline' : ''}`}
         aria-label={`Suggestion text`}
       >
-        {renderContent()}
+        {renderContent(processedText)}
       </div>
       
-      {!hideAudioIcon && (
+      {!hideAudioIcon && !isNested && (
         <div className="absolute top-0 right-0">
             <button 
                 onClick={toggleAudio}

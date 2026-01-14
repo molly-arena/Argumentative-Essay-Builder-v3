@@ -1,3 +1,5 @@
+import { RevisionStats } from '../types';
+
 export const checkPunctuation = (text: string): boolean => {
   const paragraphs = text.split('\n').filter(p => p.trim().length > 0);
   if (paragraphs.length === 0) return true;
@@ -15,24 +17,36 @@ export const getSentences = (text: string): string[] => {
   if (!text) return [];
   const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
   
-  // Captures punctuation followed by an optional closing parenthesis, or an ellipsis optionally followed by a parenthesis
+  // Regex looks for punctuation followed by optional quotes/brackets and then whitespace
   const regex = /(\.\.\.\)?|[.?!]\)?)(["\)]?\s*)/g;
   let matches;
   const splitPoints: number[] = [];
+  
   while ((matches = regex.exec(text)) !== null) {
     const punctuationIndex = matches.index;
     const endOfMatch = matches.index + matches[0].length;
     const textBefore = text.slice(0, punctuationIndex);
-    const isInsideQuote = (textBefore.match(/"/g) || []).length % 2 !== 0;
-    if (isInsideQuote) continue;
+    
+    // Check if we are inside double quotes
+    const quoteCount = (textBefore.match(/"/g) || []).length;
+    const isInsideQuote = quoteCount % 2 !== 0;
     
     const remainingText = text.slice(endOfMatch).trimStart();
     if (remainingText.length > 0) {
       const firstChar = remainingText[0];
-      const isLowercase = firstChar === firstChar.toLowerCase() && firstChar !== firstChar.toUpperCase() && !/^[0-9]/.test(firstChar);
+      const isCapitalized = firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase();
+      
+      // Student Logic Rule:
+      // Words between quotes are part of the sentence if no capital after the last quote
+      if (isInsideQuote && !isCapitalized) {
+          continue; // Don't split inside a quote unless the next word is a new capitalized sentence
+      }
+
       const chunkBeforePunct = text.slice(Math.max(0, punctuationIndex - 10), punctuationIndex + 1);
       const isAbbrev = abbreviations.some(a => chunkBeforePunct.toLowerCase().endsWith(a.toLowerCase()));
-      if (!isLowercase && !isAbbrev) splitPoints.push(endOfMatch);
+      if (!isAbbrev) {
+          splitPoints.push(endOfMatch);
+      }
     } else {
       splitPoints.push(endOfMatch);
     }
@@ -50,7 +64,6 @@ export const getSentences = (text: string): string[] => {
 export const findCapitalizationIndices = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];
     
-    // 1. Add the first character after the arrow (➜) or at the very start
     let startIndex = 0;
     const arrowIndex = text.indexOf('➜');
     if (arrowIndex !== -1) {
@@ -64,14 +77,48 @@ export const findCapitalizationIndices = (text: string): { start: number; end: n
         results.push({ start: absoluteIndex, end: absoluteIndex + 1 });
     }
 
-    // 2. Add characters following punctuation (existing logic)
-    // Regex for end punctuation (including versions with quotes/parentheses), followed by spaces, and any single character
     const regex = /([.?!](?:\)?|["']?)*)\s*./g;
     let match;
     while ((match = regex.exec(text)) !== null) {
         results.push({ start: match.index, end: match.index + match[0].length });
     }
     return results;
+};
+
+export const calculateRevisionStats = (original: string, final: string): RevisionStats => {
+  const cleanOriginal = cleanArrows(original).trim();
+  const cleanFinal = cleanArrows(final).trim();
+
+  const originalWords = cleanOriginal.split(/\s+/).filter(w => w.length > 0);
+  const finalWords = cleanFinal.split(/\s+/).filter(w => w.length > 0);
+
+  const originalSet = new Set(originalWords);
+  const finalSet = new Set(finalWords);
+
+  let added = 0;
+  let deleted = 0;
+  let changed = 0;
+
+  // Words in final but not in original
+  finalWords.forEach(word => {
+    if (!originalSet.has(word)) {
+      // Check if it's a "change" (case change or minor edit)
+      const existsInOtherCase = originalWords.some(ow => ow.toLowerCase() === word.toLowerCase());
+      if (existsInOtherCase) changed++;
+      else added++;
+    }
+  });
+
+  // Words in original but not in final
+  originalWords.forEach(word => {
+    if (!finalSet.has(word)) {
+      const existsInOtherCase = finalWords.some(fw => fw.toLowerCase() === word.toLowerCase());
+      if (!existsInOtherCase) deleted++;
+      // Note: we already counted case changes in 'changed' above
+    }
+  });
+
+  return { added, deleted, changed: Math.ceil(changed / 2) }; // Changed is usually mirrored, so we half it
 };
 
 export const PRONOUNS = new Set(['i', 'me', 'my', 'mine', 'myself', 'you', 'your', 'yours', 'yourself', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself', 'it', 'its', 'itself', 'we', 'us', 'our', 'ours', 'ourselves', 'they', 'them', 'their', 'theirs', 'themselves', 'who', 'whom', 'whose', 'which', 'what', 'this', 'that', 'these', 'those']);

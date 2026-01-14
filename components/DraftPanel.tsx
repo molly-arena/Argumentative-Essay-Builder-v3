@@ -1,7 +1,8 @@
-
-import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { getSentences } from '../services/textUtils';
+import React, { useRef, useEffect, useState } from 'react';
+import { getSentences, cleanArrows } from '../services/textUtils';
 import { WritingMode } from '../types';
+import { SpeakerWaveIcon } from './icons';
+import { speakBrowserOnly, stopSpeech, pauseBrowserSpeech, resumeBrowserSpeech } from '../services/speechService';
 
 interface HighlightRange {
     start: number;
@@ -13,10 +14,10 @@ interface HighlightRange {
 interface DraftPanelProps {
   draftText: string;
   onDraftChange: (text: string) => void;
-  onStartOver: () => void;
   onViewDrafts: () => void;
   onViewOutlines: () => void;
   onReportIssue: () => void;
+  onSaveOnly: () => void;
   onSaveAndMenu: () => void; 
   highlightedSentenceIndexes?: number | number[] | null; 
   highlightedRanges?: HighlightRange[] | null;
@@ -29,13 +30,14 @@ interface DraftPanelProps {
 const DraftPanel: React.FC<DraftPanelProps> = ({ 
   draftText, 
   onDraftChange, 
-  onStartOver, 
   onViewDrafts,
   onViewOutlines,
+  onSaveOnly,
   onSaveAndMenu,
   highlightedSentenceIndexes,
   highlightedRanges,
   writingMode,
+  isRevisionMode,
   onFontSizeChange,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -45,6 +47,10 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
   const [fontFamily, setFontFamily] = useState<'sans' | 'serif'>('sans');
   const [activeSuggestion, setActiveSuggestion] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [showSavedToast, setShowSavedToast] = useState(false);
+
+  // Browser Speech States
+  const [speechStatus, setSpeechStatus] = useState<'idle' | 'speaking' | 'paused'>('idle');
 
   useEffect(() => {
     const savedSize = localStorage.getItem('editorFontSize');
@@ -83,6 +89,68 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   const handleFontFamilyChange = (font: 'sans' | 'serif') => {
       setFontFamily(font);
       localStorage.setItem('editorFontFamily', font);
+  };
+
+  const handleSaveOnlyClick = () => {
+      onSaveOnly();
+      setShowSavedToast(true);
+      setTimeout(() => setShowSavedToast(false), 2000);
+  };
+
+  // --- Speech Logic ---
+  const handlePlayAudio = () => {
+      if (speechStatus === 'paused') {
+          resumeBrowserSpeech();
+          setSpeechStatus('speaking');
+          return;
+      }
+
+      let textToRead = "";
+      
+      // 1. Check for manual user selection in textarea
+      const textarea = textareaRef.current;
+      if (textarea) {
+          const selectionStart = textarea.selectionStart;
+          const selectionEnd = textarea.selectionEnd;
+          if (selectionStart !== selectionEnd) {
+              textToRead = textarea.value.substring(selectionStart, selectionEnd);
+          }
+      }
+
+      // 2. If no selection, check for revision mode context
+      if (!textToRead) {
+          if (isRevisionMode && highlightedSentenceIndexes !== null && highlightedSentenceIndexes !== undefined) {
+              const sentences = getSentences(draftText);
+              const indices = Array.isArray(highlightedSentenceIndexes) 
+                  ? highlightedSentenceIndexes 
+                  : [highlightedSentenceIndexes];
+              
+              textToRead = indices
+                  .map(idx => sentences[idx])
+                  .filter(s => !!s)
+                  .join(" ");
+          }
+      }
+
+      // 3. Fallback to full text
+      if (!textToRead) {
+          textToRead = cleanArrows(draftText);
+      }
+
+      if (textToRead.trim()) {
+          setSpeechStatus('speaking');
+          speakBrowserOnly(textToRead, () => setSpeechStatus('idle'));
+      }
+  };
+
+  const handlePauseAudio = () => {
+      pauseBrowserSpeech();
+      setSpeechStatus('paused');
+  };
+
+  const handleStopAudio = () => {
+      stopSpeech();
+      setSpeechStatus('idle');
   };
 
   const getRenderedContent = () => {
@@ -197,27 +265,62 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
   return (
     <div ref={containerRef} className="bg-white rounded-lg shadow-lg flex flex-col h-full overflow-hidden">
-      <div className="flex-shrink-0 p-3 border-b border-slate-200 flex flex-wrap gap-2 justify-between items-center bg-white z-20">
-        <h2 className="text-lg font-bold text-slate-800 mr-2 hidden sm:block">{writingMode === 'handwrite' ? "Your Notebook" : "Your Draft"}</h2>
-        {writingMode === 'type' && (
-            <div className="flex items-center gap-3 mr-auto">
-                <div className="flex bg-slate-100 rounded-lg p-0.5 border border-slate-200">
-                    <button onClick={() => handleFontFamilyChange('sans')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontFamily === 'sans' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>Aa</button>
-                    <button onClick={() => handleFontFamilyChange('serif')} className={`px-2 py-1 text-xs font-bold font-serif rounded-md transition-colors ${fontFamily === 'serif' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>Aa</button>
+      <div className="flex-shrink-0 p-3 border-b border-slate-200 flex flex-col sm:flex-row gap-3 justify-between items-center bg-white z-20">
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+            <h2 className="text-lg font-bold text-slate-800 mr-2 hidden lg:block">{writingMode === 'handwrite' ? "Your Notebook" : "Your Draft"}</h2>
+            {writingMode === 'type' && (
+                <div className="flex items-center gap-3">
+                    <div className="flex bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+                        <button onClick={() => handleFontFamilyChange('sans')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontFamily === 'sans' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>Aa</button>
+                        <button onClick={() => handleFontFamilyChange('serif')} className={`px-2 py-1 text-xs font-bold font-serif rounded-md transition-colors ${fontFamily === 'serif' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>Aa</button>
+                    </div>
+                    <div className="flex bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+                        <button onClick={() => handleFontSizeChange('sm')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'sm' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>S</button>
+                        <button onClick={() => handleFontSizeChange('base')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'base' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>M</button>
+                        <button onClick={() => handleFontSizeChange('lg')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'lg' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>L</button>
+                        <button onClick={() => handleFontSizeChange('xl')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'xl' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>XL</button>
+                    </div>
                 </div>
-                <div className="flex bg-slate-100 rounded-lg p-0.5 border border-slate-200">
-                    <button onClick={() => handleFontSizeChange('sm')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'sm' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>S</button>
-                    <button onClick={() => handleFontSizeChange('base')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'base' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>M</button>
-                    <button onClick={() => handleFontSizeChange('lg')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'lg' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>L</button>
-                    <button onClick={() => handleFontSizeChange('xl')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'xl' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>XL</button>
-                </div>
-            </div>
-        )}
-        <div className="flex gap-2">
+            )}
+        </div>
+
+        {/* --- Read Aloud Controls --- */}
+        <div className="flex items-center gap-1 bg-indigo-50 border border-indigo-100 p-1 rounded-xl shadow-sm">
+            <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest px-2 hidden md:block">Listen to writing</span>
+            {speechStatus === 'speaking' ? (
+                <button 
+                    onClick={handlePauseAudio}
+                    className="flex items-center gap-1 px-3 py-1.5 bg-white border border-indigo-200 text-indigo-600 rounded-lg font-bold text-xs hover:bg-indigo-50 transition-all"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" className="w-3.5 h-3.5"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                    Pause
+                </button>
+            ) : (
+                <button 
+                    onClick={handlePlayAudio}
+                    className={`flex items-center gap-1 px-3 py-1.5 ${speechStatus === 'paused' ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white text-indigo-600 border-indigo-200'} rounded-lg font-bold text-xs hover:brightness-110 transition-all shadow-sm`}
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" className="w-3.5 h-3.5"><path d="M8 5v14l11-7z"/></svg>
+                    {speechStatus === 'paused' ? 'Resume' : 'Listen'}
+                </button>
+            )}
+            <button 
+                onClick={handleStopAudio}
+                disabled={speechStatus === 'idle'}
+                className="p-1.5 text-indigo-300 hover:text-red-500 disabled:opacity-30 disabled:hover:text-indigo-300 transition-colors"
+                title="Stop and start over"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+            </button>
+        </div>
+
+        <div className="flex gap-2 relative">
             <button onClick={onViewDrafts} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Drafts</button>
-            <button onClick={onViewOutlines} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Outlines</button>
-            <button onClick={onStartOver} className="text-xs font-bold text-red-500 hover:text-red-700 bg-red-50 px-3 py-1.5 rounded border border-red-100 transition-colors">Start Over</button>
-            <button onClick={onSaveAndMenu} className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded border border-indigo-200 hover:bg-indigo-100 transition-colors">Save & Menu</button>
+            <button onClick={handleSaveOnlyClick} className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded border border-indigo-200 hover:bg-indigo-100 transition-colors flex items-center gap-1">
+                Save
+                {showSavedToast && <span className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-2 py-1 rounded text-[10px] animate-bounce">Saved!</span>}
+            </button>
+            <button onClick={onSaveAndMenu} className="text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded border border-indigo-700 hover:bg-indigo-700 transition-colors shadow-sm">Save & Menu</button>
         </div>
       </div>
 

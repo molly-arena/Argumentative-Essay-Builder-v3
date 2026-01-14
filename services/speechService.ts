@@ -1,4 +1,3 @@
-
 import { GoogleGenAI, Modality } from "@google/genai";
 
 // Cache for audio buffers to avoid repeated API calls for the same text
@@ -114,6 +113,9 @@ const processTextForSpeech = (text: string) => {
     processed = processed.replace(/\((pick one:\s*(.+?))\)/gi, (match, p1, p2) => {
         return "pick one: " + p2.replace(/\//g, " or ");
     });
+    // Remove formatting symbols and arrows from student text if present
+    processed = processed.replace(/➜/g, "");
+    processed = processed.replace(/\[bold\]|\[\/bold\]|\[italic\]|\[\/italic\]/gi, "");
     return processed;
 };
 
@@ -188,6 +190,49 @@ export const stopSpeech = (notify: boolean = true) => {
     currentText = null;
     if (notify) notifyListeners();
 }
+
+/**
+ * Specifically for Student Writing. Uses ONLY the local browser voice 
+ * to ensure privacy and avoid data mining concerns.
+ */
+export const speakBrowserOnly = (text: string, onEnd?: () => void) => {
+    stopSpeech(true);
+    const fallbackText = processTextForSpeech(text);
+    const utterance = new SpeechSynthesisUtterance(fallbackText);
+    
+    utterance.onstart = () => {
+        isPlaying = true;
+        currentText = text;
+        notifyListeners();
+    };
+
+    utterance.onend = () => {
+        isPlaying = false;
+        currentText = null;
+        notifyListeners();
+        if (onEnd) onEnd();
+    };
+
+    utterance.onerror = () => {
+        isPlaying = false;
+        currentText = null;
+        notifyListeners();
+    };
+
+    window.speechSynthesis.speak(utterance);
+};
+
+export const pauseBrowserSpeech = () => {
+    window.speechSynthesis.pause();
+    isPlaying = false;
+    notifyListeners();
+};
+
+export const resumeBrowserSpeech = () => {
+    window.speechSynthesis.resume();
+    isPlaying = true;
+    notifyListeners();
+};
 
 export const speak = async (text: string) => {
    currentPlaybackId++;

@@ -35,11 +35,11 @@ interface GuidancePanelProps {
   onForceCounterDecision?: (decision: boolean) => void;
   onFlowBlankIndexChange?: (index: number | null) => void;
   onJumpToChecking?: () => void;
+  onBackToRevisionMenu?: () => void;
 }
 
 const VAGUE_WORDS = ['thing', 'things', 'stuff', 'person', 'people', 'get', 'do'];
 
-// Utility to shuffle an array
 function shuffle<T>(array: T[]): T[] {
   const arr = [...array];
   for (let i = arr.length - 1; i > 0; i--) {
@@ -68,7 +68,7 @@ const ArgumentativeExample = ({ onShowHelp }: { onShowHelp: () => void }) => (
         <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 text-slate-600 relative font-mono text-xs sm:text-sm leading-relaxed overflow-hidden shadow-inner">
             <div className="text-[10px] uppercase font-bold text-indigo-500 mb-2 text-left tracking-wider">Example 2</div>
             <div className="whitespace-normal text-center">
-                We must keep in mind to <span className="text-indigo-600 font-bold underline">"</span>Use quotation marks<span className="text-indigo-600 font-bold underline">"</span> (<span className="text-indigo-600 font-bold underline">Text 1, line 3</span>).
+                We must keep in mind to <span className="text-indigo-600 font-bold underline">"</span>Use quotation marks<span className="text-indigo-600 font-bold underline">"</span> (<span className="text-indigo-100, line 3">Text 1, line 3</span>).
             </div>
         </div>
     </div>
@@ -100,7 +100,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   onAddMoreEvidence,
   onForceCounterDecision,
   onFlowBlankIndexChange,
-  onJumpToChecking
+  onJumpToChecking,
+  onBackToRevisionMenu
 }) => {
   const [playingText, setPlayingText] = useState<string | null>(null);
   const [suggestionMode, setSuggestionMode] = useState<'ask' | 'show' | 'hide'>('ask');
@@ -120,10 +121,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [textAtStepStart, setTextAtStepStart] = useState(draftText);
   const [hookTypeIndex, setHookTypeIndex] = useState<number | null>(null);
   const [rebuttalTypeIndex, setRebuttalTypeIndex] = useState<number | null>(null);
+  const [thesisChoice, setThesisChoice] = useState<'agree' | 'disagree' | null>(null);
 
   const [argCheckStage, setArgCheckStage] = useState<'ask_help' | 'sentences'>('ask_help');
   const [argSentenceIndex, setArgSentenceIndex] = useState(0);
   const [argIsCheckingCurrentSentence, setArgIsCheckingCurrentSentence] = useState(false);
+  const [argWarningType, setArgWarningType] = useState<'topic' | 'ending' | null>(null);
 
   const [flowCheckMode, setFlowCheckMode] = useState<'ask' | 'help'>('ask');
   const [flowSentenceIndex, setFlowSentenceIndex] = useState(0);
@@ -131,18 +134,25 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [flowTransitionPageIndex, setFlowTransitionPageIndex] = useState(0);
 
   const [showPunctuationMessage, setShowPunctuationMessage] = useState(false);
+  
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = subscribe((playing, text) => { setPlayingText(playing ? text : null); });
     return unsubscribe;
   }, []);
 
-  // Randomized suggestions based on current level
   const flatSuggestions = useMemo(() => {
     if (!step?.suggestions) return [];
     let stems: any[] = [];
     if (step.id === 'hook' && hookTypeIndex !== null) {
         stems = step.suggestions[hookTypeIndex]?.stems || [];
+    } else if (step.id === 'thesis' && thesisChoice !== null) {
+        const group = step.suggestions.find(s => 
+            (thesisChoice === 'agree' && s.purpose.toLowerCase().includes('agreement')) ||
+            (thesisChoice === 'disagree' && s.purpose.toLowerCase().includes('disagreement'))
+        );
+        stems = group?.stems || [];
     } else if (step.stepType === 'rebuttal' && rebuttalTypeIndex !== null) {
         stems = step.suggestions[rebuttalTypeIndex]?.stems || [];
     } else if (step.stepType === 'conclusion') {
@@ -154,9 +164,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         stems = step.suggestions.flatMap(s => s.stems);
     }
     return shuffle(stems);
-  }, [step, hookTypeIndex, rebuttalTypeIndex, conclusionStage]);
+  }, [step, hookTypeIndex, rebuttalTypeIndex, conclusionStage, thesisChoice]);
 
-  // Randomized analysis stems for selected sub-strategy
   const shuffledAnalysisStems = useMemo(() => {
     if (step?.stepType !== 'analysis' || !selectedAnalysisStrategy) return [];
     const strategy = step.analysisStrategies?.find(s => s.purpose === selectedAnalysisStrategy);
@@ -165,7 +174,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     return shuffle(sub.stems);
   }, [step, selectedAnalysisStrategy, currentSubStrategyIndex]);
 
-  // Randomized flow transitions for selected category
   const shuffledFlowTransitions = useMemo(() => {
     if (handwriteFlowCategory === null) return [];
     const cat = flowCheckQuestions[handwriteFlowCategory];
@@ -197,7 +205,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   useEffect(() => {
     setTextAtStepStart(draftText);
-    setSuggestionMode('ask'); // Aggressively reset suggestion mode to avoid state carrying over from previous steps
+    setSuggestionMode('ask');
     setCurrentSuggestionIndex(0);
     setAnalysisMode('select');
     setConclusionStage('transition');
@@ -205,9 +213,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setShowSkipWarning(false);
     setHookTypeIndex(null);
     setRebuttalTypeIndex(null);
+    setThesisChoice(null);
     setArgCheckStage('ask_help');
     setArgSentenceIndex(0);
     setArgIsCheckingCurrentSentence(false);
+    setArgWarningType(null);
     setFlowCheckMode('ask');
     setFlowSentenceIndex(0);
     setFlowCategoryPairIndex(0);
@@ -215,11 +225,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setRepetitionHelp('ask');
     setRepetitionMode('ask_help');
     setShowPunctuationMessage(false);
+    setExpandedGroup(null);
     onHighlightSentence(null);
     if (onFlowBlankIndexChange) onFlowBlankIndexChange(null);
   }, [step?.id, writingMode, onHighlightSentence, onFlowBlankIndexChange]);
 
-  // Reset punctuation message when user continues typing
   useEffect(() => {
     setShowPunctuationMessage(false);
   }, [draftText]);
@@ -231,12 +241,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const currentInstruction = useMemo(() => {
       if (!step && isRevisionMode) return "Do you need help revising one of these parts?";
       
-      // Target specific conclusion steps
+      if (isRevisionMode && step?.revisionQuestions && step.revisionQuestions.length > 0) {
+          return "Check your work against this checklist:";
+      }
+
       if (step?.id === 'restate_claim') {
           if (conclusionStage === 'transition') return "Let's start your conclusion. First, pick a transition.";
           return "Now, restate your claim in a new way. Try not to use the exact same wording as your thesis statement.";
       }
-
       if (writingMode === 'handwrite') {
           if (step?.id === 'capitalization_check') return "Check that you capitalized the first letter of every sentence, after these punctuation marks:\n.\n!\n?\n.)\n!)\n?)";
           if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition there to help the sentence connect to the sentence before it?";
@@ -245,6 +257,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       }
       if (step?.id === 'argumentative_check' && writingMode === 'type') {
           if (argCheckStage === 'ask_help') return "Do you want help with checking quotation marks and citations?";
+          if (argWarningType === 'topic') return "Usually, writers don't put quotes in the first sentence of a paragraph. It should be a general statement of the paragraph's topic. Do you want to split up the sentence to remove the detail from the topic sentence?";
+          if (argWarningType === 'ending') return "Usually, writers do not end a paragraph with a quote. Do you need tips to analyze this quote and add a conclusion sentence?";
           if (argIsCheckingCurrentSentence) return "Check for quotation marks and a citation!";
           const sentences = getSentences(draftText);
           if (argSentenceIndex >= sentences.length) return "Great job checking your work!";
@@ -267,7 +281,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           }
       }
       return step?.instruction || "";
-  }, [step, isRevisionMode, repetitionMode, repetitionWords, currentRepetitionWordIndex, writingMode, argCheckStage, argSentenceIndex, argIsCheckingCurrentSentence, draftText, flowCheckMode, flowSentenceIndex, repetitionHelp, conclusionStage]);
+  }, [step, isRevisionMode, repetitionMode, repetitionWords, currentRepetitionWordIndex, writingMode, argCheckStage, argSentenceIndex, argIsCheckingCurrentSentence, argWarningType, draftText, flowCheckMode, flowSentenceIndex, repetitionHelp, conclusionStage]);
 
   useEffect(() => {
      if (autoAudio && currentInstruction && !isCheckingFlow) {
@@ -281,9 +295,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       } else if (step?.id === 'flow_check' && writingMode === 'type' && flowCheckMode === 'help') {
           onHighlightSentence(flowSentenceIndex);
           if (onFlowBlankIndexChange) onFlowBlankIndexChange(flowSentenceIndex);
-      } else {
-          onHighlightSentence(null);
-          if (onFlowBlankIndexChange) onFlowBlankIndexChange(null);
       }
   }, [step?.id, argCheckStage, argSentenceIndex, flowCheckMode, flowSentenceIndex, onFlowBlankIndexChange, onHighlightSentence]);
 
@@ -303,11 +314,9 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   const isPunctuationMissing = useMemo(() => writingMode === 'type' && isWritingStep && didTextChangeInThisStep && !checkPunctuation(draftText), [writingMode, isWritingStep, didTextChangeInThisStep, draftText]);
 
-  // READY PULSE & RUN-ON DETECTION
   const hasFinishedSentence = useMemo(() => {
       if (!didTextChangeInThisStep) return false;
       const sentences = getSentences(draftText);
-      // If we have at least one full sentence in the array that is complete
       return sentences.length >= 1 && checkPunctuation(sentences[0]);
   }, [didTextChangeInThisStep, draftText]);
 
@@ -315,17 +324,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   
   const isRunOnDetected = useMemo(() => {
       if (writingMode !== 'type' || !isWritingStep || isStepSatisfied) return false;
-      const current = draftText.trim().replace(/➜\s?/g, '');
-      // Look for the last part after any existing punctuation
-      const parts = current.split(/[.?!]/);
-      const lastSegment = parts[parts.length - 1].trim();
-      const wordCount = lastSegment.split(/\s+/).filter(w => w.length > 0).length;
-      return wordCount >= 22; // Threshold for a likely run-on or missing period
+      const finishedSentences = getSentences(draftText);
+      const finishedLength = finishedSentences.join('').length;
+      const currentTail = draftText.slice(finishedLength).replace(/➜\s?/g, '').trim();
+      const wordCount = currentTail.split(/\s+/).filter(w => w.length > 0).length;
+      return wordCount >= 26; 
   }, [writingMode, isWritingStep, isStepSatisfied, draftText]);
 
   const handleNextClick = () => {
     if (isPunctuationMissing) {
-        setShowPunctuationMessage(true);
+        setShowPunctuationMessage(!showPunctuationMessage); 
         return;
     }
     if (writingMode === 'type' && isWritingStep && !isRevisionMode && !didTextChangeInThisStep) {
@@ -333,6 +341,45 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       return;
     }
     if (isLastStep) onFinish(); else onNextStep();
+  };
+
+  const handleBackAction = () => {
+    if (argWarningType !== null) { setArgWarningType(null); setArgIsCheckingCurrentSentence(false); return; }
+    if (suggestionMode === 'show') {
+        if (step?.id === 'thesis' && thesisChoice !== null) {
+            setThesisChoice(null);
+            return;
+        }
+        setSuggestionMode('ask');
+        return;
+    }
+    if (step?.id === 'hook' && hookTypeIndex !== null) {
+        setHookTypeIndex(null);
+        return;
+    }
+    if (step?.stepType === 'rebuttal' && rebuttalTypeIndex !== null && rebuttalTypeIndex !== undefined) {
+        setRebuttalTypeIndex(null);
+        return;
+    }
+    if (step?.stepType === 'analysis' && analysisMode !== 'select') {
+        setAnalysisMode('select');
+        return;
+    }
+    if (step?.id === 'restate_claim' && conclusionStage === 'restate') {
+        setConclusionStage('transition');
+        setSuggestionMode('ask');
+        return;
+    }
+    if (step?.id === 'argumentative_check' && argCheckStage !== 'ask_help' && writingMode === 'type') {
+        setArgCheckStage('ask_help');
+        return;
+    }
+    if (step?.id === 'flow_check' && flowCheckMode === 'help') {
+        if (flowSentenceIndex > 0) { setFlowSentenceIndex(prev => prev - 1); setFlowTransitionPageIndex(0); }
+        else setFlowCheckMode('ask');
+        return;
+    }
+    onPreviousStep();
   };
 
   const renderButtonContent = (label: string, onClick: () => void, extraClasses: string = "", alwaysShowAudio: boolean = false) => {
@@ -354,48 +401,108 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     else speak(textToPlay);
   };
 
+  const handleArgSentenceYes = () => {
+      const sentences = getSentences(draftText);
+      const isFirst = argSentenceIndex === 0;
+      const isLast = argSentenceIndex === sentences.length - 1;
+      const isNotIntro = !paragraphTitle.toLowerCase().includes('introduction');
+      
+      if (isFirst && isNotIntro) {
+          setArgWarningType('topic');
+      } else if (isLast) {
+          setArgWarningType('ending');
+      } else {
+          setArgIsCheckingCurrentSentence(true);
+      }
+  };
+
+  const jumpToStep = (typeToFind: string) => {
+      if (revisionSteps && onRevisionStepSelect) {
+          const idx = revisionSteps.findIndex(s => s.id.includes(typeToFind) || s.stepType === typeToFind);
+          if (idx !== -1) {
+              setArgWarningType(null);
+              onRevisionStepSelect(idx);
+          }
+      }
+  };
+
   const renderStepContent = () => {
     if (!step && isRevisionMode && revisionSteps) {
         const isIntro = paragraphTitle.toLowerCase().includes('introduction');
         const isConclusion = paragraphTitle.toLowerCase().includes('conclusion');
         
-        let groups: { label: string, index: number }[] = [];
+        interface RevisionGroup {
+            label: string;
+            id: string;
+            subParts: { label: string; index: number }[];
+        }
+
+        let groups: RevisionGroup[] = [];
         if (isIntro) {
             groups = [
-                { label: "Hook", index: 0 },
-                { label: "Bridge", index: 1 },
-                { label: "Thesis Statement", index: 4 }
+                { label: "Hook", id: "hook", subParts: [{ label: "Hook sentence", index: 0 }] },
+                { label: "Bridge", id: "bridge", subParts: [
+                    { label: "Background info", index: 1 },
+                    { label: "Sum up the debate", index: 2 },
+                    { label: "Introduce counterargument", index: 3 }
+                ]},
+                { label: "Thesis Statement", id: "thesis", subParts: [{ label: "Main thesis", index: 4 }] }
             ];
         } else if (isConclusion) {
             groups = [
-                { label: "Restated Thesis", index: 0 },
-                { label: "Restate Reasons", index: 1 },
-                { label: "End with a Bang", index: 2 }
+                { label: "Restated Thesis", id: "thesis", subParts: [{ label: "Restate claim", index: 0 }] },
+                { label: "Restate Reasons", id: "reasons", subParts: [{ label: "Summarize points", index: 1 }] },
+                { label: "End with a Bang", id: "zinger", subParts: [{ label: "Final thought", index: 2 }] }
             ];
         } else {
+            const evIndices = revisionSteps.map((s, i) => s.id.includes('evidence') ? i : -1).filter(i => i !== -1);
+            const anaIndices = revisionSteps.map((s, i) => (s.stepType === 'analysis' || s.stepType === 'rebuttal') ? i : -1).filter(i => i !== -1);
+            const conclIdx = revisionSteps.findIndex(s => s.stepType === 'conclusion');
+
             groups = [
-                { label: "Topic Sentence", index: 0 },
-                { label: "Evidence", index: revisionSteps.findIndex(s => s.id.includes('evidence')) || 1 },
-                { label: "Analysis", index: revisionSteps.findIndex(s => s.stepType === 'analysis' || s.stepType === 'rebuttal') || 2 },
-                { label: "Concluding Sentence", index: revisionSteps.findIndex(s => s.stepType === 'conclusion') || 6 }
+                { label: "Topic Sentence", id: "topic", subParts: [{ label: "Topic intro", index: 0 }] },
+                { label: "Introduce Evidence", id: "evidence", subParts: evIndices.map((idx, i) => ({ label: `Evidence ${i+1}`, index: idx })) },
+                { label: "Analyze / Rebut", id: "analysis", subParts: anaIndices.map((idx, i) => {
+                    const label = revisionSteps[idx].stepType === 'rebuttal' ? `Rebuttal ${i+1}` : `Analysis ${i+1}`;
+                    return { label, index: idx };
+                }) },
+                { label: "Concluding Sentence", id: "conclusion", subParts: [{ label: "Closing thought", index: conclIdx !== -1 ? conclIdx : 6 }] }
             ];
         }
 
         return (
             <div className="space-y-6">
                 <div className="grid grid-cols-1 gap-3">
-                    {groups.map((g, idx) => (
-                        <button 
-                            key={idx} 
-                            onClick={() => onRevisionStepSelect?.(g.index)}
-                            className="w-full text-left p-5 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 font-black text-indigo-700 transition-all shadow-sm text-xl flex justify-between items-center group"
-                        >
-                            {g.label}
-                            <ChevronDownIcon className="w-6 h-6 -rotate-90 text-indigo-300 group-hover:text-indigo-600" />
-                        </button>
-                    ))}
+                    {groups.map((group) => {
+                        const isExpanded = expandedGroup === group.id;
+                        return (
+                            <div key={group.id} className="border-2 border-indigo-100 rounded-xl overflow-hidden bg-white shadow-sm transition-all">
+                                <button 
+                                    onClick={() => setExpandedGroup(isExpanded ? null : group.id)}
+                                    className={`w-full text-left p-5 font-black text-indigo-700 transition-all flex justify-between items-center group ${isExpanded ? 'bg-indigo-50 border-b border-indigo-100' : 'hover:bg-indigo-50/50'}`}
+                                >
+                                    <span className="text-xl">{group.label}</span>
+                                    <ChevronDownIcon className={`w-6 h-6 transition-transform text-indigo-300 group-hover:text-indigo-600 ${isExpanded ? '' : '-rotate-90'}`} />
+                                </button>
+                                {isExpanded && (
+                                    <div className="bg-white p-2 flex flex-col gap-2 animate-fadeIn">
+                                        {group.subParts.map((sub, sIdx) => (
+                                            <button
+                                                key={sIdx}
+                                                onClick={() => onRevisionStepSelect?.(sub.index)}
+                                                className="w-full text-left px-4 py-3 rounded-lg text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-800 transition-colors flex items-center justify-between"
+                                            >
+                                                <span>{sub.label}</span>
+                                                <ChevronDownIcon className="w-4 h-4 -rotate-90 opacity-40" />
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
                 </div>
-                <div className="pt-6 border-t border-slate-100">
+                <div className="pt-6 border-t border-slate-100 space-y-3">
                     <button 
                         onClick={onJumpToChecking}
                         className="w-full p-5 bg-slate-800 text-white rounded-xl font-black text-xl hover:bg-slate-900 transition-all shadow-md"
@@ -431,12 +538,29 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 </div>
             );
         }
+        if (argWarningType === 'topic') {
+            return (
+                <div className="flex flex-col gap-3">
+                    <button onClick={() => { setArgWarningType(null); setArgIsCheckingCurrentSentence(true); }} className="bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Yes, I'll split it up</button>
+                    <button onClick={() => { setArgWarningType(null); setArgIsCheckingCurrentSentence(true); }} className="bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold">No, I'll keep it as is</button>
+                </div>
+            );
+        }
+        if (argWarningType === 'ending') {
+            return (
+                <div className="flex flex-col gap-3">
+                    <button onClick={() => jumpToStep('analysis')} className="bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Analyze the quote</button>
+                    <button onClick={() => jumpToStep('conclusion')} className="bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Conclusion sentence</button>
+                    <button onClick={() => { setArgWarningType(null); setArgSentenceIndex(prev => prev + 1); }} className="bg-white border-2 border-slate-200 text-slate-700 py-3 rounded-lg font-bold">No, I did this on purpose</button>
+                </div>
+            );
+        }
         const sentences = getSentences(draftText);
         if (argSentenceIndex >= sentences.length) return <button onClick={onNextStep} className="w-full bg-indigo-600 text-white py-4 rounded-lg font-bold">Next: Check Flow</button>;
         if (!argIsCheckingCurrentSentence) {
             return (
                 <div className="flex gap-4">
-                    <button onClick={() => setArgIsCheckingCurrentSentence(true)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Yes</button>
+                    <button onClick={handleArgSentenceYes} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Yes</button>
                     <button onClick={() => setArgSentenceIndex(prev => prev + 1)} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold shadow-sm">No</button>
                 </div>
             );
@@ -595,15 +719,95 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             </div>
         );
     }
-    if (suggestionMode === 'ask' && step?.suggestions && step.suggestions.length > 0) {
+
+    if (isRevisionMode && step?.revisionQuestions && step.revisionQuestions.length > 0) {
         return (
-            <div className="flex gap-4">
-                <button onClick={() => setSuggestionMode('show')} className="flex-1 bg-indigo-600 text-white py-3 rounded-lg font-bold shadow-md">Give me ideas</button>
-                <button onClick={() => setSuggestionMode('hide')} className="flex-1 bg-white border border-slate-300 text-slate-700 py-3 rounded-lg font-bold shadow-sm hover:bg-slate-50 transition-colors">I'll write it myself</button>
+            <div className="space-y-6 animate-fadeIn">
+                <div className="bg-amber-50 p-6 rounded-2xl border-2 border-amber-100 shadow-sm relative overflow-hidden">
+                    <div className="absolute top-0 right-0 p-2 opacity-10">
+                         <SpeakerWaveIcon className="w-16 h-16 text-amber-900" />
+                    </div>
+                    <h4 className="text-amber-900 font-black text-xs uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                        <span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
+                        Revision Checklist
+                    </h4>
+                    <ul className="space-y-4">
+                        {step.revisionQuestions.map((q, idx) => (
+                            <li key={idx} className="flex gap-3 items-start group">
+                                <button 
+                                    onClick={() => handleAudioToggle(q)}
+                                    className="mt-1 p-1 rounded-full text-amber-400 hover:text-amber-600 hover:bg-amber-100 transition-colors flex-shrink-0"
+                                >
+                                    <SpeakerWaveIcon className="w-4 h-4" />
+                                </button>
+                                <span className="text-amber-900 font-bold text-lg leading-tight group-hover:translate-x-1 transition-transform">{q}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+
+                <div className="pt-4 border-t border-slate-100 flex flex-col gap-3">
+                    <button 
+                        onClick={() => setSuggestionMode(suggestionMode === 'show' ? 'hide' : 'show')}
+                        className={`w-full py-4 rounded-xl font-black text-lg transition-all shadow-sm flex items-center justify-center gap-2 ${suggestionMode === 'show' ? 'bg-indigo-100 text-indigo-800 border-2 border-indigo-200' : 'bg-white text-indigo-600 border-2 border-indigo-100 hover:bg-indigo-50'}`}
+                    >
+                        {suggestionMode === 'show' ? "Close Ideas" : "Show Sentence Starters"}
+                        <ChevronDownIcon className={`w-5 h-5 transition-transform ${suggestionMode === 'show' ? 'rotate-180' : ''}`} />
+                    </button>
+                    {onBackToRevisionMenu && (
+                        <button 
+                            onClick={onBackToRevisionMenu}
+                            className="w-full py-3 bg-white border border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-colors text-sm"
+                        >
+                            Revise a different part
+                        </button>
+                    )}
+                </div>
+
+                {suggestionMode === 'show' && (
+                    <div className="animate-fadeIn space-y-4 mt-4">
+                        {renderStepContentForRevision()}
+                    </div>
+                )}
             </div>
         );
     }
+
+    if (suggestionMode === 'ask' && step?.suggestions && step.suggestions.length > 0) {
+        return (
+            <div className="flex flex-col gap-3">
+                <button onClick={() => setSuggestionMode('show')} className="w-full bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md text-lg">Give me ideas</button>
+                <button onClick={() => setSuggestionMode('hide')} className="w-full bg-white border border-slate-300 text-slate-700 py-3 rounded-lg font-bold shadow-sm hover:bg-slate-50 transition-colors">I'll write it myself</button>
+            </div>
+        );
+    }
+
+    return renderStepContentForRevision();
+  };
+
+  const renderStepContentForRevision = () => {
     if (suggestionMode === 'show') {
+        if (step?.id === 'thesis' && thesisChoice === null) {
+            return (
+                <div className="space-y-4 animate-fadeIn">
+                    <p className="font-bold text-slate-800 text-lg">Does your claim agree or disagree with the last sentence you wrote?</p>
+                    <div className="flex gap-4">
+                        <button 
+                            onClick={() => setThesisChoice('agree')}
+                            className="flex-1 bg-indigo-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-indigo-700 shadow-md transition-all active:scale-95"
+                        >
+                            Agree
+                        </button>
+                        <button 
+                            onClick={() => setThesisChoice('disagree')}
+                            className="flex-1 bg-white border-2 border-indigo-600 text-indigo-600 py-4 rounded-xl font-bold text-lg hover:bg-indigo-50 shadow-sm transition-all active:scale-95"
+                        >
+                            Disagree
+                        </button>
+                    </div>
+                </div>
+            );
+        }
         if (step?.id === 'hook' && hookTypeIndex === null) {
             return (
                 <div className="grid grid-cols-1 gap-2">
@@ -613,14 +817,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 </div>
             );
         }
-        if (step?.stepType === 'rebuttal' && rebuttalTypeIndex === null) {
-            return (
-                <div className="grid grid-cols-1 gap-2">
-                    {step.suggestions?.map((group, i) => (
-                        <div key={i} className="flex">{renderButtonContent(group.purpose, () => { setRebuttalTypeIndex(i); setCurrentSuggestionIndex(0); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
-                    ))}
-                </div>
-            );
+        if (step?.stepType === 'rebuttal' && rebuttalTypeIndex !== null && rebuttalTypeIndex !== undefined) {
+             if (step.suggestions) {
+                 return (
+                    <div className="grid grid-cols-1 gap-2">
+                        {step.suggestions?.map((group, i) => (
+                            <div key={i} className="flex">{renderButtonContent(group.purpose, () => { setRebuttalTypeIndex(i); setCurrentSuggestionIndex(0); }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
+                        ))}
+                    </div>
+                );
+             }
         }
         if (flatSuggestions[currentSuggestionIndex]) {
             const hasMultiple = flatSuggestions.length > 1;
@@ -634,8 +840,19 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     <div className="flex gap-2">
                         {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % flatSuggestions.length)} className="flex-1 bg-indigo-50 text-indigo-700 py-3 rounded-lg font-bold hover:bg-indigo-100 transition-colors border border-indigo-200">New Idea</button>}
                         {conclusionStage === 'transition' && step?.stepType === 'conclusion' && (
-                            <button onClick={() => { setConclusionStage('restate'); setSuggestionMode('ask'); }} className="flex-1 bg-slate-800 text-white py-3 rounded-lg font-bold hover:bg-slate-900 transition-colors">
+                            <button onClick={() => { setConclusionStage('restate'); setSuggestionMode('ask'); setCurrentSuggestionIndex(0); }} className="flex-1 bg-slate-800 text-white py-3 rounded-lg font-bold hover:bg-slate-900 transition-colors">
                                 {step.id === 'restate_claim' ? "Ready to restate my claim" : "I picked one, Next"}
+                            </button>
+                        )}
+                        {conclusionStage === 'restate' && step?.stepType === 'conclusion' && (
+                            <button onClick={() => { setSuggestionMode('ask'); }} className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold text-slate-600 hover:bg-slate-50">Back to Idea selection</button>
+                        )}
+                        {step?.id === 'thesis' && (
+                            <button 
+                                onClick={() => setThesisChoice(null)}
+                                className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold text-slate-600 hover:bg-slate-50"
+                            >
+                                Back
                             </button>
                         )}
                     </div>
@@ -713,7 +930,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 <p className="font-bold text-slate-800">Wait! You haven't included a counterargument yet. Do you want to add one now to strengthen your essay?</p>
                 <div className="flex gap-4">
                     <button onClick={() => onForceCounterDecision?.(true)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold text-lg hover:bg-indigo-700 shadow-md">Yes, Add Counterargument</button>
-                    <button onClick={() => onForceCounterDecision?.(false)} className="flex-1 bg-white border-2 border-slate-300 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, Skip It</button>
+                    <button onClick={() => onForceCounterDecision?.(false)} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, Skip It</button>
                 </div>
             </div>
         );
@@ -724,7 +941,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 <p className="font-bold text-slate-800">Do you want to add more evidence?</p>
                 <div className="flex gap-4">
                     <button onClick={() => onAddMoreEvidence?.(step.moreEvidenceType!)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold text-lg shadow-md hover:bg-indigo-700">Yes, add more</button>
-                    <button onClick={onNextStep} className="flex-1 bg-white border-2 border-slate-300 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, continue</button>
+                    <button onClick={onNextStep} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, continue</button>
                 </div>
             </div>
         );
@@ -733,7 +950,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   };
 
   const getSkipLabel = () => {
-    if (step?.id === 'capitalization_check') return "Skip to Argumentative Check";
+    if (step?.id === 'capitalization_check') return "Skip to Quotation/Citation Check";
     if (step?.id === 'argumentative_check') return "Skip to Flow Check";
     if (step?.id === 'flow_check') return "Skip to Repetition Check";
     if (step?.id === 'repetition_check') return "Skip to End";
@@ -745,10 +962,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       else { onNextStep(); }
   };
 
+  const isConclusionTopicStep = step?.id === 'restate_claim';
+  const isConclusionRestateStage = isConclusionTopicStep && conclusionStage === 'restate';
+  const isConclusionTransition = isConclusionTopicStep && conclusionStage === 'transition';
+
   return (
     <div className="flex flex-col h-full bg-white rounded-lg shadow-sm border border-slate-200 relative overflow-hidden">
       <div className="flex-shrink-0 p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-         <h2 className="font-bold text-slate-800 text-lg truncate pr-2">{step?.title || paragraphTitle}</h2>
+         <h2 className="font-bold text-slate-800 text-lg pr-2">{step?.title || paragraphTitle}</h2>
          {step?.acronymLetter && <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold border border-indigo-200 shadow-sm" title={step.acronymTooltip}>{step.acronymLetter}</div>}
       </div>
       <div className="flex-grow overflow-y-auto p-6 space-y-6">
@@ -761,15 +982,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           <div className="mt-4">{renderStepContent()}</div>
       </div>
       <div className="flex-shrink-0 p-4 border-t border-slate-200 bg-slate-50 flex justify-between items-center gap-2">
-          <button onClick={() => {
-              if (step?.id === 'hook' && hookTypeIndex !== null) setHookTypeIndex(null);
-              else if (step?.stepType === 'rebuttal' && rebuttalTypeIndex !== null) setRebuttalTypeIndex(null);
-              else if (step?.id === 'argumentative_check' && argCheckStage !== 'ask_help' && writingMode === 'type') setArgCheckStage('ask_help');
-              else if (step?.id === 'flow_check' && flowCheckMode === 'help') {
-                  if (flowSentenceIndex > 0) { setFlowSentenceIndex(prev => prev - 1); setFlowTransitionPageIndex(0); }
-                  else setFlowCheckMode('ask');
-              } else onPreviousStep();
-          }} className="text-slate-500 font-bold px-4 py-2 rounded hover:bg-slate-200">Back</button>
+          <button onClick={handleBackAction} className="text-slate-500 font-bold px-4 py-2 rounded hover:bg-slate-200">Back</button>
           <div className="flex items-center gap-4">
               {getSkipLabel() && (
                   <button onClick={handleSkipAction} className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors uppercase tracking-wider px-2 border-b border-transparent hover:border-indigo-600">{getSkipLabel()}</button>
@@ -787,11 +1000,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                   </button>
                   
                   {isPunctuationMissing && showPunctuationMessage && (
-                      <div className="absolute bottom-full right-0 mb-3 w-72 bg-red-600 text-white text-sm p-4 rounded-lg shadow-xl animate-bounce pointer-events-none text-center font-bold">Add punctuation to end the sentence: . ! ?<div className="absolute top-full right-6 border-8 border-transparent border-t-red-600" /></div>
+                      <div className="absolute bottom-full right-0 mb-4 w-80 bg-red-600 text-white text-lg p-6 rounded-2xl shadow-2xl animate-bounce pointer-events-none text-center font-black ring-4 ring-white/20">
+                          {(isConclusionRestateStage || isConclusionTransition) ? "Finish writing and add punctuation to end the sentence: . ! ?" : "Add punctuation to end the sentence: . ! ?"}
+                          <div className="absolute top-full right-8 border-[12px] border-transparent border-t-red-600" />
+                      </div>
                   )}
 
                   {isRunOnDetected && (
-                      <div className="absolute bottom-full right-0 mb-3 w-72 bg-amber-500 text-white text-sm p-4 rounded-lg shadow-xl animate-fadeIn pointer-events-none text-center font-bold">Wait! This is a long sentence. Did you forget a period?<div className="absolute top-full right-6 border-8 border-transparent border-t-amber-500" /></div>
+                      <div className="absolute bottom-full right-0 mb-4 w-80 bg-amber-500 text-white text-lg p-6 rounded-2xl shadow-2xl animate-fadeIn pointer-events-none text-center font-black ring-4 ring-white/20">Wait! This is a long sentence. Did you forget a period?<div className="absolute top-full right-8 border-[12px] border-transparent border-t-amber-500" /></div>
                   )}
               </div>
           )}
