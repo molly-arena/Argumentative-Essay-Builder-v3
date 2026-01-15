@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
@@ -1048,7 +1049,7 @@ const App: React.FC = () => {
                                                 <button 
                                                     key={o.key} 
                                                     onClick={() => { stopSpeech(); proceedWithParaOption(currentParagraphType, o.key); }} 
-                                                    className={`${isChallenge ? 'bg-indigo-50 text-indigo-600 border-2 border-indigo-100 py-3 text-base' : 'bg-indigo-600 text-white py-4 text-lg'} px-8 rounded-lg w-full font-bold hover:brightness-95 shadow-md transition-all active:scale-95`}
+                                                    className={`${isChallenge ? 'bg-slate-50 text-slate-500 border-2 border-slate-100 py-2.5 text-sm' : 'bg-indigo-600 text-white py-4 text-lg'} px-8 rounded-lg w-full font-bold hover:brightness-95 shadow-md transition-all active:scale-95`}
                                                 >
                                                     {o.label}
                                                 </button>

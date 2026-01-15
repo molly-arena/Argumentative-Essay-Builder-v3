@@ -98,18 +98,20 @@ const analysisStrategies: AnalysisStrategy[] = [
     description: "Give your opinion/review of some part of the quote—say a feeling it should create, etc.",
     subStrategies: [
       {
-        name: "point out strengths (and possibly weaknesses) of the evidence",
+        name: "point out strengths (and possibly weaknesses) of the source: who said/wrote this?",
         description: "",
         stems: [
-          "This evidence’s strength lies in the fact that ___",
-          "Evidence of this kind is especially valuable because placeholder_evidence~type is ___.",
-          "placeholder_detail is a powerful point in that ___.",
-          "This is a powerful point, since placeholder_evidence~type is made more reliable by the fact that it ___.",
-          "placeholder_detail, more than anything, is reason to believe ___, given that ___.",
-          "Although this does not quite prove that ___, it does point to ___.",
-          "Even though the evidence is anecdotal, it gives a sense of what it is like to experience ___.",
-          "Because this comes from the credible source placeholder_someone with knowledge about ___, it is especially convincing."
+          "Because the writer, placeholder_someone, has deep knowledge about ___, this idea that placeholder_idea is especially convincing.",
+          "The organization ___ is full of experts on placeholder_topic, so they likely know what they are talking about when they say placeholder_idea.",
+          "Although placeholder_someone could be biased because they ___, the information still seems reliable, given that ___.",
+          "Notice the title held by placeholder_someone. Their years of experience in ____ make them a highly credible source of information about placeholder_idea."
         ]
+      },
+      {
+        name: "point out strengths (and possibly weaknesses) of the type of evidence",
+        description: "",
+        isEvidenceTypePicker: true,
+        stems: [] 
       },
       {
         name: "reveal a consequence of the evidence or supporting reason",

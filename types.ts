@@ -12,6 +12,7 @@ export interface AnalysisSubStrategy {
   name: string;
   description?: string;
   stems: string[];
+  isEvidenceTypePicker?: boolean;
 }
 
 export interface AnalysisStrategy {

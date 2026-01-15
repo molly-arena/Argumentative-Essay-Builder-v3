@@ -24,16 +24,18 @@ const SmartPopup: React.FC<{
         if (ref.current) {
             const rect = ref.current.getBoundingClientRect();
             const viewportWidth = window.innerWidth;
-            const margin = 12;
+            const viewportHeight = window.innerHeight;
+            const margin = 16;
             
-            // Horizontal adjustment
+            // Horizontal adjustment to keep it in viewport
             let delta = 0;
             if (rect.left < margin) delta = margin - rect.left;
             else if (rect.right > viewportWidth - margin) delta = (viewportWidth - margin) - rect.right;
             if (delta !== 0) setAdjustX(delta);
             
-            // Vertical flip logic: If top is cut off by viewport
-            if (rect.top < margin) {
+            // Vertical flip logic: If top is cut off by viewport OR trigger is in the upper half of screen
+            const triggerRect = ref.current.parentElement?.getBoundingClientRect();
+            if (rect.top < margin || (triggerRect && triggerRect.top < viewportHeight / 2.5)) {
                 setIsFlipped(true);
             }
         }
@@ -52,7 +54,7 @@ const SmartPopup: React.FC<{
     return (
         <div 
             ref={ref} 
-            className={`${getContainerClass()} max-h-[60vh] overflow-y-auto`} 
+            className={`${getContainerClass()} max-h-[45vh] overflow-y-auto`} 
             style={{ transform: `translateX(calc(-50% + ${adjustX}px))` }}
             onMouseLeave={onMouseLeave}
         >
@@ -184,31 +186,31 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
     return parts.map((part, index) => {
         if (!part) return null;
 
-        // Structured Grid Tag: [grid]...[/grid]
+        // Structured Grid Tag
         if (part.startsWith('[grid]') && part.endsWith('[/grid]')) {
             const inner = part.slice(6, -7);
             return <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">{renderContent(inner)}</div>;
         }
 
-        // Structured Item Tag: [item]...[/item]
+        // Structured Item Tag
         if (part.startsWith('[item]') && part.endsWith('[/item]')) {
             const inner = part.slice(6, -7);
             return <div key={index} className="bg-white/10 p-2 rounded border border-white/20 text-xs font-bold text-slate-100 lowercase">{renderContent(inner)}</div>;
         }
 
-        // Custom Bold Tag: [bold]text[/bold]
+        // Custom Bold Tag
         if (part.startsWith('[bold]') && part.endsWith('[/bold]')) {
             const inner = part.slice(6, -7);
             return <b key={index} className={isNested ? "font-black text-white" : "font-black text-indigo-950"}>{renderContent(inner)}</b>;
         }
 
-        // Custom Italic Tag: [italic]text[/italic]
+        // Custom Italic Tag
         if (part.startsWith('[italic]') && part.endsWith('[/italic]')) {
             const inner = part.slice(8, -9);
             return <i key={index} className="italic">{renderContent(inner)}</i>;
         }
 
-        // Custom Color Tag: [color:X]text[/color]
+        // Custom Color Tag
         const colorMatch = part.match(/^\[color:(blue|green|red)\](.*?)\[\/color\]$/i);
         if (colorMatch) {
             const color = colorMatch[1].toLowerCase();
@@ -235,6 +237,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
             return <span key={index}>{part}</span>;
         }
 
+        // Pick One Popup
         const pickOneMatch = part.match(/\(\s?\(\s?pick one:\s*(.+?)\s?\)\s?\)/i);
         if (pickOneMatch) {
             const optionsString = pickOneMatch[1];
@@ -276,27 +279,20 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         const descriptivePlaceholders = ['idea', 'detail', 'similar idea', 'flaw', 'restate key point from quote'];
         
         const isDescriptive = descriptivePlaceholders.includes(lower);
-        // Special case: don't link 'evidence' inside 'evidence type' definition to avoid recursion issues
-        const isSelfLink = isNested && (lower === 'evidence' || lower === 'type');
-        const shouldInteractive = !!definition && !isSelfLink && (!essayComps.includes(lower) || isPlaceholder || isDescriptive);
+        
+        // INTERACTIVITY DISABLED inside popups to prevent height issues
+        const shouldInteractive = !isNested && !!definition && (!essayComps.includes(lower) || isPlaceholder || isDescriptive);
 
         if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) { 
              const isActive = activeWordIndex === index;
              const isItalic = isPlaceholder || isDescriptive;
              
-             // Dynamic styling based on whether we are in a popup or the main view
-             const idleTextColor = isNested ? 'text-indigo-300' : 'text-indigo-700';
-             const idleBorderColor = isNested ? 'border-white/30' : 'border-indigo-200';
-             const hoverBgColor = isNested ? 'hover:bg-white/10' : 'hover:bg-indigo-50';
-             const activeBgColor = isNested ? 'bg-indigo-900/50' : 'bg-indigo-100';
-             const activeTextColor = isNested ? 'text-white' : 'text-indigo-800';
-
              return (
                  <span key={index} className="relative inline-block">
                      <button
                         type="button"
                         onClick={(e) => toggleDefinition(index, e)}
-                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isItalic ? 'animate-pulse' : ''} ${isActive ? `${activeBgColor} ${activeTextColor} border-indigo-500` : `${idleTextColor} ${idleBorderColor} ${hoverBgColor} hover:border-indigo-400`} ${isItalic ? 'italic' : ''}`}
+                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isItalic ? 'animate-pulse' : ''} ${isActive ? `bg-indigo-100 text-indigo-800 border-indigo-500` : `text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400`} ${isItalic ? 'italic' : ''}`}
                         aria-label={`Define ${displayWord}`}
                         title="Click for definition"
                      >
