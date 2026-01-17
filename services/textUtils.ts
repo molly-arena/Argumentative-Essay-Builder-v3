@@ -13,44 +13,48 @@ export const checkPunctuation = (text: string): boolean => {
 
 export const cleanArrows = (text: string): string => text.replace(/➜\s?/g, '');
 
+/**
+ * Splits text into sentences.
+ * Rules:
+ * 1. Does not split if terminal punctuation is inside a double quote context.
+ * 2. Does not split if a closing quote is followed by a lowercase letter (attribution continuation).
+ * 3. Does not split on common abbreviations.
+ */
 export const getSentences = (text: string): string[] => {
   if (!text) return [];
   const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
   
-  // Regex looks for punctuation followed by optional quotes/brackets and then whitespace
-  const regex = /(\.\.\.\)?|[.?!]\)?)(["\)]?\s*)/g;
+  const regex = /(\.\.\.\)?|[.?!]\)?)(["'’“”\)]*\s*)/g;
   let matches;
   const splitPoints: number[] = [];
   
   while ((matches = regex.exec(text)) !== null) {
     const punctuationIndex = matches.index;
     const endOfMatch = matches.index + matches[0].length;
+    
+    // Check if punctuation is inside an unclosed double quote
     const textBefore = text.slice(0, punctuationIndex);
-    
-    // Check if we are inside double quotes
-    const quoteCount = (textBefore.match(/"/g) || []).length;
-    const isInsideQuote = quoteCount % 2 !== 0;
-    
-    const remainingText = text.slice(endOfMatch).trimStart();
-    if (remainingText.length > 0) {
-      const firstChar = remainingText[0];
-      const isCapitalized = firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase();
-      
-      // Student Logic Rule:
-      // Words between quotes are part of the sentence if no capital after the last quote
-      if (isInsideQuote && !isCapitalized) {
-          continue; // Don't split inside a quote unless the next word is a new capitalized sentence
-      }
+    const doubleQuoteCountBefore = (textBefore.match(/["“”]/g) || []).length;
+    const isInsideQuote = doubleQuoteCountBefore % 2 !== 0;
 
-      const chunkBeforePunct = text.slice(Math.max(0, punctuationIndex - 10), punctuationIndex + 1);
-      const isAbbrev = abbreviations.some(a => chunkBeforePunct.toLowerCase().endsWith(a.toLowerCase()));
-      if (!isAbbrev) {
-          splitPoints.push(endOfMatch);
-      }
-    } else {
+    // Check if the sentence continues with lowercase after a quote
+    const suffix = matches[2] || '';
+    const hasClosingQuote = /["””]/.test(suffix);
+    const charAfterMatch = text[endOfMatch];
+    const isFollowedByLowercase = charAfterMatch && /[a-z]/.test(charAfterMatch);
+
+    if (isInsideQuote || (hasClosingQuote && isFollowedByLowercase)) {
+      continue;
+    }
+
+    const chunkBeforePunct = text.slice(Math.max(0, punctuationIndex - 10), punctuationIndex + 1);
+    const isAbbrev = abbreviations.some(a => chunkBeforePunct.toLowerCase().endsWith(a.toLowerCase()));
+    
+    if (!isAbbrev) {
       splitPoints.push(endOfMatch);
     }
   }
+
   const sentences: string[] = [];
   let lastStart = 0;
   for (const point of splitPoints) {
@@ -58,17 +62,43 @@ export const getSentences = (text: string): string[] => {
     lastStart = point;
   }
   if (lastStart < text.length) sentences.push(text.slice(lastStart));
+  
   return sentences.filter(s => s.trim().length > 0);
+};
+
+/**
+ * Detects if a sentence contains evidence.
+ * Redefined Rules:
+ * 1. Contains a citation (e.g., "Text 1").
+ * 2. Contains TWO double quotation marks (a pair) with 3+ words inside.
+ * Lonely closing quotes or lonely opening quotes do NOT count as evidence.
+ */
+export const isEvidenceSentence = (sentence: string): boolean => {
+    // 1. Check for citation pattern
+    const citationRegex = /\b(?:Text|Source|Source\s+Text)\s+\d+\b/i;
+    if (citationRegex.test(sentence)) return true;
+
+    // 2. Check for double quote PAIRS containing 3+ words
+    // This regex looks for start/end double quotes (curly or straight)
+    const quotePairRegex = /["“]([^"“”]+)["”]/g;
+    const matches = Array.from(sentence.matchAll(quotePairRegex));
+    
+    if (matches.length > 0) {
+        return matches.some(match => {
+            const content = match[1].trim();
+            const words = content.split(/\s+/).filter(w => w.length > 0);
+            return words.length >= 3;
+        });
+    }
+
+    return false;
 };
 
 export const findCapitalizationIndices = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];
-    
     let startIndex = 0;
     const arrowIndex = text.indexOf('➜');
-    if (arrowIndex !== -1) {
-        startIndex = arrowIndex + 1;
-    }
+    if (arrowIndex !== -1) startIndex = arrowIndex + 1;
     
     const remainingText = text.slice(startIndex);
     const firstCharRelIndex = remainingText.search(/\S/);
@@ -77,7 +107,7 @@ export const findCapitalizationIndices = (text: string): { start: number; end: n
         results.push({ start: absoluteIndex, end: absoluteIndex + 1 });
     }
 
-    const regex = /([.?!](?:\)?|["']?)*)\s*./g;
+    const regex = /([.?!](?:\)?|["'“”] )*)\s*./g;
     let match;
     while ((match = regex.exec(text)) !== null) {
         results.push({ start: match.index, end: match.index + match[0].length });
@@ -88,10 +118,8 @@ export const findCapitalizationIndices = (text: string): { start: number; end: n
 export const calculateRevisionStats = (original: string, final: string): RevisionStats => {
   const cleanOriginal = cleanArrows(original).trim();
   const cleanFinal = cleanArrows(final).trim();
-
   const originalWords = cleanOriginal.split(/\s+/).filter(w => w.length > 0);
   const finalWords = cleanFinal.split(/\s+/).filter(w => w.length > 0);
-
   const originalSet = new Set(originalWords);
   const finalSet = new Set(finalWords);
 
@@ -99,32 +127,24 @@ export const calculateRevisionStats = (original: string, final: string): Revisio
   let deleted = 0;
   let changed = 0;
 
-  // Words in final but not in original
   finalWords.forEach(word => {
     if (!originalSet.has(word)) {
-      // Check if it's a "change" (case change or minor edit)
-      const existsInOtherCase = originalWords.some(ow => ow.toLowerCase() === word.toLowerCase());
-      if (existsInOtherCase) changed++;
+      if (originalWords.some(ow => ow.toLowerCase() === word.toLowerCase())) changed++;
       else added++;
     }
   });
 
-  // Words in original but not in final
   originalWords.forEach(word => {
-    if (!finalSet.has(word)) {
-      const existsInOtherCase = finalWords.some(fw => fw.toLowerCase() === word.toLowerCase());
-      if (!existsInOtherCase) deleted++;
-      // Note: we already counted case changes in 'changed' above
-    }
+    if (!finalSet.has(word) && !finalWords.some(fw => fw.toLowerCase() === word.toLowerCase())) deleted++;
   });
 
-  return { added, deleted, changed: Math.ceil(changed / 2) }; // Changed is usually mirrored, so we half it
+  return { added, deleted, changed: Math.ceil(changed / 2) }; 
 };
 
 export const PRONOUNS = new Set(['i', 'me', 'my', 'mine', 'myself', 'you', 'your', 'yours', 'yourself', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself', 'it', 'its', 'itself', 'we', 'us', 'our', 'ours', 'ourselves', 'they', 'them', 'their', 'theirs', 'themselves', 'who', 'whom', 'whose', 'which', 'what', 'this', 'that', 'these', 'those']);
 export const LINKING_VERBS = new Set(['am', 'is', 'are', 'was', 'were', 'be', 'being', 'been', 'seem', 'seems', 'seemed', 'become', 'becomes', 'became', 'look', 'looks', 'looked', 'feel', 'feels', 'felt', 'sound', 'sounds', 'sounded', 'taste', 'tastes', 'tasted']);
 export const CONTRACTIONS = new Set(['dont', "don't", 'its', "it's", 'cant', "can't", 'wont', "won't", 'isnt', "isn't", 'arent', "aren't", 'wasnt', "wasn't", 'werent', "weren't", 'havent', "haven't", 'hasnt', "hasn't", 'hadnt', "hadn't", 'doesnt', "doesnt", 'id', "i'd", 'youre', "you're", 'theyre', "they're", 'weve', "we've", 'couldnt', "couldn't", 'shouldnt', "shouldn't", 'wouldnt', "wouldn't", 'ive', "i've", 'youll', "you'll", 'theyll', "they'll", 'shell', "she'll", 'hell', "he'll", 'well', "we'll"]);
-export const STOP_WORDS = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'so', 'yet', 'if', 'because', 'since', 'while', 'although', 'though', 'to', 'for', 'of', 'with', 'by', 'from', 'about', 'as', 'into', 'like', 'through', 'after', 'over', 'between', 'out', 'against', 'during', 'without', 'before', 'under', 'around', 'among', ...PRONOUNS, ...LINKING_VERBS, ...CONTRACTIONS]);
+export const STOP_WORDS = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'so', 'yet', 'if', 'because', 'since', 'while', 'although', 'though', 'to', 'for', 'of', 'with', 'by', 'from', 'about', 'as', 'into', 'like', 'through', 'after', 'over', 'between', 'out', 'against', 'during', 'without', 'before', 'under', 'around', 'among', ...Array.from(PRONOUNS), ...Array.from(LINKING_VERBS), ...Array.from(CONTRACTIONS)]);
 
 export const isProperNoun = (word: string, text: string, index: number): boolean => {
     if (index <= 0) return false; 

@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
@@ -27,7 +26,7 @@ import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForE
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
 import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats } from './types';
-import { getSentences, cleanArrows, calculateRevisionStats } from './services/textUtils';
+import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence } from './services/textUtils';
 import { getQuestionsForPara, QuizQuestion } from './services/quizService';
 
 const formatTime = (seconds: number) => {
@@ -317,6 +316,8 @@ const App: React.FC = () => {
     const [savedOutlines, setSavedOutlines] = useState<OutlineDraft[]>([]);
     const [editorFontSize, setEditorFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
     const [flowBlankIndex, setFlowBlankIndex] = useState<number | null>(null);
+    const [revisedSectionsCount, setRevisedSectionsCount] = useState(0);
+    const [visitedRevisionSteps, setVisitedRevisionSteps] = useState<Set<string>>(new Set());
     
     // Body 3 Specific states
     const [showBody3ReasonWarning, setShowBody3ReasonWarning] = useState(false);
@@ -443,6 +444,8 @@ const App: React.FC = () => {
         setIsTimerRunning(false);
         setIsTimerInitialized(false);
         setTimerSeconds(0);
+        setRevisedSectionsCount(0);
+        setVisitedRevisionSteps(new Set());
         setShowTimerConfig(false);
         setTimerCollapsed(false);
         setShowBody3ReasonWarning(false);
@@ -730,7 +733,6 @@ const App: React.FC = () => {
                 endOfPara++;
             }
 
-            const numLocal = endOfPara - arrowIdx + 1;
             const step = paragraphContent[currentStepIndex];
 
             if (currentParagraphType === 'introduction') {
@@ -738,7 +740,7 @@ const App: React.FC = () => {
                 if (step.id === 'thesis') return endOfPara;
                 if (step.id.includes('bridge')) {
                     const groupIdxs = [];
-                    for (let i = 1; i < numLocal - 1; i++) groupIdxs.push(arrowIdx + i);
+                    for (let i = arrowIdx + 1; i < endOfPara; i++) groupIdxs.push(i);
                     return groupIdxs.length ? groupIdxs : arrowIdx + 1;
                 }
             }
@@ -747,32 +749,84 @@ const App: React.FC = () => {
                 if (step.id.includes('restate_claim') || step.id === 'restate_thesis') return arrowIdx;
                 if (step.id === 'end_with_bang') return endOfPara;
                 const reasonIdxs = [];
-                for (let i = 1; i < numLocal - 1; i++) reasonIdxs.push(arrowIdx + i);
+                for (let i = arrowIdx + 1; i < endOfPara; i++) reasonIdxs.push(i);
                 return reasonIdxs.length ? reasonIdxs : arrowIdx + 1;
             }
 
             if (currentParagraphType?.startsWith('body')) {
+                // Topic Sentence is always the first sentence after the arrow
                 if (step.id === 'topic_sentence') return arrowIdx;
-                if (step.id.includes('conclusion')) return endOfPara;
+                // Ending is always the last sentence of the para
+                if (step.stepType === 'conclusion') return endOfPara;
+
+                // For evidence and analysis, we work with the "middle" sentences
+                const baseOffset = arrowIdx + 1;
+                const middleSentences = sentences.slice(baseOffset, endOfPara);
                 
-                // Enhanced Evidence Detection Regex
-                // Looks for quotes or common citation patterns (e.g., "Text 1 line 5")
-                const evidenceRegex = /["“”]|((?:Text|Source)\s*(?:[0-9]{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve).*\bline\b.*?\d+)/i;
+                // Classify each middle sentence as Evidence (EV) or Analysis (AN)
+                const sentenceNatures = middleSentences.map(s => isEvidenceSentence(s) ? 'EV' : 'AN');
                 
-                if (step.id.includes('evidence')) {
-                    const evSentencesIdxs: number[] = [];
-                    for (let i = 1; i < numLocal - 1; i++) {
-                        if (evidenceRegex.test(sentences[arrowIdx + i])) evSentencesIdxs.push(arrowIdx + i);
+                // Rule: group consecutive EV sentences into Blocks
+                const evBlocks: number[][] = [];
+                let currentEvBlock: number[] = [];
+                for (let i = 0; i < sentenceNatures.length; i++) {
+                    if (sentenceNatures[i] === 'EV') {
+                        currentEvBlock.push(i + baseOffset);
+                    } else {
+                        if (currentEvBlock.length > 0) {
+                            evBlocks.push(currentEvBlock);
+                            currentEvBlock = [];
+                        }
                     }
-                    // For sub-step mapping: if we are at "Evidence 2" step, we might want to narrow, but paragraph logic is acceptable
-                    return evSentencesIdxs.length ? evSentencesIdxs : arrowIdx + 1;
                 }
-                if (step.stepType === 'analysis' || step.stepType === 'rebuttal') {
-                    const anaSentencesIdxs: number[] = [];
-                    for (let i = 1; i < numLocal - 1; i++) {
-                        if (!evidenceRegex.test(sentences[arrowIdx + i])) anaSentencesIdxs.push(arrowIdx + i);
+                if (currentEvBlock.length > 0) evBlocks.push(currentEvBlock);
+
+                // Determine if the current step is Evidence or Analysis
+                const evMatch = step.id.match(/evidence_?(?:counter)?_?(?:forced|(\d+))?/i);
+                const anaMatch = step.id.match(/(?:analyze|rebuttal|rebut|rebuttal_forced)_?(?:forced|(\d+))?/i);
+
+                if (evMatch) {
+                    const num = parseInt(evMatch[1] || "1");
+                    // Return the corresponding block of consecutive evidence sentences
+                    return evBlocks[num - 1] || null;
+                }
+
+                if (anaMatch) {
+                    const num = parseInt(anaMatch[1] || "1");
+                    const result: number[] = [];
+                    
+                    // Fallback: If no evidence is detected at all, highlight all middle sentences for Analysis 1
+                    if (num === 1 && evBlocks.length === 0) {
+                        for(let i = 0; i < sentenceNatures.length; i++) {
+                            result.push(i + baseOffset);
+                        }
+                        return result.length > 0 ? result : null;
                     }
-                    return anaSentencesIdxs.length ? anaSentencesIdxs : arrowIdx + 2;
+
+                    // Special Rule: "Analysis 1" includes any "fluff" AN sentences BEFORE the first Evidence block
+                    if (num === 1) {
+                        for(let i = 0; i < sentenceNatures.length; i++) {
+                            if (sentenceNatures[i] === 'EV') break;
+                            result.push(i + baseOffset);
+                        }
+                    }
+                    
+                    // Rule: Highlight all non-evidence sentences that come AFTER Evidence Block N 
+                    // and BEFORE Evidence Block N+1
+                    const startEvBlock = evBlocks[num - 1];
+                    if (startEvBlock) {
+                        const startIndexInMiddle = startEvBlock[startEvBlock.length - 1] - baseOffset + 1;
+                        const nextEvBlock = evBlocks[num];
+                        const endIndexInMiddle = nextEvBlock ? nextEvBlock[0] - baseOffset : sentenceNatures.length;
+                        
+                        for (let i = startIndexInMiddle; i < endIndexInMiddle; i++) {
+                            if (sentenceNatures[i] === 'AN') {
+                                result.push(i + baseOffset);
+                            }
+                        }
+                    }
+                    
+                    return result.length > 0 ? result : null;
                 }
             }
             return arrowIdx;
@@ -809,7 +863,7 @@ const App: React.FC = () => {
         const limitOptions = Array.from({ length: 25 }, (_, i) => 3 + i * 0.5);
         return (
             <div className="flex-grow flex flex-col items-center justify-center animate-fadeIn">
-                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-lg w-full mx-4">
+                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
                     {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 leading-tight">Paragraph Goal Time</h2>
                     <div className="space-y-4">
@@ -877,18 +931,24 @@ const App: React.FC = () => {
                     </div>
 
                     {revisionStats && (
-                        <div className="bg-slate-50 border-2 border-slate-100 rounded-3xl p-6 mb-8 grid grid-cols-3 gap-4 animate-fadeIn">
-                            <div className="flex flex-col">
-                                <span className="text-[10px] font-black text-green-500 uppercase tracking-widest mb-1">Added</span>
-                                <span className="text-2xl font-black text-green-600">+{revisionStats.added}</span>
+                        <div className="bg-slate-50 border-2 border-slate-100 rounded-3xl p-6 mb-8 flex flex-col gap-4 animate-fadeIn">
+                            <div className="grid grid-cols-3 gap-4">
+                                <div className="flex flex-col">
+                                    <span className="text-[10px] font-black text-green-500 uppercase tracking-widest mb-1">Added</span>
+                                    <span className="text-2xl font-black text-green-600">+{revisionStats.added}</span>
+                                </div>
+                                <div className="flex flex-col border-x border-slate-200">
+                                    <span className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-1">Deleted</span>
+                                    <span className="text-2xl font-black text-red-500">-{revisionStats.deleted}</span>
+                                </div>
+                                <div className="flex flex-col">
+                                    <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">Changed</span>
+                                    <span className="text-2xl font-black text-indigo-600">{revisionStats.changed}</span>
+                                </div>
                             </div>
-                            <div className="flex flex-col border-x border-slate-200">
-                                <span className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-1">Deleted</span>
-                                <span className="text-2xl font-black text-red-500">-{revisionStats.deleted}</span>
-                            </div>
-                            <div className="flex flex-col">
-                                <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">Changed</span>
-                                <span className="text-2xl font-black text-indigo-600">{revisionStats.changed}</span>
+                            <div className="pt-4 border-t border-slate-200">
+                                <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest block mb-1">Revision Progress</span>
+                                <span className="text-xl font-black text-indigo-900">{revisedSectionsCount} discrete sections of the paragraph were revised</span>
                             </div>
                         </div>
                     )}
@@ -910,6 +970,18 @@ const App: React.FC = () => {
                 </div>
             </div>
         );
+    };
+
+    const handleRevisionsChecked = () => {
+        if (currentStepIndex >= 0 && paragraphContent) {
+            const stepId = paragraphContent[currentStepIndex].id;
+            if (!visitedRevisionSteps.has(stepId)) {
+                const newSet = new Set(visitedRevisionSteps);
+                newSet.add(stepId);
+                setVisitedRevisionSteps(newSet);
+                setRevisedSectionsCount(newSet.size);
+            }
+        }
     };
 
     return (
@@ -963,7 +1035,7 @@ const App: React.FC = () => {
                             )}
                             {showDraftOverlapWarning && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-                                    <div className="bg-white p-8 rounded-xl shadow-xl text-center max-w-sm">
+                                    <div className="bg-white p-8 rounded-xl shadow-xl text-center max-sm:max-w-xs">
                                         <p className="mb-6 text-xl text-slate-700 font-medium leading-relaxed">You already have a draft for this paragraph. <br/><br/> Do you want to edit it or start a new draft?</p>
                                         <div className="flex flex-col gap-3">
                                             <button onClick={handleReviseDraft} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 shadow-md">Edit/Revise My Draft</button>
@@ -1028,7 +1100,7 @@ const App: React.FC = () => {
                             </div>
                         ) : showBody3MixChoice ? (
                             <div className="flex-grow flex flex-col items-center justify-center p-4">
-                                <div className="bg-white p-12 rounded-[2rem] shadow-2xl text-center max-w-lg w-full">
+                                <div className="bg-white p-12 rounded-[2rem] shadow-2xl text-center max-sm:max-w-xs">
                                     <ParagraphReinforcement type="body3" />
                                     <p className="mb-10 text-2xl text-slate-700 font-bold leading-relaxed">For this third reason, do you want to focus only on your side, or do you want to include a relevant counterargument?</p>
                                     <div className="grid grid-cols-1 gap-4">
@@ -1067,7 +1139,7 @@ const App: React.FC = () => {
                                         <GuidancePanel 
                                             step={currentStepIndex === -1 ? null : paragraphContent[currentStepIndex]} 
                                             paragraphTitle={getDynamicParagraphTitle()} 
-                                            onNextStep={() => setCurrentStepIndex(currentStepIndex + 1)} 
+                                            onNextStep={() => { handleRevisionsChecked(); setCurrentStepIndex(currentStepIndex + 1); }} 
                                             onPreviousStep={() => { if (currentStepIndex > 0) setCurrentStepIndex(currentStepIndex - 1); else if (currentStepIndex === 0 && isRevisionMode) setCurrentStepIndex(-1); else resetState(); }} 
                                             isFirstStep={currentStepIndex === 0} 
                                             isLastStep={currentStepIndex === paragraphContent.length - 1} 
@@ -1078,7 +1150,7 @@ const App: React.FC = () => {
                                             onHighlightSentence={setManualHighlightIndex} 
                                             onHighlightRanges={setManualHighlightRanges} 
                                             draftText={draftText} 
-                                            onForceNextStep={() => setCurrentStepIndex(currentStepIndex + 1)} 
+                                            onForceNextStep={() => { handleRevisionsChecked(); setCurrentStepIndex(currentStepIndex + 1); }} 
                                             writingMode={writingMode} 
                                             onSetPunctuationError={() => {}} 
                                             isRevisionMode={isRevisionMode} 
@@ -1091,7 +1163,8 @@ const App: React.FC = () => {
                                             onForceCounterDecision={handleForceCounterDecision} 
                                             onFlowBlankIndexChange={setFlowBlankIndex} 
                                             onJumpToChecking={handleJumpToChecking} 
-                                            onBackToRevisionMenu={() => setCurrentStepIndex(-1)} 
+                                            onBackToRevisionMenu={() => { handleRevisionsChecked(); setCurrentStepIndex(-1); }} 
+                                            onRevisionsChecked={handleRevisionsChecked}
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full">

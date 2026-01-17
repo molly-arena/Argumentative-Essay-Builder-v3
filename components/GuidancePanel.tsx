@@ -1,9 +1,10 @@
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { Step, WritingMode, AnalysisStrategy } from '../types';
 import { ChevronDownIcon, SpeakerWaveIcon } from './icons';
 import TextAsImage from './TextAsImage';
 import { speak, stopSpeech, subscribe, prefetch } from '../services/speechService';
-import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, STOP_WORDS, isProperNoun } from '../services/textUtils';
+import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, STOP_WORDS, isProperNoun, isEvidenceSentence } from '../services/textUtils';
 import HelpPopup from './HelpPopup';
 import ArgCheckHelpPopup from './ArgCheckHelpPopup';
 import { flowCheckQuestions } from '../services/contentService';
@@ -36,6 +37,7 @@ interface GuidancePanelProps {
   onFlowBlankIndexChange?: (index: number | null) => void;
   onJumpToChecking?: () => void;
   onBackToRevisionMenu?: () => void;
+  onRevisionsChecked?: (count: number) => void;
 }
 
 const VAGUE_WORDS = ['thing', 'things', 'stuff', 'person', 'people', 'get', 'do'];
@@ -120,7 +122,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   onForceCounterDecision,
   onFlowBlankIndexChange,
   onJumpToChecking,
-  onBackToRevisionMenu
+  onBackToRevisionMenu,
+  onRevisionsChecked
 }) => {
   const [playingText, setPlayingText] = useState<string | null>(null);
   const [suggestionMode, setSuggestionMode] = useState<'ask' | 'show' | 'hide'>('ask');
@@ -131,7 +134,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [selectedAnalysisStrategy, setSelectedAnalysisStrategy] = useState<string | null>(null);
   const [currentSubStrategyIndex, setCurrentSubStrategyIndex] = useState(0);
   const [selectedEvidenceType, setSelectedEvidenceType] = useState<string | null>(null);
-  const [activeButtonTooltip, setActiveButtonTooltip] = useState<string | null>(null);
+  const [activeButtonTooltip, activeButtonTooltipSet] = useState<string | null>(null);
 
   const [conclusionStage, setConclusionStage] = useState<'transition' | 'restate'>('transition');
   const [repetitionWords, setRepetitionWords] = useState<string[]>([]);
@@ -160,6 +163,15 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [showPunctuationMessage, setShowPunctuationMessage] = useState(false);
   
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
+
+  // Checklist states
+  const [checkedRevisionIndices, setCheckedRevisionIndices] = useState<Set<number>>(new Set());
+  const [revisionBatchStart, setRevisionBatchStart] = useState(0);
+
+  // Randomize questions once per step ID change
+  const randomizedQuestions = useMemo(() => {
+    return shuffle(step?.revisionQuestions || []);
+  }, [step?.id, step?.revisionQuestions]);
 
   useEffect(() => {
     const unsubscribe = subscribe((playing, text) => { setPlayingText(playing ? text : null); });
@@ -264,6 +276,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setShowPunctuationMessage(false);
     setExpandedGroup(null);
     onHighlightSentence(null);
+    setCheckedRevisionIndices(new Set());
+    setRevisionBatchStart(0);
     if (onFlowBlankIndexChange) onFlowBlankIndexChange(null);
   }, [step?.id, writingMode, onHighlightSentence, onFlowBlankIndexChange]);
 
@@ -273,7 +287,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   useEffect(() => {
     if (step?.instruction) prefetch(step.instruction);
-  }, [step?.id]);
+  }, [step?.id, step?.instruction]);
 
   const currentInstruction = useMemo(() => {
       if (!step && isRevisionMode) return "Do you need help revising one of these parts?";
@@ -288,7 +302,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       }
       if (writingMode === 'handwrite') {
           if (step?.id === 'capitalization_check') return "Check that you capitalized the first letter of every sentence, after these punctuation marks:\n.\n!\n?\n.)\n!)\n?)";
-          if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition there to help the sentence connect to the sentence before it?";
+          if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition after the arrow to help the sentence connect to the sentence before it?";
           if (step?.id === 'repetition_check') return "Look for words you've used too many times in your notebook. If you find any, try using a different word or changing how the sentence is written.";
           if (step?.id === 'argumentative_check') return "Check your paper for quotation marks. You need them before AND after every quote. Also, make sure you wrote down where each quote came from.";
       }
@@ -377,27 +391,39 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       setShowSkipWarning(true);
       return;
     }
+    
+    // Commit count to global state before moving
+    if (isRevisionMode && step?.id && onRevisionsChecked) {
+        onRevisionsChecked(1); 
+    }
+
     if (isLastStep) onFinish(); else onNextStep();
   };
 
   const handleBackAction = () => {
     if (argWarningType !== null) { setArgWarningType(null); setArgIsCheckingCurrentSentence(false); return; }
+    
     if (suggestionMode === 'show') {
+        // FIXED: Correctly reset the sub-category selection if present
+        if (step?.id === 'hook' && hookTypeIndex !== null) {
+            setHookTypeIndex(null);
+            setCurrentSuggestionIndex(0);
+            return;
+        }
+        if (step?.stepType === 'rebuttal' && rebuttalTypeIndex !== null) {
+            setRebuttalTypeIndex(null);
+            setCurrentSuggestionIndex(0);
+            return;
+        }
         if (step?.id === 'thesis' && thesisChoice !== null) {
             setThesisChoice(null);
+            setCurrentSuggestionIndex(0);
             return;
         }
         setSuggestionMode('ask');
         return;
     }
-    if (step?.id === 'hook' && hookTypeIndex !== null) {
-        setHookTypeIndex(null);
-        return;
-    }
-    if (step?.stepType === 'rebuttal' && rebuttalTypeIndex !== null && rebuttalTypeIndex !== undefined) {
-        setRebuttalTypeIndex(null);
-        return;
-    }
+
     if (step?.stepType === 'analysis') {
         if (selectedEvidenceType) { setSelectedEvidenceType(null); setAnalysisMode('evidence_type_pick'); return; }
         if (analysisMode !== 'select') { setAnalysisMode('select'); return; }
@@ -468,6 +494,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       setAnalysisMode('sub_strategy_show');
   };
 
+  const toggleRevisionCheck = (idx: number) => {
+    const newChecked = new Set(checkedRevisionIndices);
+    if (newChecked.has(idx)) {
+        newChecked.delete(idx);
+    } else {
+        newChecked.add(idx);
+    }
+    setCheckedRevisionIndices(newChecked);
+  };
+
   const renderStepContent = () => {
     // Check steps first
     if (!step && isRevisionMode && revisionSteps) {
@@ -504,6 +540,21 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         const isIntro = paragraphTitle.toLowerCase().includes('introduction');
         const isConclusion = paragraphTitle.toLowerCase().includes('conclusion');
         
+        // Count actual evidence blocks to decide if we add "Evidence 4"
+        const sentences = getSentences(draftText);
+        const arrowIdx = sentences.findIndex(s => s.includes('➜'));
+        let endOfPara = arrowIdx;
+        if (arrowIdx !== -1) {
+            while (endOfPara < sentences.length - 1) {
+                const nextS = sentences[endOfPara + 1];
+                if (nextS.startsWith('\n\n') || nextS.startsWith('\r\n\r\n')) break;
+                endOfPara++;
+            }
+        }
+        
+        const sentencesInRange = arrowIdx !== -1 ? sentences.slice(arrowIdx + 1, endOfPara) : [];
+        const evidenceCount = sentencesInRange.filter(s => isEvidenceSentence(s)).length;
+
         interface RevisionGroup {
             label: string;
             id: string;
@@ -532,9 +583,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             const anaIndices = (revisionSteps || []).map((s, i) => (s.stepType === 'analysis' || s.stepType === 'rebuttal') ? i : -1).filter(i => i !== -1);
             const conclIdx = (revisionSteps || []).findIndex(s => s.stepType === 'conclusion');
 
+            const evidenceParts = evIndices.map((idx, i) => ({ label: `Evidence ${i+1}`, index: idx }));
+            if (evidenceCount >= 4) {
+                 evidenceParts.push({ label: `Evidence 4`, index: evIndices[evIndices.length - 1] });
+            }
+
             groups = [
                 { label: "Topic Sentence", id: "topic", subParts: [{ label: "Topic intro", index: 0 }] },
-                { label: "Introduce Evidence", id: "evidence", subParts: evIndices.map((idx, i) => ({ label: `Evidence ${i+1}`, index: idx })) },
+                { label: "Introduce Evidence", id: "evidence", subParts: evidenceParts },
                 { label: "Analyze / Rebut", id: "analysis", subParts: anaIndices.map((idx, i) => {
                     const label = (revisionSteps || [])[idx].stepType === 'rebuttal' ? `Rebuttal ${i+1}` : `Analysis ${i+1}`;
                     return { label, index: idx };
@@ -548,6 +604,22 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 <div className="grid grid-cols-1 gap-3">
                     {groups.map((group) => {
                         const isExpanded = expandedGroup === group.id;
+                        const hasMultiple = group.subParts.length > 1;
+
+                        if (!hasMultiple) {
+                            const sub = group.subParts[0];
+                            return (
+                                <button 
+                                    key={group.id}
+                                    onClick={() => onRevisionStepSelect?.(sub.index)}
+                                    className="w-full text-left p-5 font-black text-indigo-700 bg-white border-2 border-indigo-100 rounded-xl shadow-sm hover:bg-indigo-50 transition-all flex justify-between items-center group"
+                                >
+                                    <span className="text-xl">{group.label}</span>
+                                    <ChevronDownIcon className="w-6 h-6 -rotate-90 text-indigo-300 group-hover:text-indigo-600 transition-colors" />
+                                </button>
+                            );
+                        }
+
                         return (
                             <div key={group.id} className="border-2 border-indigo-100 rounded-xl overflow-hidden bg-white shadow-sm transition-all">
                                 <button 
@@ -764,26 +836,91 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   };
 
   const renderRevisionQuestions = () => {
+    // randomizedQuestions is generated once per step ID change
+    const questions = randomizedQuestions;
+    
+    // Batching logic: 2 long ones or 3 shorter ones.
+    const calculateBatchSize = (start: number) => {
+        if (start >= questions.length) return 0;
+        let count = 0;
+        let totalLen = 0;
+        const maxLen = 220; // threshold
+        const maxItems = 3;
+
+        for (let i = start; i < questions.length && count < maxItems; i++) {
+            const qLen = questions[i].length;
+            if (count > 0 && totalLen + qLen > maxLen) break;
+            totalLen += qLen;
+            count++;
+        }
+        return count || 1;
+    };
+
+    const batchSize = calculateBatchSize(revisionBatchStart);
+    const visibleQuestions = questions.slice(revisionBatchStart, revisionBatchStart + batchSize);
+    const hasMore = revisionBatchStart + batchSize < questions.length;
+
     return (
         <div className="space-y-6 animate-fadeIn">
             <div className="bg-amber-50 p-6 rounded-2xl border-2 border-amber-100 shadow-sm relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-2 opacity-10"><SpeakerWaveIcon className="w-16 h-16 text-amber-900" /></div>
                 <h4 className="text-amber-900 font-black text-xs uppercase tracking-[0.2em] mb-4 flex items-center gap-2"><span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse" />Revision Checklist</h4>
                 <ul className="space-y-4">
-                    {(step?.revisionQuestions || []).map((q, idx) => (
-                        <li key={idx} className="flex gap-3 items-start group">
-                            <button onClick={() => handleAudioToggle(q)} className="mt-1 p-1 rounded-full text-amber-400 hover:text-amber-600 hover:bg-amber-100 transition-colors flex-shrink-0"><SpeakerWaveIcon className="w-4 h-4" /></button>
-                            <span className="text-amber-900 font-bold text-lg leading-tight group-hover:translate-x-1 transition-transform">{q}</span>
-                        </li>
-                    ))}
+                    {visibleQuestions.map((q, localIdx) => {
+                        const globalIdx = revisionBatchStart + localIdx;
+                        return (
+                            <li key={globalIdx} className="flex gap-3 items-start group">
+                                <div className="flex-shrink-0 w-6 h-6 flex items-center justify-center mt-1">
+                                    <input 
+                                        type="checkbox"
+                                        checked={checkedRevisionIndices.has(globalIdx)}
+                                        onChange={() => toggleRevisionCheck(globalIdx)}
+                                        className="w-5 h-5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer transition-all"
+                                    />
+                                </div>
+                                <button onClick={() => handleAudioToggle(q)} className="mt-1 p-1 rounded-full text-amber-400 hover:text-amber-600 hover:bg-amber-100 transition-colors flex-shrink-0"><SpeakerWaveIcon className="w-4 h-4" /></button>
+                                <span 
+                                    onClick={() => toggleRevisionCheck(globalIdx)}
+                                    className={`text-amber-900 font-bold text-lg leading-tight transition-all cursor-pointer select-none ${checkedRevisionIndices.has(globalIdx) ? 'opacity-40 line-through' : 'group-hover:translate-x-1'}`}
+                                >
+                                    {q}
+                                </span>
+                            </li>
+                        );
+                    })}
                 </ul>
+                
+                {hasMore && (
+                    <button 
+                        onClick={() => { setRevisionBatchStart(revisionBatchStart + batchSize); stopSpeech(); }}
+                        className="mt-6 w-full py-2.5 bg-amber-600 text-white rounded-lg font-black text-xs uppercase tracking-widest hover:bg-amber-700 transition-all shadow-md border border-amber-700 animate-pulse active:scale-95 flex items-center justify-center gap-2"
+                    >
+                        See More Questions
+                        <ChevronDownIcon className="w-3 h-3 -rotate-90" />
+                    </button>
+                )}
+                {!hasMore && questions.length > 3 && (
+                    <button 
+                        onClick={() => { setRevisionBatchStart(0); stopSpeech(); }}
+                        className="mt-4 text-amber-500 font-bold text-[10px] hover:underline uppercase tracking-tighter"
+                    >
+                        Back to Start of Checklist
+                    </button>
+                )}
             </div>
-            <div className="pt-4 border-t border-slate-100 flex flex-col gap-3">
+            <div className="pt-4 border-t border-slate-100 flex flex-col gap-3 relative">
                 <button onClick={() => setSuggestionMode(suggestionMode === 'show' ? 'hide' : 'show')} className={`w-full py-4 rounded-xl font-black text-lg transition-all shadow-sm flex items-center justify-center gap-2 ${suggestionMode === 'show' ? 'bg-indigo-100 text-indigo-800 border-2 border-indigo-200' : 'bg-white text-indigo-600 border-2 border-indigo-100 hover:bg-indigo-50'}`}>
                     {suggestionMode === 'show' ? "Close Ideas" : "Show Sentence Starters"}
                     <ChevronDownIcon className={`w-5 h-5 transition-transform ${suggestionMode === 'show' ? 'rotate-180' : ''}`} />
                 </button>
-                {onBackToRevisionMenu && <button onClick={onBackToRevisionMenu} className="w-full py-3 bg-white border border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-colors text-sm">Revise a different part</button>}
+                {onBackToRevisionMenu && (
+                    <button 
+                        /* Fix: stopSpeech and call onBackToRevisionMenu instead of using undefined handleActionIntercept */
+                        onClick={() => { stopSpeech(); onBackToRevisionMenu(); }} 
+                        className="w-full py-3 bg-white border border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-colors text-sm"
+                    >
+                        Revise a different part
+                    </button>
+                )}
             </div>
             {suggestionMode === 'show' && <div className="animate-fadeIn space-y-4 mt-4">{renderStemsOrStrategies()}</div>}
         </div>
@@ -830,7 +967,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 <p className="font-bold text-slate-800">Do you want to add more evidence?</p>
                 <div className="flex gap-4">
                     <button onClick={() => onAddMoreEvidence?.(step.moreEvidenceType!)} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold text-lg shadow-md hover:bg-indigo-700">Yes, add more</button>
-                    <button onClick={onNextStep} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, continue</button>
+                    <button onClick={onNextStep} className="flex-1 bg-white border-2 border-slate-300 text-slate-700 py-4 rounded-lg font-bold text-lg hover:bg-slate-50 shadow-sm">No, continue</button>
                 </div>
             </div>
         );
@@ -934,8 +1071,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         <div key={i} className="relative group/type">
                             <button
                                 onClick={() => handleEvidenceTypeSelect(type.name)}
-                                onMouseEnter={() => type.definition && setActiveButtonTooltip(type.name)}
-                                onMouseLeave={() => setActiveButtonTooltip(null)}
+                                onMouseEnter={() => type.definition && activeButtonTooltipSet(type.name)}
+                                onMouseLeave={() => activeButtonTooltipSet(null)}
                                 className="w-full text-left p-4 bg-white border-2 border-slate-200 rounded-xl hover:border-indigo-400 hover:bg-indigo-50 transition-all flex flex-col gap-1 shadow-sm"
                             >
                                 <div className="flex justify-between items-center">
