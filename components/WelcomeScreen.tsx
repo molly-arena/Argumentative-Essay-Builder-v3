@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ParagraphType } from '../types';
 import { content } from '../services/contentService';
 
@@ -7,16 +7,32 @@ interface WelcomeScreenProps {
     onViewDrafts: () => void;
     onViewOutlines: () => void;
     onStartRevision: (type: ParagraphType, text: string) => void;
+    initialStep?: 'entry' | 'initial' | 'offer_help' | 'revise_select' | 'revise_paste';
+    initialSelectedType?: ParagraphType | null;
 }
 
-const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onNavigate, onViewDrafts, onViewOutlines, onStartRevision }) => {
-    const [step, setStep] = useState<'entry' | 'initial' | 'offer_help' | 'revise_select' | 'revise_paste'>('entry');
-    const [selectedType, setSelectedType] = useState<ParagraphType | null>(null);
+const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ 
+    onNavigate, 
+    onViewDrafts, 
+    onViewOutlines, 
+    onStartRevision,
+    initialStep = 'entry',
+    initialSelectedType = null
+}) => {
+    const [step, setStep] = useState<'entry' | 'initial' | 'offer_help' | 'revise_select' | 'revise_paste'>(initialStep);
+    const [selectedType, setSelectedType] = useState<ParagraphType | null>(initialSelectedType);
     const [pasteText, setPasteText] = useState('');
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    // If external triggers tell us to reset, we go to entry. 
-    // This is handled by the App component unmounting/remounting, but we ensure defaults.
-    
+    // Auto-resize paste textarea with a scrolling limit
+    useEffect(() => {
+        if (step === 'revise_paste' && textareaRef.current) {
+            textareaRef.current.style.height = 'auto';
+            const newHeight = Math.min(window.innerHeight * 0.5, textareaRef.current.scrollHeight);
+            textareaRef.current.style.height = `${Math.max(192, newHeight)}px`;
+        }
+    }, [pasteText, step]);
+
     const ParagraphButton = ({ type }: { type: ParagraphType }) => (
         <button 
             onClick={() => {
@@ -64,7 +80,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onNavigate, onViewDrafts,
     if (step === 'revise_select') {
         return (
             <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 overflow-y-auto">
-                <div className="bg-white rounded-lg shadow-xl p-10 max-w-4xl w-full text-center">
+                <div className="bg-white rounded-lg shadow-xl p-10 max-w-4xl w-full text-center relative">
                     <button onClick={() => setStep('entry')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-4">Which paragraph would you like to revise?</h2>
                     
@@ -80,11 +96,17 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onNavigate, onViewDrafts,
 
     if (step === 'revise_paste' && selectedType) {
         return (
-            <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
-                <div className="bg-white rounded-lg shadow-xl p-10 max-w-2xl w-full text-center">
+            <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative overflow-y-auto">
+                <div className="bg-white rounded-lg shadow-xl p-10 max-w-4xl w-full text-center relative my-8">
                     <button onClick={() => setStep('revise_select')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
                     <h2 className="text-2xl font-black text-indigo-900 mb-6">Paste your {content[selectedType].title.toLowerCase()} below:</h2>
-                    <textarea className="w-full h-48 p-4 border-2 border-slate-200 rounded-xl focus:border-indigo-500 outline-none text-lg mb-6 shadow-inner" placeholder="Paste your text here..." value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+                    <textarea 
+                        ref={textareaRef}
+                        className="w-full p-4 border-2 border-slate-200 rounded-xl focus:border-indigo-500 outline-none text-lg mb-6 shadow-inner resize-none overflow-y-auto scrollbar-thin scrollbar-thumb-slate-200" 
+                        placeholder="Paste your text here..." 
+                        value={pasteText} 
+                        onChange={(e) => setPasteText(e.target.value)} 
+                    />
                     <button onClick={() => { if (pasteText.trim()) onStartRevision(selectedType, pasteText.trim()); }} disabled={!pasteText.trim()} className="bg-indigo-600 text-white px-10 py-4 rounded-xl hover:bg-indigo-700 transition-all text-xl font-black shadow-lg disabled:opacity-50 disabled:cursor-not-allowed w-full">Start Revision</button>
                 </div>
             </div>

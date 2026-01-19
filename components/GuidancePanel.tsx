@@ -1,10 +1,9 @@
-
 import React, { useState, useEffect, useMemo } from 'react';
-import { Step, WritingMode, AnalysisStrategy } from '../types';
+import { Step, WritingMode } from '../types';
 import { ChevronDownIcon, SpeakerWaveIcon } from './icons';
 import TextAsImage from './TextAsImage';
 import { speak, stopSpeech, subscribe, prefetch } from '../services/speechService';
-import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, STOP_WORDS, isProperNoun, isEvidenceSentence } from '../services/textUtils';
+import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, findMissingSpaceIndices, STOP_WORDS, isProperNoun, isEvidenceSentence, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, BrokenQuoteResult } from '../services/textUtils';
 import HelpPopup from './HelpPopup';
 import ArgCheckHelpPopup from './ArgCheckHelpPopup';
 import { flowCheckQuestions } from '../services/contentService';
@@ -20,7 +19,7 @@ interface GuidancePanelProps {
   punctuationError: boolean;
   autoAudio: boolean;
   isCheckingFlow: boolean;
-  onHighlightSentence: (index: number | number[] | null) => void;
+  onHighlightSentence: (index: number | number[] | { yellow?: number[]; blue?: number[] } | null) => void;
   onHighlightRanges?: (ranges: { start: number; end: number; suggestion?: string; type?: string }[] | null, type?: string) => void;
   draftText: string;
   onForceNextStep: () => void;
@@ -150,10 +149,17 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [rebuttalTypeIndex, setRebuttalTypeIndex] = useState<number | null>(null);
   const [thesisChoice, setThesisChoice] = useState<'agree' | 'disagree' | null>(null);
 
-  const [argCheckStage, setArgCheckStage] = useState<'ask_help' | 'sentences'>('ask_help');
+  const [argCheckStage, setArgCheckStage] = useState<'mandatory_broken' | 'mandatory_nested' | 'ask_help' | 'sentences'>('mandatory_broken');
   const [argSentenceIndex, setArgSentenceIndex] = useState(0);
   const [argIsCheckingCurrentSentence, setArgIsCheckingCurrentSentence] = useState(false);
   const [argWarningType, setArgWarningType] = useState<'topic' | 'ending' | null>(null);
+  const [argLastSentenceHadQuote, setArgLastSentenceHadQuote] = useState(false);
+  const [showArgAnalysisPrompt, setShowArgAnalysisPrompt] = useState(false);
+  const [showArgAnalysisIdeas, setShowArgAnalysisIdeas] = useState(false);
+  const [argBrokenQuoteResults, setArgBrokenQuoteResults] = useState<BrokenQuoteResult[]>([]);
+  const [argNestedQuoteIndices, setArgNestedQuoteIndices] = useState<number[]>([]);
+  const [argSubStepIndex, setArgSubStepIndex] = useState(0);
+  const [showArgSkipConfirm, setShowArgSkipConfirm] = useState(false);
 
   const [flowCheckMode, setFlowCheckMode] = useState<'ask' | 'help'>('ask');
   const [flowSentenceIndex, setFlowSentenceIndex] = useState(0);
@@ -163,6 +169,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [showPunctuationMessage, setShowPunctuationMessage] = useState(false);
   
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
+
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   // Checklist states
   const [checkedRevisionIndices, setCheckedRevisionIndices] = useState<Set<number>>(new Set());
@@ -203,7 +211,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   }, [step, hookTypeIndex, rebuttalTypeIndex, conclusionStage, thesisChoice]);
 
   const shuffledAnalysisStems = useMemo(() => {
-    if (step?.stepType !== 'analysis' || !selectedAnalysisStrategy) return [];
+    if (step?.stepType !== 'analysis' && !showArgAnalysisIdeas) return [];
     
     // Check if we are in dynamic evidence type mode
     if (selectedEvidenceType) {
@@ -216,11 +224,19 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         return shuffle(dynamicStems);
     }
 
-    const strategy = step.analysisStrategies?.find(s => s.purpose === selectedAnalysisStrategy);
+    // Attempt to find strategies from current step OR use fallback for arg check
+    let strategies = step?.analysisStrategies;
+    if (!strategies && showArgAnalysisIdeas && revisionSteps) {
+        // Find the first analysis step in the paragraph to borrow its strategies
+        const anaStep = revisionSteps.find(s => s.stepType === 'analysis' || s.id.includes('analyze'));
+        strategies = anaStep?.analysisStrategies;
+    }
+
+    const strategy = strategies?.find(s => s.purpose.includes(selectedAnalysisStrategy || ""));
     const sub = strategy?.subStrategies[currentSubStrategyIndex];
     if (!sub) return [];
     return shuffle(sub.stems);
-  }, [step, selectedAnalysisStrategy, currentSubStrategyIndex, selectedEvidenceType]);
+  }, [step, selectedAnalysisStrategy, currentSubStrategyIndex, selectedEvidenceType, showArgAnalysisIdeas, revisionSteps]);
 
   const shuffledFlowTransitions = useMemo(() => {
     if (handwriteFlowCategory === null) return [];
@@ -230,7 +246,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   useEffect(() => {
       if (!onHighlightRanges) return;
-      if (step?.id === 'repetition_check' && writingMode === 'type' && repetitionMode === 'scanned' && repetitionWords.length > 0) {
+      if (step?.id === 'spaces_check' && writingMode === 'type') {
+          const spaceIndices = findMissingSpaceIndices(draftText);
+          if (spaceIndices.length > 0) {
+              onHighlightRanges(spaceIndices.map(i => ({...i, type: 'yellow-highlight'})), 'yellow-highlight');
+          } else {
+              onHighlightRanges(null);
+          }
+      } else if (step?.id === 'repetition_check' && writingMode === 'type' && repetitionMode === 'scanned' && repetitionWords.length > 0) {
           const matches = findRepeatedWords(draftText);
           const currentWord = repetitionWords[currentRepetitionWordIndex];
           const match = matches.find(m => m.word === currentWord);
@@ -249,7 +272,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       } else {
           onHighlightRanges(null);
       }
-  }, [step?.id, repetitionMode, currentRepetitionWordIndex, repetitionWords, draftText, writingMode, onHighlightRanges]);
+  }, [step?.id, repetitionMode, currentRepetitionWordIndex, repetitionWords, draftText, writingMode, onHighlightRanges, refreshTrigger]);
 
   useEffect(() => {
     setTextAtStepStart(draftText);
@@ -263,10 +286,37 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setHookTypeIndex(null);
     setRebuttalTypeIndex(null);
     setThesisChoice(null);
-    setArgCheckStage('ask_help');
+    
+    // Automatic logic for argumentative check start
+    if (step?.id === 'argumentative_check' && writingMode === 'type') {
+        const sentences = getSentences(draftText);
+        const broken = findBrokenQuoteIndices(sentences);
+        if (broken.length > 0) {
+            setArgBrokenQuoteResults(broken);
+            setArgCheckStage('mandatory_broken');
+            setArgSubStepIndex(0);
+        } else {
+            const nested = findNestedDoubleQuoteIndices(sentences);
+            if (nested.length > 0) {
+                setArgNestedQuoteIndices(nested);
+                setArgCheckStage('mandatory_nested');
+                setArgSubStepIndex(0);
+            } else {
+                setArgCheckStage('ask_help');
+            }
+        }
+    } else {
+        setArgCheckStage('mandatory_broken');
+    }
+
     setArgSentenceIndex(0);
+    setArgSubStepIndex(0);
     setArgIsCheckingCurrentSentence(false);
     setArgWarningType(null);
+    setArgLastSentenceHadQuote(false);
+    setShowArgAnalysisPrompt(false);
+    setShowArgAnalysisIdeas(false);
+    setShowArgSkipConfirm(false);
     setFlowCheckMode('ask');
     setFlowSentenceIndex(0);
     setFlowCategoryPairIndex(0);
@@ -279,7 +329,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setCheckedRevisionIndices(new Set());
     setRevisionBatchStart(0);
     if (onFlowBlankIndexChange) onFlowBlankIndexChange(null);
-  }, [step?.id, writingMode, onHighlightSentence, onFlowBlankIndexChange]);
+  }, [step?.id, writingMode, onHighlightSentence, onFlowBlankIndexChange, draftText]);
 
   useEffect(() => {
     setShowPunctuationMessage(false);
@@ -301,19 +351,32 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           return "Now, restate your claim in a new way. Try not to use the exact same wording as your thesis statement.";
       }
       if (writingMode === 'handwrite') {
+          if (step?.id === 'spaces_check') return "Add a space AFTER each of the highlighted marks.";
           if (step?.id === 'capitalization_check') return "Check that you capitalized the first letter of every sentence, after these punctuation marks:\n.\n!\n?\n.)\n!)\n?)";
-          if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition after the arrow to help the sentence connect to the sentence before it?";
+          if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition after the arrow to help the yellow sentence connect to the sentence before it?";
           if (step?.id === 'repetition_check') return "Look for words you've used too many times in your notebook. If you find any, try using a different word or changing how the sentence is written.";
           if (step?.id === 'argumentative_check') return "Check your paper for quotation marks. You need them before AND after every quote. Also, make sure you wrote down where each quote came from.";
       }
+      if (step?.id === 'spaces_check' && writingMode === 'type') {
+          const issues = findMissingSpaceIndices(draftText);
+          if (issues.length === 0) return "Good work! You have spaces after punctuation.";
+          return "Add a space AFTER each of the highlighted marks.";
+      }
+      if (step?.id === 'capitalization_check' && writingMode === 'type') {
+          return "Check the highlighted letters. Does every sentence start with a capital letter?";
+      }
       if (step?.id === 'argumentative_check' && writingMode === 'type') {
+          if (argCheckStage === 'mandatory_broken') return "Something is weird here. Are you missing a quotation mark, or did you add an extra one by mistake? Check the yellow and blue sentences.";
+          if (argCheckStage === 'mandatory_nested') return "Did you know that quotes within a quote use single quotation marks? Do you need to update the yellow sentence?";
           if (argCheckStage === 'ask_help') return "Do you want help with checking quotation marks and citations?";
-          if (argWarningType === 'topic') return "Usually, writers don't put quotes in the first sentence of a paragraph. It should be a general statement of the paragraph's topic. Do you want to split up the sentence to remove the detail from the topic sentence?";
-          if (argWarningType === 'ending') return "Usually, writers do not end a paragraph with a quote. Do you need tips to analyze this quote and add a conclusion sentence?";
-          if (argIsCheckingCurrentSentence) return "Check for quotation marks and a citation!";
+          if (argWarningType === 'topic') return "Usually, writers don't put quotes in the first sentence of a paragraph. It should be a general statement of the paragraph's topic. Do you want to split up the yellow sentence to remove the detail from the topic sentence?";
+          if (argWarningType === 'ending') return "Usually, writers do not end a paragraph with a quote. Do you need tips to analyze this quote in the yellow sentence and add a conclusion sentence?";
+          if (showArgAnalysisPrompt) return "It's usually best to analyze each quote in a new sentence before you add a second quote. Do you want to see analysis ideas?";
+          if (showArgAnalysisIdeas) return "Choose an analysis strategy to explain your evidence:";
+          if (argIsCheckingCurrentSentence) return "Check the yellow sentence for quotation marks and a citation!";
           const sentences = getSentences(draftText);
           if (argSentenceIndex >= sentences.length) return "Great job checking your work!";
-          return "Does this sentence include words copied from a text?";
+          return "Does the yellow sentence include words copied from a text?";
       }
       if (step?.id === 'flow_check' && writingMode === 'type') {
           if (flowCheckMode === 'ask') return "Look for the arrow. Do you need to add a transition after the arrow to help the yellow sentence connect to the sentence before it?";
@@ -328,11 +391,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             const isPhrase = currentItem.includes(' ');
             const type = isPhrase ? 'phrase' : 'word';
             if (repetitionHelp === 'show') return "Try to use different words or change the sentence structure to avoid repetition.";
-            return `I found the ${type} "${currentItem}" repeated. Repetition can be a great tool for rhythm or showing importance, but when it wasn't done on purpose, repetition might make the writing less interesting. Do you want help rewording?`;
+            return `I found the ${type} "${currentItem}" repeated in the yellow areas. Repetition can be a great tool for rhythm or showing importance, but when it wasn't done on purpose, repetition might make the writing less interesting. Do you want help rewording?`;
           }
       }
       return step?.instruction || "";
-  }, [step, isRevisionMode, repetitionMode, repetitionWords, currentRepetitionWordIndex, writingMode, argCheckStage, argSentenceIndex, argIsCheckingCurrentSentence, argWarningType, draftText, flowCheckMode, flowSentenceIndex, repetitionHelp, conclusionStage]);
+  }, [step, isRevisionMode, repetitionMode, repetitionWords, currentRepetitionWordIndex, writingMode, argCheckStage, argSentenceIndex, argIsCheckingCurrentSentence, argWarningType, draftText, flowCheckMode, flowSentenceIndex, repetitionHelp, conclusionStage, showArgAnalysisPrompt, showArgAnalysisIdeas, paragraphTitle]);
 
   useEffect(() => {
      if (autoAudio && currentInstruction && !isCheckingFlow) {
@@ -341,17 +404,24 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   }, [currentInstruction, step?.id, autoAudio, isCheckingFlow]);
 
   useEffect(() => {
-      if (step?.id === 'argumentative_check' && writingMode === 'type' && argCheckStage === 'sentences') {
-          onHighlightSentence(argSentenceIndex);
+      if (step?.id === 'argumentative_check' && writingMode === 'type') {
+          if (argCheckStage === 'sentences') {
+              onHighlightSentence(argSentenceIndex);
+          } else if (argCheckStage === 'mandatory_broken') {
+              const res = argBrokenQuoteResults[argSubStepIndex];
+              if (res) onHighlightSentence({ yellow: [res.index], blue: res.context });
+          } else if (argCheckStage === 'mandatory_nested') {
+              onHighlightSentence(argNestedQuoteIndices[argSubStepIndex]);
+          }
       } else if (step?.id === 'flow_check' && writingMode === 'type' && flowCheckMode === 'help') {
           onHighlightSentence(flowSentenceIndex);
           if (onFlowBlankIndexChange) onFlowBlankIndexChange(flowSentenceIndex);
       }
-  }, [step?.id, argCheckStage, argSentenceIndex, flowCheckMode, flowSentenceIndex, onFlowBlankIndexChange, onHighlightSentence]);
+  }, [step?.id, argCheckStage, argSentenceIndex, argSubStepIndex, argBrokenQuoteResults, argNestedQuoteIndices, flowCheckMode, flowSentenceIndex, onFlowBlankIndexChange, onHighlightSentence]);
 
   const isWritingStep = useMemo(() => {
     if (!step) return false;
-    const nonWritingIds = ['capitalization_check', 'flow_check', 'repetition_check', 'argumentative_check', 'check_more_evidence_standard', 'check_more_evidence_counter', 'check_mixed_evidence_final', 'check_mixed_force_counter'];
+    const nonWritingIds = ['spaces_check', 'capitalization_check', 'flow_check', 'repetition_check', 'argumentative_check', 'check_more_evidence_standard', 'check_more_evidence_counter', 'check_mixed_evidence_final', 'check_mixed_force_counter'];
     return !nonWritingIds.includes(step.id) && !step.id.includes('mixed_evidence_choice');
   }, [step]);
 
@@ -402,9 +472,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   const handleBackAction = () => {
     if (argWarningType !== null) { setArgWarningType(null); setArgIsCheckingCurrentSentence(false); return; }
-    
+    if (showArgAnalysisPrompt) { setShowArgAnalysisPrompt(false); return; }
+    if (showArgAnalysisIdeas) {
+        if (analysisMode === 'sub_strategy_show') { setAnalysisMode('sub_strategy_ask'); return; }
+        if (analysisMode === 'sub_strategy_ask') { setAnalysisMode('select'); return; }
+        setShowArgAnalysisIdeas(false);
+        setShowArgAnalysisPrompt(true);
+        return;
+    }
+
     if (suggestionMode === 'show') {
-        // FIXED: Correctly reset the sub-category selection if present
         if (step?.id === 'hook' && hookTypeIndex !== null) {
             setHookTypeIndex(null);
             setCurrentSuggestionIndex(0);
@@ -433,8 +510,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         setSuggestionMode('ask');
         return;
     }
-    if (step?.id === 'argumentative_check' && argCheckStage !== 'ask_help' && writingMode === 'type') {
-        setArgCheckStage('ask_help');
+    if (step?.id === 'argumentative_check' && argCheckStage !== 'mandatory_broken' && writingMode === 'type') {
+        setArgCheckStage('mandatory_broken');
         return;
     }
     if (step?.id === 'flow_check' && flowCheckMode === 'help') {
@@ -475,8 +552,18 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       } else if (isLast) {
           setArgWarningType('ending');
       } else {
-          setArgIsCheckingCurrentSentence(true);
+          if (argLastSentenceHadQuote) {
+              setShowArgAnalysisPrompt(true);
+          } else {
+              setArgLastSentenceHadQuote(true);
+              setArgIsCheckingCurrentSentence(true);
+          }
       }
+  };
+
+  const handleArgSentenceNo = () => {
+      setArgLastSentenceHadQuote(false);
+      setArgSentenceIndex(prev => prev + 1);
   };
 
   const jumpToStep = (typeToFind: string) => {
@@ -504,13 +591,93 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setCheckedRevisionIndices(newChecked);
   };
 
+  const handleArgSkip = () => {
+      if (showArgSkipConfirm) {
+          setShowArgSkipConfirm(false);
+          if (isRevisionMode && onBackToRevisionMenu) {
+              onBackToRevisionMenu();
+          } else {
+              onNextStep();
+          }
+      } else {
+          setShowArgSkipConfirm(true);
+      }
+  };
+
+  const advanceArgCheck = () => {
+      setShowArgSkipConfirm(false);
+      const sentences = getSentences(draftText);
+      if (argCheckStage === 'mandatory_broken') {
+          if (argSubStepIndex < argBrokenQuoteResults.length - 1) {
+              setArgSubStepIndex(prev => prev + 1);
+          } else {
+              const nested = findNestedDoubleQuoteIndices(sentences);
+              if (nested.length > 0) {
+                  setArgNestedQuoteIndices(nested);
+                  setArgCheckStage('mandatory_nested');
+                  setArgSubStepIndex(0);
+              } else {
+                  setArgCheckStage('ask_help');
+              }
+          }
+      } else if (argCheckStage === 'mandatory_nested') {
+          if (argSubStepIndex < argNestedQuoteIndices.length - 1) {
+              setArgSubStepIndex(prev => prev + 1);
+          } else {
+              setArgCheckStage('ask_help');
+          }
+      }
+  };
+
   const renderStepContent = () => {
-    // Check steps first
     if (!step && isRevisionMode && revisionSteps) {
         return renderRevisionMenu();
     }
+    if (step?.id === 'spaces_check') {
+        const issues = findMissingSpaceIndices(draftText);
+        const hasNoIssues = issues.length === 0;
+        return (
+            <div className="space-y-6 animate-fadeIn">
+                {hasNoIssues ? (
+                    <div className="bg-green-50 p-8 rounded-3xl border-4 border-green-100 text-center shadow-inner">
+                        <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-8 h-8 text-green-600"><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                        </div>
+                        <p className="text-green-800 font-black text-2xl leading-tight">Good work! You have spaces after punctuation.</p>
+                    </div>
+                ) : (
+                    <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+                        <div className="flex flex-col gap-2">
+                            <span className="text-[10px] font-black text-green-600 uppercase tracking-[0.2em] mb-1">Example Correct</span>
+                            <p className="text-green-700 font-bold bg-green-50 p-4 rounded-xl border border-green-100 leading-relaxed text-lg">
+                                Look at this sentence. It has a space after the period.
+                            </p>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                            <span className="text-[10px] font-black text-red-600 uppercase tracking-[0.2em] mb-1">Example Incorrect</span>
+                            <p className="text-red-700 font-bold bg-red-50 p-4 rounded-xl border border-red-100 leading-relaxed text-lg">
+                                Look at this sentence.It does not have a space after the period. Oops!
+                            </p>
+                        </div>
+                    </div>
+                )}
+                <div className="flex flex-col gap-3">
+                    <button onClick={onNextStep} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95">Finished checking spaces</button>
+                </div>
+            </div>
+        );
+    }
     if (step?.id === 'capitalization_check') {
-        return <div className="flex flex-col gap-3"><button onClick={onNextStep} className="w-full bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Finished checking capitalization</button></div>;
+        return (
+            <div className="space-y-6 animate-fadeIn">
+                <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4 text-center">
+                     <p className="text-slate-600 font-bold text-lg">Look at the yellow boxes in your draft. Is each one a capital letter?</p>
+                </div>
+                <div className="flex flex-col gap-3">
+                    <button onClick={onNextStep} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95">Finished checking capitalization</button>
+                </div>
+            </div>
+        );
     }
     if (step?.id === 'argumentative_check') {
         return renderArgumentativeCheck();
@@ -521,18 +688,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.id === 'repetition_check') {
         return renderRepetitionCheck();
     }
-
-    // Interactive Flow steps (Standard Writing)
     if (isRevisionMode && step?.revisionQuestions && step.revisionQuestions.length > 0) {
         return renderRevisionQuestions();
     }
-
-    // Selection steps
     if (step?.id.includes('mixed_evidence_choice') || step?.id === 'check_mixed_evidence_final' || step?.id === 'check_mixed_force_counter' || step?.isCheckMoreEvidenceStep) {
         return renderSelectionStep();
     }
-
-    // Writing Mode Stems/Strategies
     return renderStemsOrStrategies();
   };
 
@@ -540,7 +701,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         const isIntro = paragraphTitle.toLowerCase().includes('introduction');
         const isConclusion = paragraphTitle.toLowerCase().includes('conclusion');
         
-        // Count actual evidence blocks to decide if we add "Evidence 4"
         const sentences = getSentences(draftText);
         const arrowIdx = sentences.findIndex(s => s.includes('➜'));
         let endOfPara = arrowIdx;
@@ -647,14 +807,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         );
                     })}
                 </div>
-                <div className="pt-6 border-t border-slate-100 space-y-3">
-                    <button 
-                        onClick={onJumpToChecking}
-                        className="w-full p-5 bg-slate-800 text-white rounded-xl font-black text-xl hover:bg-slate-900 transition-all shadow-md"
-                    >
-                        Skip to Checking Mode
-                    </button>
-                </div>
             </div>
         );
   };
@@ -663,11 +815,64 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (writingMode === 'handwrite') {
         return <div className="space-y-6"><ArgumentativeExample onShowHelp={() => setShowArgHelpPopup(true)} /></div>;
     }
+    
+    if (argCheckStage === 'mandatory_broken' || argCheckStage === 'mandatory_nested') {
+        const isActuallyBroken = argCheckStage === 'mandatory_broken' && argBrokenQuoteResults.length > 0;
+        return (
+            <div className="space-y-6 animate-fadeIn">
+                {argCheckStage === 'mandatory_nested' && (
+                    <div className="bg-indigo-50 p-6 rounded-xl border-2 border-indigo-100 shadow-sm text-indigo-900 mb-2">
+                        <span className="font-bold text-xs uppercase tracking-widest block mb-2 opacity-60">Helpful Rule:</span>
+                        <p className="text-base leading-relaxed">
+                            "Quotes within a quote could get confusing. To make sure your reader does not say, 'Huh?,' use <span className="font-black underline">single</span> quotation marks for quotes inside a quote, like I just did."
+                        </p>
+                    </div>
+                )}
+                <div className="flex flex-col gap-3">
+                    <button onClick={() => { advanceArgCheck(); }} className="bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">I fixed it, next</button>
+                    {!isActuallyBroken && (
+                        <button onClick={handleArgSkip} className="bg-white border-2 border-slate-200 text-slate-700 py-3 rounded-lg font-bold">
+                            {isRevisionMode ? "Skip to revising your writing" : "Skip"}
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
     if (argCheckStage === 'ask_help') {
         return (
             <div className="flex flex-col gap-3">
-                {renderButtonContent("Yes, help me check citations and quotes", () => { setArgCheckStage('sentences'); setArgSentenceIndex(0); }, "bg-indigo-600 text-white py-4 rounded-lg font-bold justify-center shadow-md")}
-                {renderButtonContent("No, I don't need help with this", onNextStep, "bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold justify-center shadow-sm")}
+                {renderButtonContent("Yes, help me check citations and remaining quotes", () => { 
+                    setArgSentenceIndex(0);
+                    setArgCheckStage('sentences');
+                }, "bg-indigo-600 text-white py-4 rounded-lg font-bold justify-center shadow-md")}
+                {renderButtonContent("No, I'm finished", () => { 
+                    if (isRevisionMode && onBackToRevisionMenu) {
+                        onBackToRevisionMenu();
+                    } else {
+                        onNextStep();
+                    }
+                }, "bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold justify-center shadow-sm")}
+            </div>
+        );
+    }
+
+    if (showArgAnalysisPrompt) {
+        return (
+            <div className="flex flex-col gap-3 animate-fadeIn">
+                <button onClick={() => { setShowArgAnalysisIdeas(true); setShowArgAnalysisPrompt(false); setAnalysisMode('select'); }} className="bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Yes, show analysis ideas</button>
+                <button onClick={() => { setArgLastSentenceHadQuote(true); setArgIsCheckingCurrentSentence(true); setShowArgAnalysisPrompt(false); }} className="bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold">No, just check citation</button>
+            </div>
+        );
+    }
+    if (showArgAnalysisIdeas) {
+        return (
+            <div className="space-y-6 animate-fadeIn">
+                <div className="pt-4">{renderAnalysisInteraction()}</div>
+                {analysisMode === 'select' && (
+                  <button onClick={() => { setArgLastSentenceHadQuote(true); setArgIsCheckingCurrentSentence(true); setShowArgAnalysisIdeas(false); }} className="w-full bg-slate-800 text-white py-4 rounded-xl font-black text-lg shadow-md mt-4">Skip Analysis: Check Citation</button>
+                )}
             </div>
         );
     }
@@ -689,12 +894,29 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         );
     }
     const sentences = getSentences(draftText);
-    if (argSentenceIndex >= sentences.length) return <button onClick={onNextStep} className="w-full bg-indigo-600 text-white py-4 rounded-lg font-bold">Next: Check Flow</button>;
+    if (argSentenceIndex >= sentences.length) {
+        return (
+            <button 
+                onClick={() => {
+                    if (isRevisionMode && onBackToRevisionMenu) onBackToRevisionMenu();
+                    else onNextStep();
+                }} 
+                className="w-full bg-indigo-600 text-white py-4 rounded-lg font-bold"
+            >
+                {isRevisionMode ? "Finish Pre-Revision Checks" : "Next: Check Flow"}
+            </button>
+        );
+    }
     if (!argIsCheckingCurrentSentence) {
         return (
-            <div className="flex gap-4">
-                <button onClick={handleArgSentenceYes} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Yes</button>
-                <button onClick={() => setArgSentenceIndex(prev => prev + 1)} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold shadow-sm">No</button>
+            <div className="space-y-4">
+                <div className="flex gap-4">
+                    <button onClick={handleArgSentenceYes} className="flex-1 bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md">Yes</button>
+                    <button onClick={handleArgSentenceNo} className="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-4 rounded-lg font-bold shadow-sm">No</button>
+                </div>
+                {argSentenceIndex > 0 && (
+                    <button onClick={() => setArgSentenceIndex(prev => prev - 1)} className="w-full text-slate-400 font-bold hover:text-slate-600 text-sm mt-2">← Previous sentence</button>
+                )}
             </div>
         );
     }
@@ -752,7 +974,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 })}
                 <button onClick={() => setFlowCategoryPairIndex(prev => (prev + 1) * 2 >= flowCheckQuestions.length ? 0 : prev + 1)} className="p-3 bg-slate-100 text-slate-700 rounded-lg font-bold border border-slate-200 hover:bg-slate-200">No, neither</button>
             </div>
-            <button onClick={() => { setFlowSentenceIndex(prev => prev + 1); setFlowTransitionPageIndex(0); }} className="w-full text-slate-500 font-bold py-2 hover:text-indigo-600 mt-4 underline text-sm">Skip this sentence</button>
+            <div className="flex flex-col gap-2 mt-4">
+                <button onClick={() => { setFlowSentenceIndex(prev => prev + 1); setFlowTransitionPageIndex(0); }} className="w-full text-slate-500 font-bold py-2 hover:text-indigo-600 underline text-sm">Skip this sentence</button>
+                {flowSentenceIndex > 0 && (
+                    <button onClick={() => setFlowSentenceIndex(prev => prev - 1)} className="w-full text-slate-400 font-bold hover:text-slate-600 text-xs">← Previous sentence</button>
+                )}
+            </div>
         </div>
     );
   };
@@ -791,7 +1018,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             <div className="flex flex-col gap-3">
                 <div className="bg-indigo-50 p-4 rounded-xl text-center mb-2"><span className="text-xs font-bold text-indigo-400 uppercase tracking-widest block mb-1">Found:</span><span className="text-2xl font-black text-indigo-900 leading-tight block">"{repetitionWords[currentRepetitionWordIndex]}"</span></div>
                 <button onClick={() => setRepetitionHelp('show')} className="bg-indigo-600 text-white py-4 rounded-lg font-bold shadow-md text-lg">Yes, help me reword</button>
-                <button onClick={() => { if (currentRepetitionWordIndex < repetitionWords.length - 1) { setCurrentRepetitionWordIndex(prev => prev + 1); setRepetitionHelp('ask'); } else setRepetitionMode('done'); }} className="bg-white border-2 border-slate-200 text-slate-700 py-3 rounded-lg font-bold shadow-sm">No, next word</button>
+                <div className="flex flex-col gap-2">
+                    <button onClick={() => { if (currentRepetitionWordIndex < repetitionWords.length - 1) { setCurrentRepetitionWordIndex(prev => prev + 1); setRepetitionHelp('ask'); } else setRepetitionMode('done'); }} className="bg-white border-2 border-slate-200 text-slate-700 py-3 rounded-lg font-bold shadow-sm">No, next word</button>
+                    {currentRepetitionWordIndex > 0 && (
+                        <button onClick={() => setCurrentRepetitionWordIndex(prev => prev - 1)} className="text-slate-400 font-bold hover:text-slate-600 text-xs">← Previous word</button>
+                    )}
+                </div>
             </div>
         );
     }
@@ -821,30 +1053,32 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     </div>
                 )}
             </div>
-            <div className="flex gap-3">
-                <button onClick={() => { if (currentRepetitionWordIndex < repetitionWords.length - 1) { setCurrentRepetitionWordIndex(prev => prev + 1); setRepetitionHelp('ask'); } else setRepetitionMode('done'); }} className="flex-1 bg-indigo-600 text-white py-3 rounded-lg font-bold">Next Word</button>
-                <button onClick={() => { 
-                    const matches = findRepeatedWords(draftText);
-                    const words = matches.map(m => m.word);
-                    setRepetitionWords(words);
-                    if (words.length === 0) setRepetitionMode('done');
-                    else { setCurrentRepetitionWordIndex(0); setRepetitionHelp('ask'); }
-                }} className="flex-1 bg-white border border-slate-300 text-slate-700 py-3 rounded-lg font-bold shadow-sm hover:bg-slate-50">Re-scan</button>
+            <div className="flex flex-col gap-3">
+                <div className="flex gap-3">
+                    <button onClick={() => { if (currentRepetitionWordIndex < repetitionWords.length - 1) { setCurrentRepetitionWordIndex(prev => prev + 1); setRepetitionHelp('ask'); } else setRepetitionMode('done'); }} className="flex-1 bg-indigo-600 text-white py-3 rounded-lg font-bold">Next Word</button>
+                    <button onClick={() => { 
+                        const matches = findRepeatedWords(draftText);
+                        const words = matches.map(m => m.word);
+                        setRepetitionWords(words);
+                        if (words.length === 0) setRepetitionMode('done');
+                        else { setCurrentRepetitionWordIndex(0); setRepetitionHelp('ask'); }
+                    }} className="flex-1 bg-white border border-slate-300 text-slate-700 py-3 rounded-lg font-bold shadow-sm hover:bg-slate-50">Re-scan</button>
+                </div>
+                {currentRepetitionWordIndex > 0 && (
+                    <button onClick={() => { setCurrentRepetitionWordIndex(prev => prev - 1); setRepetitionHelp('ask'); }} className="w-full text-slate-400 font-bold hover:text-slate-600 text-xs text-center">← Previous word</button>
+                )}
             </div>
         </div>
     );
   };
 
   const renderRevisionQuestions = () => {
-    // randomizedQuestions is generated once per step ID change
     const questions = randomizedQuestions;
-    
-    // Batching logic: 2 long ones or 3 shorter ones.
     const calculateBatchSize = (start: number) => {
         if (start >= questions.length) return 0;
         let count = 0;
         let totalLen = 0;
-        const maxLen = 220; // threshold
+        const maxLen = 220; 
         const maxItems = 3;
 
         for (let i = start; i < questions.length && count < maxItems; i++) {
@@ -871,9 +1105,9 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                             <li key={globalIdx} className="flex gap-3 items-start group">
                                 <div className="flex-shrink-0 w-6 h-6 flex items-center justify-center mt-1">
                                     <input 
-                                        type="checkbox"
-                                        checked={checkedRevisionIndices.has(globalIdx)}
-                                        onChange={() => toggleRevisionCheck(globalIdx)}
+                                        type="checkbox" 
+                                        checked={checkedRevisionIndices.has(globalIdx)} 
+                                        onChange={() => toggleRevisionCheck(globalIdx)} 
                                         className="w-5 h-5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer transition-all"
                                     />
                                 </div>
@@ -888,7 +1122,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         );
                     })}
                 </ul>
-                
                 {hasMore && (
                     <button 
                         onClick={() => { setRevisionBatchStart(revisionBatchStart + batchSize); stopSpeech(); }}
@@ -896,14 +1129,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     >
                         See More Questions
                         <ChevronDownIcon className="w-3 h-3 -rotate-90" />
-                    </button>
-                )}
-                {!hasMore && questions.length > 3 && (
-                    <button 
-                        onClick={() => { setRevisionBatchStart(0); stopSpeech(); }}
-                        className="mt-4 text-amber-500 font-bold text-[10px] hover:underline uppercase tracking-tighter"
-                    >
-                        Back to Start of Checklist
                     </button>
                 )}
             </div>
@@ -914,7 +1139,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 </button>
                 {onBackToRevisionMenu && (
                     <button 
-                        /* Fix: stopSpeech and call onBackToRevisionMenu instead of using undefined handleActionIntercept */
                         onClick={() => { stopSpeech(); onBackToRevisionMenu(); }} 
                         className="w-full py-3 bg-white border border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-colors text-sm"
                     >
@@ -979,7 +1203,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.stepType === 'analysis') {
         return renderAnalysisInteraction();
     }
-
     if (suggestionMode === 'ask' && step?.suggestions && step.suggestions.length > 0) {
         return (
             <div className="flex flex-col gap-3">
@@ -988,7 +1211,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             </div>
         );
     }
-
     if (suggestionMode === 'show') {
         if (step?.id === 'thesis' && thesisChoice === null) {
             return (
@@ -1042,26 +1264,28 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   };
 
   const renderAnalysisInteraction = () => {
+    let strategies = step?.analysisStrategies;
+    if (!strategies && showArgAnalysisIdeas && revisionSteps) {
+        const anaStep = revisionSteps.find(s => s.stepType === 'analysis' || s.id.includes('analyze'));
+        strategies = anaStep?.analysisStrategies;
+    }
     if (analysisMode === 'select') {
         return (
             <div className="grid grid-cols-1 gap-3">
-                {(step?.analysisStrategies || []).map(strat => (
-                    <div key={strat.purpose} className="flex">
-                        {renderButtonContent(strat.purpose, () => { 
-                            setSelectedAnalysisStrategy(strat.purpose); 
-                            const matchedMethod = strat.subStrategies[0];
-                            if (matchedMethod && matchedMethod.isEvidenceTypePicker) {
-                                setAnalysisMode('evidence_type_pick');
-                            } else {
-                                setAnalysisMode('sub_strategy_ask'); 
-                            }
-                        }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}
-                    </div>
-                ))}
+                {(strategies || []).map(strat => {
+                    const shortPurpose = strat.purpose.split(':')[0];
+                    return (
+                        <div key={strat.purpose} className="flex">
+                            {renderButtonContent(shortPurpose, () => { 
+                                setSelectedAnalysisStrategy(strat.purpose); 
+                                setAnalysisMode('sub_strategy_ask');
+                            }, `flex-1 p-4 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}
+                        </div>
+                    );
+                })}
             </div>
         );
     }
-    
     if (analysisMode === 'evidence_type_pick') {
         return (
             <div className="space-y-4 animate-fadeIn">
@@ -1094,18 +1318,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         </div>
                     ))}
                 </div>
-                <button onClick={() => setAnalysisMode('select')} className="text-indigo-600 text-sm font-bold pt-2 flex items-center gap-1"><ChevronDownIcon className="w-4 h-4 rotate-90" /> Back to options</button>
+                <button onClick={() => setAnalysisMode('sub_strategy_ask')} className="text-indigo-600 text-sm font-bold pt-2 flex items-center gap-1"><ChevronDownIcon className="w-4 h-4 rotate-90" /> Back to options</button>
             </div>
         );
     }
-
-    const strategy = step?.analysisStrategies?.find(s => s.purpose === selectedAnalysisStrategy);
+    const strategy = strategies?.find(s => s.purpose === selectedAnalysisStrategy);
     if (!strategy) return <button onClick={() => setAnalysisMode('select')} className="w-full p-4 bg-slate-100 rounded-xl font-bold">Pick an Analysis Type</button>;
-    
     if (analysisMode === 'sub_strategy_ask') {
         return (
             <div className="space-y-4">
-                <p className="font-bold text-slate-800">Choose how to {strategy.purpose.toLowerCase()}:</p>
+                <p className="font-bold text-slate-800">Choose how to {strategy.purpose.split(':')[0].toLowerCase()}:</p>
                 <div className="grid grid-cols-1 gap-2">
                     {strategy.subStrategies.map((sub, i) => (
                         <div key={i} className="flex">{renderButtonContent(sub.name, () => { setCurrentSubStrategyIndex(i); setCurrentSuggestionIndex(0); if (sub.isEvidenceTypePicker) setAnalysisMode('evidence_type_pick'); else setAnalysisMode('sub_strategy_show'); }, `flex-1 p-3 bg-white border border-slate-300 rounded-lg hover:border-indigo-400 hover:bg-indigo-50 font-medium text-slate-700 shadow-sm ${fontSize === 'lg' ? 'text-xl' : fontSize === 'xl' ? 'text-2xl' : 'text-lg'}`)}</div>
@@ -1126,7 +1348,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 </div>
                 <div className="flex gap-2">
                     {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % shuffledAnalysisStems.length)} className="flex-1 bg-indigo-50 text-indigo-700 py-3 rounded-lg font-bold border border-indigo-200 hover:bg-indigo-100">New Idea</button>}
-                    <button onClick={() => { if (selectedEvidenceType) { setSelectedEvidenceType(null); setAnalysisMode('evidence_type_pick'); } else { setAnalysisMode('select'); } }} className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold text-slate-600 hover:bg-slate-50 shadow-sm">{selectedEvidenceType ? "Different Evidence Type" : "Different Strategy"}</button>
+                    <button onClick={() => { if (selectedEvidenceType) { setSelectedEvidenceType(null); setAnalysisMode('evidence_type_pick'); } else { setAnalysisMode('sub_strategy_ask'); } }} className="flex-1 bg-white border border-slate-300 py-3 rounded-lg font-bold text-slate-600 hover:bg-slate-50 shadow-sm">{selectedEvidenceType ? "Different Evidence Type" : "Different Strategy"}</button>
                 </div>
             </div>
         );
@@ -1135,16 +1357,25 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   };
 
   const getSkipLabel = () => {
+    if (step?.id === 'spaces_check') return "Skip to Capitalization Check";
     if (step?.id === 'capitalization_check') return "Skip to Quotation/Citation Check";
-    if (step?.id === 'argumentative_check') return "Skip to Flow Check";
+    if (step?.id === 'argumentative_check') {
+        const isActuallyBroken = argCheckStage === 'mandatory_broken' && argBrokenQuoteResults.length > 0;
+        return isActuallyBroken ? null : (isRevisionMode ? "Skip to revising your writing" : "Skip to Flow Check");
+    }
     if (step?.id === 'flow_check') return "Skip to Repetition Check";
     if (step?.id === 'repetition_check') return "Skip to End";
     return null;
   };
 
   const handleSkipAction = () => {
-      if (step?.id === 'repetition_check') { onFinish(); }
-      else { onNextStep(); }
+      if (step?.id === 'argumentative_check' && isRevisionMode) {
+          if (onBackToRevisionMenu) onBackToRevisionMenu();
+      } else if (step?.id === 'repetition_check') {
+          onFinish();
+      } else {
+          onNextStep();
+      }
   };
 
   const isConclusionTopicStep = step?.id === 'restate_claim';
@@ -1174,7 +1405,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               )}
               {isWritingStep && <button onClick={onJumpToChecking} className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors uppercase tracking-wider px-2">Skip to Checking Mode</button>}
           </div>
-          {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && !step?.isCheckMoreEvidenceStep && (
+          {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && !step?.isCheckMoreEvidenceStep && (
               <div className="relative group flex-shrink-0">
                   <button 
                     onClick={handleNextClick} 
@@ -1184,12 +1415,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     {isLastStep ? 'Finish & Save' : 'Next'}
                   </button>
                   {isPunctuationMissing && showPunctuationMessage && (
-                      <div className="absolute bottom-full right-0 mb-4 w-80 bg-red-600 text-white text-lg p-6 rounded-2xl shadow-2xl animate-bounce pointer-events-none text-center font-black ring-4 ring-white/20">
+                      <div className="absolute bottom-full right-0 mb-4 w-80 bg-red-600 text-white text-lg p-6 rounded-2xl shadow-2xl animate-bounce pointer-events-none text-center font-black z-[100] ring-4 ring-white/20">
                           {(isConclusionRestateStage || isConclusionTransition) ? "Finish writing and add punctuation to end the sentence: . ! ?" : "Add punctuation to end the sentence: . ! ?"}
                           <div className="absolute top-full right-8 border-[12px] border-transparent border-t-red-600" />
                       </div>
                   )}
-                  {isRunOnDetected && <div className="absolute bottom-full right-0 mb-4 w-80 bg-amber-500 text-white text-lg p-6 rounded-2xl shadow-2xl animate-fadeIn pointer-events-none text-center font-black ring-4 ring-white/20">Wait! This is a long sentence. Did you forget a period?<div className="absolute top-full right-8 border-[12px] border-transparent border-t-amber-500" /></div>}
+                  {isRunOnDetected && <div className="absolute bottom-full right-0 mb-4 w-80 bg-amber-500 text-white text-lg p-6 rounded-2xl shadow-2xl animate-fadeIn pointer-events-none text-center font-black z-[100] ring-4 ring-white/20">Wait! This is a long sentence. Did you forget a period?<div className="absolute top-full right-8 border-[12px] border-transparent border-t-amber-500" /></div>}
               </div>
           )}
       </div>

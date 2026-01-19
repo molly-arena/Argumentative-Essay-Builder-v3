@@ -26,7 +26,7 @@ import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForE
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
 import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats } from './types';
-import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence } from './services/textUtils';
+import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence, normalizeQuotes, identifyEvidenceSentences } from './services/textUtils';
 import { getQuestionsForPara, QuizQuestion } from './services/quizService';
 
 const formatTime = (seconds: number) => {
@@ -310,15 +310,17 @@ const App: React.FC = () => {
     const [showWritingModeScreen, setShowWritingModeScreen] = useState(false);
     const [writingMode, setWritingMode] = useState<WritingMode>('type');
     const [isCheckingFlow, setIsCheckingFlow] = useState(false);
-    const [manualHighlightIndex, setManualHighlightIndex] = useState<number | number[] | null>(null);
-    const [manualHighlightRanges, setManualHighlightRanges] = useState<{ start: number; end: number }[] | null>(null);
+    const [manualHighlightIndex, setManualHighlightIndex] = useState<number | number[] | { yellow?: number[]; blue?: number[] } | null>(null);
+    const [manualHighlightRanges, setManualHighlightRanges] = useState<{ start: number; end: number; type?: string; suggestion?: string }[] | null>(null);
     const [showOutlineModal, setShowOutlineModal] = useState(false);
     const [savedOutlines, setSavedOutlines] = useState<OutlineDraft[]>([]);
     const [editorFontSize, setEditorFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
     const [flowBlankIndex, setFlowBlankIndex] = useState<number | null>(null);
     const [revisedSectionsCount, setRevisedSectionsCount] = useState(0);
     const [visitedRevisionSteps, setVisitedRevisionSteps] = useState<Set<string>>(new Set());
-    
+    const [hasCompletedPreRevisionChecks, setHasCompletedPreRevisionChecks] = useState(false);
+    const [welcomeInitialStep, setWelcomeInitialStep] = useState<'entry' | 'initial' | 'offer_help' | 'revise_select' | 'revise_paste'>('entry');
+
     // Body 3 Specific states
     const [showBody3ReasonWarning, setShowBody3ReasonWarning] = useState(false);
     const [showBody3MixChoice, setShowBody3MixChoice] = useState(false);
@@ -450,7 +452,9 @@ const App: React.FC = () => {
         setTimerCollapsed(false);
         setShowBody3ReasonWarning(false);
         setShowBody3MixChoice(false);
-        setCurrentView('welcome'); // Force return to menu view
+        setHasCompletedPreRevisionChecks(false);
+        setWelcomeInitialStep('entry');
+        setCurrentView('welcome'); 
         stopSpeech();
     }, [draftText]);
 
@@ -535,7 +539,13 @@ const App: React.FC = () => {
     useEffect(() => {
         const currentStep = paragraphContent?.[currentStepIndex];
         const isFlowStep = currentStep?.id === 'flow_check';
+        const isEvidenceChoiceStep = currentStep?.isCheckMoreEvidenceStep || currentStep?.id === 'check_mixed_evidence_final';
+
         if (prevStepIdRef.current === 'flow_check' && !isFlowStep) setDraftText(cleanArrows(draftText));
+        if (prevStepIdRef.current && (prevStepIdRef.current.includes('check_more') || prevStepIdRef.current === 'check_mixed_evidence_final') && !isEvidenceChoiceStep) {
+            setDraftText(cleanArrows(draftText));
+        }
+
         if (isFlowStep && flowBlankIndex !== null) {
             const baseText = cleanArrows(draftText);
             const sentences = getSentences(baseText);
@@ -545,8 +555,23 @@ const App: React.FC = () => {
                 setDraftText(updatedSentences.join(''));
             }
         }
+
+        if (isEvidenceChoiceStep && isRevisionMode) {
+            const baseText = cleanArrows(draftText);
+            const sentences = getSentences(baseText);
+            // Insert indicator arrows before the last sentence (usually conclusion)
+            const insertPos = sentences.length > 0 ? sentences.length - 1 : 0;
+            const updatedSentences = [...sentences];
+            if (updatedSentences[insertPos]) {
+                updatedSentences[insertPos] = `➜➜➜ ${updatedSentences[insertPos]}`;
+            } else {
+                updatedSentences.push("➜➜➜ ");
+            }
+            setDraftText(updatedSentences.join(''));
+        }
+
         prevStepIdRef.current = currentStep?.id || null;
-    }, [flowBlankIndex, currentStepIndex, draftText, paragraphContent]);
+    }, [flowBlankIndex, currentStepIndex, draftText, paragraphContent, isRevisionMode]);
 
     const handleParagraphTypeSelection = (type: ParagraphType) => {
         setPendingParagraphType(type);
@@ -614,13 +639,15 @@ const App: React.FC = () => {
 
     const handleStartRevision = (type: ParagraphType, text: string) => {
         setIsRevisionMode(true);
-        setOriginalTextForRevision(text);
-        setDraftText("➜ " + text);
+        setHasCompletedPreRevisionChecks(false);
+        const normalized = normalizeQuotes(text);
+        setOriginalTextForRevision(normalized);
+        setDraftText("➜ " + normalized);
         setCurrentParagraphType(type);
         
         let steps = content[type].steps;
         if (type === 'body3') {
-            const lower = text.toLowerCase();
+            const lower = normalized.toLowerCase();
             if (lower.includes('argue') || lower.includes('naysayer') || lower.includes('opponent') || lower.includes('misconception')) {
                 steps = counterArgumentSteps;
             } else {
@@ -628,7 +655,11 @@ const App: React.FC = () => {
             }
         }
         setParagraphContent(steps);
-        setCurrentStepIndex(-1); // Overview
+        
+        // Start at the first checking step (Spaces) instead of Overview
+        const firstCheckIdx = steps.findIndex(s => s.id === 'spaces_check');
+        setCurrentStepIndex(firstCheckIdx !== -1 ? firstCheckIdx : -1);
+        
         setWritingMode('type');
         setCurrentView('essay');
     };
@@ -706,7 +737,7 @@ const App: React.FC = () => {
 
     const handleJumpToChecking = () => {
         if (!paragraphContent) return;
-        const checkIdx = paragraphContent.findIndex(s => s.id === 'capitalization_check');
+        const checkIdx = paragraphContent.findIndex(s => s.id === 'spaces_check');
         if (checkIdx >= 0) {
             setCurrentStepIndex(checkIdx);
             setIsCheckingFlow(true);
@@ -716,7 +747,6 @@ const App: React.FC = () => {
     const getHighlightIndices = () => {
         if (manualHighlightIndex !== null) return manualHighlightIndex;
         
-        // NO HIGHLIGHT on initial menu screen
         if (isRevisionMode && currentStepIndex === -1) return null;
 
         if (isRevisionMode && currentStepIndex >= 0 && paragraphContent) {
@@ -726,6 +756,13 @@ const App: React.FC = () => {
             const arrowIdx = sentences.findIndex(s => s.includes('➜'));
             if (arrowIdx === -1) return 0; 
 
+            const step = paragraphContent[currentStepIndex];
+
+            // Specific highlight for evidence choices in revision mode: highlight the indicator arrow pos
+            if (step.isCheckMoreEvidenceStep || step.id === 'check_mixed_evidence_final') {
+                return arrowIdx;
+            }
+
             let endOfPara = arrowIdx;
             while (endOfPara < sentences.length - 1) {
                 const nextS = sentences[endOfPara + 1];
@@ -733,7 +770,10 @@ const App: React.FC = () => {
                 endOfPara++;
             }
 
-            const step = paragraphContent[currentStepIndex];
+            // If we're in checking steps during revision mode
+            if (step.id === 'spaces_check' || step.id === 'capitalization_check' || step.id === 'argumentative_check' || step.id === 'flow_check' || step.id === 'repetition_check') {
+                return null; 
+            }
 
             if (currentParagraphType === 'introduction') {
                 if (step.id === 'hook') return arrowIdx;
@@ -754,84 +794,63 @@ const App: React.FC = () => {
             }
 
             if (currentParagraphType?.startsWith('body')) {
-                // Topic Sentence is always the first sentence after the arrow
                 if (step.id === 'topic_sentence') return arrowIdx;
-                // Ending is always the last sentence of the para
                 if (step.stepType === 'conclusion') return endOfPara;
 
-                // For evidence and analysis, we work with the "middle" sentences
                 const baseOffset = arrowIdx + 1;
                 const middleSentences = sentences.slice(baseOffset, endOfPara);
+                const isEv = identifyEvidenceSentences(middleSentences);
                 
-                // Classify each middle sentence as Evidence (EV) or Analysis (AN)
-                const sentenceNatures = middleSentences.map(s => isEvidenceSentence(s) ? 'EV' : 'AN');
+                const evidenceBlocks: number[][] = [];
+                let currentBlock: number[] = [];
                 
-                // Rule: group consecutive EV sentences into Blocks
-                const evBlocks: number[][] = [];
-                let currentEvBlock: number[] = [];
-                for (let i = 0; i < sentenceNatures.length; i++) {
-                    if (sentenceNatures[i] === 'EV') {
-                        currentEvBlock.push(i + baseOffset);
+                for (let i = 0; i < isEv.length; i++) {
+                    if (isEv[i]) {
+                        currentBlock.push(i + baseOffset);
                     } else {
-                        if (currentEvBlock.length > 0) {
-                            evBlocks.push(currentEvBlock);
-                            currentEvBlock = [];
+                        if (currentBlock.length > 0) {
+                            evidenceBlocks.push(currentBlock);
+                            currentBlock = [];
                         }
                     }
                 }
-                if (currentEvBlock.length > 0) evBlocks.push(currentEvBlock);
+                if (currentBlock.length > 0) evidenceBlocks.push(currentBlock);
 
-                // Determine if the current step is Evidence or Analysis
+                const analysisBlocks: number[][] = [];
+                let currentAnaBlock: number[] = [];
+                const firstEvIdx = isEv.indexOf(true);
+                const actualFirstEvStart = firstEvIdx === -1 ? isEv.length : firstEvIdx;
+                for (let i = 0; i < actualFirstEvStart; i++) currentAnaBlock.push(i + baseOffset);
+
                 const evMatch = step.id.match(/evidence_?(?:counter)?_?(?:forced|(\d+))?/i);
                 const anaMatch = step.id.match(/(?:analyze|rebuttal|rebut|rebuttal_forced)_?(?:forced|(\d+))?/i);
 
                 if (evMatch) {
                     const num = parseInt(evMatch[1] || "1");
-                    // Return the corresponding block of consecutive evidence sentences
-                    return evBlocks[num - 1] || null;
+                    return evidenceBlocks[num - 1] || null;
                 }
 
                 if (anaMatch) {
                     const num = parseInt(anaMatch[1] || "1");
-                    const result: number[] = [];
-                    
-                    // Fallback: If no evidence is detected at all, highlight all middle sentences for Analysis 1
-                    if (num === 1 && evBlocks.length === 0) {
-                        for(let i = 0; i < sentenceNatures.length; i++) {
-                            result.push(i + baseOffset);
-                        }
+                    const startEv = evidenceBlocks[num - 1];
+                    if (startEv) {
+                        const startAnaIdx = startEv[startEv.length - 1] + 1;
+                        const nextEv = evidenceBlocks[num];
+                        const endAnaIdx = nextEv ? nextEv[0] : endOfPara;
+                        const result = [];
+                        for (let i = startAnaIdx; i < endAnaIdx; i++) result.push(i);
                         return result.length > 0 ? result : null;
-                    }
-
-                    // Special Rule: "Analysis 1" includes any "fluff" AN sentences BEFORE the first Evidence block
-                    if (num === 1) {
-                        for(let i = 0; i < sentenceNatures.length; i++) {
-                            if (sentenceNatures[i] === 'EV') break;
-                            result.push(i + baseOffset);
-                        }
-                    }
-                    
-                    // Rule: Highlight all non-evidence sentences that come AFTER Evidence Block N 
-                    // and BEFORE Evidence Block N+1
-                    const startEvBlock = evBlocks[num - 1];
-                    if (startEvBlock) {
-                        const startIndexInMiddle = startEvBlock[startEvBlock.length - 1] - baseOffset + 1;
-                        const nextEvBlock = evBlocks[num];
-                        const endIndexInMiddle = nextEvBlock ? nextEvBlock[0] - baseOffset : sentenceNatures.length;
-                        
-                        for (let i = startIndexInMiddle; i < endIndexInMiddle; i++) {
-                            if (sentenceNatures[i] === 'AN') {
-                                result.push(i + baseOffset);
-                            }
-                        }
-                    }
-                    
-                    return result.length > 0 ? result : null;
+                    } 
+                    if (num === 1 && currentAnaBlock.length > 0) return currentAnaBlock;
                 }
             }
             return arrowIdx;
         }
         return null;
+    };
+
+    const getHighlightIndicesBySentence = () => {
+        return getHighlightIndices();
     };
 
     const getDynamicParagraphTitle = () => {
@@ -984,6 +1003,50 @@ const App: React.FC = () => {
         }
     };
 
+    const handleStepAdvancement = () => {
+        handleRevisionsChecked();
+        const nextIdx = currentStepIndex + 1;
+        
+        if (isRevisionMode && !hasCompletedPreRevisionChecks) {
+            if (nextIdx < paragraphContent!.length) {
+                const currentStep = paragraphContent![currentStepIndex];
+                if (currentStep.id === 'argumentative_check') {
+                   setHasCompletedPreRevisionChecks(true);
+                   setCurrentStepIndex(-1); // Overview
+                   return;
+                }
+                if (currentStep.id === 'capitalization_check') {
+                   const argIdx = paragraphContent!.findIndex(s => s.id === 'argumentative_check');
+                   setCurrentStepIndex(argIdx);
+                   return;
+                }
+                setCurrentStepIndex(nextIdx);
+            } else {
+                setHasCompletedPreRevisionChecks(true);
+                setCurrentStepIndex(-1);
+            }
+        } else {
+            setCurrentStepIndex(nextIdx);
+        }
+    };
+
+    const handleGuidancePrevious = () => {
+        if (isRevisionMode && !hasCompletedPreRevisionChecks) {
+            const firstCheckIdx = paragraphContent?.findIndex(s => s.id === 'spaces_check') ?? -1;
+            if (currentStepIndex === firstCheckIdx) {
+                // Return to paste screen
+                setWelcomeInitialStep('revise_paste');
+                setCurrentView('welcome');
+            } else {
+                setCurrentStepIndex(currentStepIndex - 1);
+            }
+        } else {
+            if (currentStepIndex > 0) setCurrentStepIndex(currentStepIndex - 1);
+            else if (currentStepIndex === 0 && isRevisionMode) setCurrentStepIndex(-1);
+            else resetState();
+        }
+    };
+
     return (
         <div className="flex flex-col h-screen bg-slate-100 overflow-hidden relative">
             <DraftHistoryModal isOpen={showHistoryModal} onClose={() => setShowHistoryModal(false)} drafts={savedDrafts} />
@@ -1006,7 +1069,7 @@ const App: React.FC = () => {
                     </div>
                 </div>
             )}
-            {currentView === 'welcome' && <WelcomeScreen onNavigate={(view) => setCurrentView(view)} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} onStartRevision={handleStartRevision} />}
+            {currentView === 'welcome' && <WelcomeScreen onNavigate={(view) => setCurrentView(view)} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} onStartRevision={handleStartRevision} initialStep={welcomeInitialStep} initialSelectedType={pendingParagraphType} />}
             {currentView === 'outline' && <OutlineBuilder onBack={() => setCurrentView('welcome')} onComplete={() => setCurrentView('essay')} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} />}
             {currentView === 'essay' && (
                 <div className="flex-grow flex flex-col h-full overflow-hidden">
@@ -1020,7 +1083,7 @@ const App: React.FC = () => {
                                 <div className="flex justify-center"><div className="w-full sm:w-1/3"><ParagraphButton type="conclusion" /></div></div>
                             </div>
                             <div className="pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-4xl pb-12 px-4">
-                                <button onClick={() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
+                                <button onClick = {() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
                                 <button onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Outlines</button>
                                 <button onClick={() => setShowHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Drafts</button>
                             </div>
@@ -1116,7 +1179,7 @@ const App: React.FC = () => {
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">{content[currentParagraphType].initialQuestion?.prompt || "Setting up your paragraph..."}</p>
                                     <div className="space-y-4">
                                         {content[currentParagraphType].initialQuestion?.options.map(o => {
-                                            const isChallenge = o.key === 'counter';
+                                            const isChallenge = currentParagraphType === 'body3' ? o.key === 'reason' : o.key === 'counter';
                                             return (
                                                 <button 
                                                     key={o.key} 
@@ -1139,8 +1202,8 @@ const App: React.FC = () => {
                                         <GuidancePanel 
                                             step={currentStepIndex === -1 ? null : paragraphContent[currentStepIndex]} 
                                             paragraphTitle={getDynamicParagraphTitle()} 
-                                            onNextStep={() => { handleRevisionsChecked(); setCurrentStepIndex(currentStepIndex + 1); }} 
-                                            onPreviousStep={() => { if (currentStepIndex > 0) setCurrentStepIndex(currentStepIndex - 1); else if (currentStepIndex === 0 && isRevisionMode) setCurrentStepIndex(-1); else resetState(); }} 
+                                            onNextStep={handleStepAdvancement} 
+                                            onPreviousStep={handleGuidancePrevious} 
                                             isFirstStep={currentStepIndex === 0} 
                                             isLastStep={currentStepIndex === paragraphContent.length - 1} 
                                             onFinish={handleFinishWriting} 
@@ -1150,11 +1213,11 @@ const App: React.FC = () => {
                                             onHighlightSentence={setManualHighlightIndex} 
                                             onHighlightRanges={setManualHighlightRanges} 
                                             draftText={draftText} 
-                                            onForceNextStep={() => { handleRevisionsChecked(); setCurrentStepIndex(currentStepIndex + 1); }} 
+                                            onForceNextStep={handleStepAdvancement} 
                                             writingMode={writingMode} 
                                             onSetPunctuationError={() => {}} 
                                             isRevisionMode={isRevisionMode} 
-                                            onRevisionStepSelect={setCurrentStepIndex} 
+                                            onRevisionStepSelect={(idx) => { setHasCompletedPreRevisionChecks(true); setCurrentStepIndex(idx); }} 
                                             revisionSteps={paragraphContent} 
                                             fontSize={editorFontSize} 
                                             onMixedEvidenceChoice={handleMixedEvidenceChoice} 
@@ -1163,12 +1226,12 @@ const App: React.FC = () => {
                                             onForceCounterDecision={handleForceCounterDecision} 
                                             onFlowBlankIndexChange={setFlowBlankIndex} 
                                             onJumpToChecking={handleJumpToChecking} 
-                                            onBackToRevisionMenu={() => { handleRevisionsChecked(); setCurrentStepIndex(-1); }} 
+                                            onBackToRevisionMenu={() => { handleRevisionsChecked(); setHasCompletedPreRevisionChecks(true); setCurrentStepIndex(-1); }} 
                                             onRevisionsChecked={handleRevisionsChecked}
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full">
-                                        <DraftPanel draftText={draftText} onDraftChange={setDraftText} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => setShowOutlineModal(true)} onReportIssue={() => {}} onSaveOnly={handleSaveOnly} onSaveAndMenu={handleSaveAndMenu} highlightedSentenceIndexes={getHighlightIndices()} highlightedRanges={manualHighlightRanges} writingMode={writingMode} isRevisionMode={isRevisionMode} onFontSizeChange={setEditorFontSize} showFlowBlankIndex={flowBlankIndex} />
+                                        <DraftPanel draftText={draftText} onDraftChange={setDraftText} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => setShowOutlineModal(true)} onReportIssue={() => {}} onSaveOnly={handleSaveOnly} onSaveAndMenu={handleSaveAndMenu} highlightedSentenceIndexes={getHighlightIndicesBySentence()} highlightedRanges={manualHighlightRanges} writingMode={writingMode} isRevisionMode={isRevisionMode} onFontSizeChange={setEditorFontSize} showFlowBlankIndex={flowBlankIndex} />
                                     </div>
                                 </div>
                             </div>

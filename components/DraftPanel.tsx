@@ -19,7 +19,7 @@ interface DraftPanelProps {
   onReportIssue: () => void;
   onSaveOnly: () => void;
   onSaveAndMenu: () => void; 
-  highlightedSentenceIndexes?: number | number[] | null; 
+  highlightedSentenceIndexes?: number | number[] | { yellow?: number[]; blue?: number[] } | null; 
   highlightedRanges?: HighlightRange[] | null;
   writingMode: WritingMode;
   isRevisionMode?: boolean;
@@ -46,7 +46,6 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
   const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
   const [fontFamily, setFontFamily] = useState<'sans' | 'serif'>('sans');
-  const [activeSuggestion, setActiveSuggestion] = useState<{ text: string; x: number; y: number } | null>(null);
   const [showSavedToast, setShowSavedToast] = useState(false);
 
   // Browser Speech States
@@ -78,7 +77,12 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       return () => observer.disconnect();
   }, []);
 
-  const handleScroll = () => updateBackdropSize();
+  const handleScroll = () => {
+    if (textareaRef.current && backdropRef.current) {
+        backdropRef.current.scrollTop = textareaRef.current.scrollTop;
+        backdropRef.current.scrollLeft = textareaRef.current.scrollLeft;
+    }
+  };
 
   const handleFontSizeChange = (size: 'sm' | 'base' | 'lg' | 'xl') => {
       setFontSize(size);
@@ -97,17 +101,13 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       setTimeout(() => setShowSavedToast(false), 2000);
   };
 
-  // --- Speech Logic ---
   const handlePlayAudio = () => {
       if (speechStatus === 'paused') {
           resumeBrowserSpeech();
           setSpeechStatus('speaking');
           return;
       }
-
       let textToRead = "";
-      
-      // 1. Check for manual user selection in textarea
       const textarea = textareaRef.current;
       if (textarea) {
           const selectionStart = textarea.selectionStart;
@@ -116,27 +116,17 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
               textToRead = textarea.value.substring(selectionStart, selectionEnd);
           }
       }
-
-      // 2. If no selection, check for revision mode context
       if (!textToRead) {
           if (isRevisionMode && highlightedSentenceIndexes !== null && highlightedSentenceIndexes !== undefined) {
               const sentences = getSentences(draftText);
-              const indices = Array.isArray(highlightedSentenceIndexes) 
-                  ? highlightedSentenceIndexes 
-                  : [highlightedSentenceIndexes];
-              
-              textToRead = indices
-                  .map(idx => sentences[idx])
-                  .filter(s => !!s)
-                  .join(" ");
+              let indices: number[] = [];
+              if (Array.isArray(highlightedSentenceIndexes)) indices = highlightedSentenceIndexes;
+              else if (typeof highlightedSentenceIndexes === 'number') indices = [highlightedSentenceIndexes];
+              else indices = [...(highlightedSentenceIndexes.yellow || []), ...(highlightedSentenceIndexes.blue || [])];
+              textToRead = indices.map(idx => sentences[idx]).filter(s => !!s).join(" ");
           }
       }
-
-      // 3. Fallback to full text
-      if (!textToRead) {
-          textToRead = cleanArrows(draftText);
-      }
-
+      if (!textToRead) textToRead = cleanArrows(draftText);
       if (textToRead.trim()) {
           setSpeechStatus('speaking');
           speakBrowserOnly(textToRead, () => setSpeechStatus('idle'));
@@ -158,7 +148,6 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
         const sortedRanges = [...highlightedRanges].sort((a, b) => a.start - b.start);
         const elements: React.ReactNode[] = [];
         let lastIndex = 0;
-        
         sortedRanges.forEach((range, i) => {
             const start = Math.min(range.start, draftText.length);
             const end = Math.min(range.end, draftText.length);
@@ -170,22 +159,10 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                 if (range.type === 'red-highlight') className = "bg-red-200 rounded font-bold shadow-sm";
                 if (range.type === 'blue-highlight') className = "bg-blue-200 rounded font-bold shadow-sm";
                 if (range.type === 'yellow-highlight') className = "bg-yellow-200 rounded font-bold shadow-sm";
-                
                 elements.push(
                     <span 
                         key={`highlight-${i}`} 
-                        className={`${className} cursor-help transition-all relative group`}
-                        onMouseEnter={(e) => {
-                            if (range.suggestion) {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setActiveSuggestion({
-                                    text: range.suggestion,
-                                    x: rect.left,
-                                    y: rect.top - 10
-                                });
-                            }
-                        }}
-                        onMouseLeave={() => setActiveSuggestion(null)}
+                        className={`${className} transition-all`}
                     >
                         {draftText.slice(start, end)}
                     </span>
@@ -202,26 +179,34 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
     if (highlightedSentenceIndexes === undefined || highlightedSentenceIndexes === null) {
       return <span>{draftText}</span>;
     }
-
     const sentences = getSentences(draftText);
-    const indices = Array.isArray(highlightedSentenceIndexes) ? highlightedSentenceIndexes : [highlightedSentenceIndexes];
-    
+    let yellowIndices: number[] = [];
+    let blueIndices: number[] = [];
+    if (Array.isArray(highlightedSentenceIndexes)) yellowIndices = highlightedSentenceIndexes;
+    else if (typeof highlightedSentenceIndexes === 'number') yellowIndices = [highlightedSentenceIndexes];
+    else {
+        yellowIndices = highlightedSentenceIndexes.yellow || [];
+        blueIndices = highlightedSentenceIndexes.blue || [];
+    }
     if (sentences.length === 0) {
-        const isSelected = indices.includes(0);
+        const isSelected = yellowIndices.includes(0) || blueIndices.includes(0);
         return <span className={isSelected ? "bg-yellow-200 inline-block min-w-[10px] h-[1.2em] opacity-50" : ""}>&nbsp;</span>;
     }
-    
     return (
       <>
         {sentences.map((sent, i) => {
-          const isHighlighted = indices.includes(i);
+          const isYellow = yellowIndices.includes(i);
+          const isBlue = blueIndices.includes(i);
           const arrowMatch = sent.match(/^(➜\s?)/);
           const arrowPart = arrowMatch ? arrowMatch[1] : '';
           const restOfSent = sent.slice(arrowPart.length);
+          let bgColor = "";
+          if (isYellow) bgColor = "bg-yellow-200";
+          else if (isBlue) bgColor = "bg-blue-100";
           return (
             <React.Fragment key={i}>
               {arrowPart && <span className="font-black text-indigo-600 animate-pulse select-none inline-block">{arrowPart}</span>}
-              <span className={isHighlighted ? "bg-yellow-200" : ""}>{restOfSent}</span>
+              <span className={bgColor}>{restOfSent}</span>
             </React.Fragment>
           );
         })}
@@ -251,16 +236,25 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
   const getFontFamilyValue = (font: string) => font === 'serif' ? 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif' : 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
 
+  // Fix: Removed !important from CSS properties as it causes type errors in React's CSSProperties type.
   const commonStyles: React.CSSProperties = {
       fontFamily: getFontFamilyValue(fontFamily),
       fontSize: getFontSizeValue(fontSize),
       lineHeight: getLineHeightValue(fontSize),
       padding: '1.5rem', 
-      letterSpacing: 'normal',
+      letterSpacing: '0px', 
       wordWrap: 'break-word',
+      overflowWrap: 'break-word',
       whiteSpace: 'pre-wrap',
       overflowY: 'scroll', 
       scrollbarGutter: 'stable', 
+      border: 'none',
+      boxSizing: 'border-box',
+      textAlign: 'left',
+      textRendering: 'optimizeLegibility',
+      fontVariantLigatures: 'none',
+      WebkitFontSmoothing: 'antialiased',
+      MozOsxFontSmoothing: 'grayscale'
   };
 
   return (
@@ -284,7 +278,6 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
             )}
         </div>
 
-        {/* --- Read Aloud Controls --- */}
         <div className="flex items-center gap-1 bg-indigo-50 border border-indigo-100 p-1 rounded-xl shadow-sm">
             <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest px-2 hidden md:block">Listen to writing</span>
             {speechStatus === 'speaking' ? (
@@ -346,15 +339,6 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                 placeholder="Start typing your paragraph here..."
               />
             </div>
-            {activeSuggestion && (
-                <div 
-                    className="fixed z-[300] bg-slate-800 text-white text-xs p-3 rounded-lg shadow-2xl max-w-[200px] animate-fadeIn border border-slate-700 pointer-events-none"
-                    style={{ left: activeSuggestion.x, top: activeSuggestion.y, transform: 'translateY(-100%)' }}
-                >
-                    {activeSuggestion.text}
-                    <div className="absolute top-full left-4 border-8 border-transparent border-t-slate-800" />
-                </div>
-            )}
           </div>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center overflow-y-auto">
@@ -362,7 +346,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-16 h-16 text-indigo-600"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" /></svg>
             </div>
             <h3 className="text-2xl font-bold text-slate-800 mb-2">Writing in your notebook?</h3>
-            <p className="text-slate-600 text-lg max-w-sm">Use this screen to see guidance and sentence starters while you write on paper.</p>
+            <p className="text-slate-600 text-lg max-sm:max-w-xs">Use this screen to see guidance and sentence starters while you write on paper.</p>
           </div>
         )}
       </div>

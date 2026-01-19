@@ -278,21 +278,20 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
         const essayComps = ['topic', 'claim', 'reason', 'thesis', 'someone', 'word', 'number'];
         const descriptivePlaceholders = ['idea', 'detail', 'similar idea', 'flaw', 'restate key point from quote'];
         
-        const isDescriptive = descriptivePlaceholders.includes(lower);
-        
         // INTERACTIVITY DISABLED inside popups to prevent height issues
-        const shouldInteractive = !isNested && !!definition && (!essayComps.includes(lower) || isPlaceholder || isDescriptive);
+        const shouldInteractive = !isNested && !!definition && (!essayComps.includes(lower) || isPlaceholder || descriptivePlaceholders.includes(lower));
 
         if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) { 
              const isActive = activeWordIndex === index;
-             const isItalic = isPlaceholder || isDescriptive;
+             // ONLY pulse and italicize if it was explicitly marked as a placeholder in the source text
+             const isStyleablePlaceholder = isPlaceholder;
              
              return (
                  <span key={index} className="relative inline-block">
                      <button
                         type="button"
                         onClick={(e) => toggleDefinition(index, e)}
-                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isItalic ? 'animate-pulse' : ''} ${isActive ? `bg-indigo-100 text-indigo-800 border-indigo-500` : `text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400`} ${isItalic ? 'italic' : ''}`}
+                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isStyleablePlaceholder ? 'animate-pulse' : ''} ${isActive ? `bg-indigo-100 text-indigo-800 border-indigo-500` : `text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400`} ${isStyleablePlaceholder ? 'italic' : ''}`}
                         aria-label={`Define ${displayWord}`}
                         title="Click for definition"
                      >
