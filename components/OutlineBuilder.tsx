@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { WritingMode, OutlineDraft, OutlineRow } from '../types';
+import { WritingMode, OutlineDraft, OutlineRow, OutlineEvidence } from '../types';
 import { saveOutline } from '../services/draftService';
 
 interface OutlineBuilderProps {
@@ -17,7 +17,7 @@ const AutoResizeTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElem
             ref.current.style.height = ref.current.scrollHeight + 'px';
         }
     }, [props.value]);
-    return <textarea {...props} ref={ref} rows={3} className={`resize-none overflow-hidden ${props.className}`} />;
+    return <textarea {...props} ref={ref} rows={2} className={`resize-none overflow-hidden ${props.className}`} />;
 };
 
 const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onViewDrafts, onViewOutlines }) => {
@@ -25,16 +25,46 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     const [step, setStep] = useState(0); 
     const [topic, setTopic] = useState('');
     const [thesis, setThesis] = useState('');
-    const [body3Type, setBody3Type] = useState<'counter' | 'reason' | null>(null);
     const [outlineId, setOutlineId] = useState<number>(0);
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
     const [isDirty, setIsDirty] = useState(false);
     const [showExitWarning, setShowExitWarning] = useState(false);
     
+    // Soft checklist blocking state
+    const [hasWarnedChecklist, setHasWarnedChecklist] = useState(false);
+    const [showChecklistTooltip, setShowChecklistTooltip] = useState(false);
+
     const [rows, setRows] = useState<OutlineRow[]>([
-        { section: 'Body Paragraph 1', claim: '', evidence1: '', citation1: '', evidence2: '', citation2: '', evidence3: '', citation3: '', analysis: '' },
-        { section: 'Body Paragraph 2', claim: '', evidence1: '', citation1: '', evidence2: '', citation2: '', evidence3: '', citation3: '', analysis: '' },
-        { section: 'Body Paragraph 3', claim: '', evidence1: '', citation1: '', evidence2: '', citation2: '', evidence3: '', citation3: '', analysis: '' },
+        { 
+            section: 'Body Paragraph 1', 
+            type: 'standard', 
+            topic: '', 
+            evidenceLines: [
+                { cite: '', quote: '' },
+                { cite: '', quote: '' }
+            ], 
+            analysis: '' 
+        },
+        { 
+            section: 'Body Paragraph 2', 
+            type: 'standard', 
+            topic: '', 
+            evidenceLines: [
+                { cite: '', quote: '' },
+                { cite: '', quote: '' }
+            ], 
+            analysis: '' 
+        },
+        { 
+            section: 'Body Paragraph 3', 
+            type: 'counter', 
+            topic: '', 
+            evidenceLines: [
+                { cite: '', quote: '', isOtherSide: true },
+                { cite: '', quote: '', isOtherSide: true }
+            ], 
+            analysis: '' 
+        },
     ]);
 
     const thesisCheckItems = [
@@ -48,19 +78,16 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     const [thesisChecks, setThesisChecks] = useState<Record<string, boolean>>({
         answer: false, clear: false, reasons: false, concise: false, revised: false
     });
-    const [showThesisAlert, setShowThesisAlert] = useState(false);
     const [showEvidenceAlert, setShowEvidenceAlert] = useState(false);
-    const [showThirdReasonWarning, setShowThirdReasonWarning] = useState(false);
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-    // Warn before closing tab if there are unsaved changes in the outline
     useEffect(() => {
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
             if (isDirty) {
                 e.preventDefault();
-                e.returnValue = ''; // Standard for Chrome/Firefox
-                return ''; // Standard for older browsers
+                e.returnValue = '';
+                return '';
             }
         };
         window.addEventListener('beforeunload', handleBeforeUnload);
@@ -83,8 +110,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
             id: currentId,
             topic: topic || "Untitled Outline",
             thesis,
-            rows,
-            body3Type: body3Type || undefined
+            rows
         };
         saveOutline(outlineToSave);
         setIsDirty(false);
@@ -100,16 +126,22 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     const handleNext = () => {
         saveCurrentState();
         if (step === 1) { 
-            const allChecked = thesisCheckItems.every(item => thesisChecks[item.key]);
-            if (!allChecked && !showThesisAlert) {
-                setShowThesisAlert(true);
-                return; 
+            const checkedCount = Object.values(thesisChecks).filter(v => v).length;
+            const allChecked = checkedCount === thesisCheckItems.length;
+            const someChecked = checkedCount > 0;
+
+            if (someChecked && !allChecked && !hasWarnedChecklist) {
+                setHasWarnedChecklist(true);
+                setShowChecklistTooltip(true);
+                setTimeout(() => setShowChecklistTooltip(false), 4000);
+                return;
             }
-            setShowThesisAlert(false);
+            
+            setShowChecklistTooltip(false);
             setStep(step + 1);
         } else if (step === 2) { 
             const allText = rows.map(r => 
-                [r.evidence1, r.citation1, r.evidence2, r.citation2, r.evidence3, r.citation3].join(" ")
+                r.evidenceLines.map(el => el.cite).join(" ")
             ).join(" ");
             
             const foundTexts = new Set();
@@ -129,23 +161,64 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         }
     };
 
-    const handleRowChange = (index: number, field: keyof OutlineRow, value: string) => {
+    const handleTopicChange = (rowIndex: number, value: string) => {
         const newRows = [...rows];
-        newRows[index] = { ...newRows[index], [field]: value };
+        newRows[rowIndex].topic = value;
+        setRows(newRows);
+        setIsDirty(true);
+    };
+
+    const handleEvidenceChange = (rowIndex: number, evidenceIndex: number, field: keyof OutlineEvidence, value: string) => {
+        const newRows = [...rows];
+        newRows[rowIndex].evidenceLines[evidenceIndex] = {
+            ...newRows[rowIndex].evidenceLines[evidenceIndex],
+            [field]: value
+        };
         setRows(newRows);
         setIsDirty(true);
         setShowEvidenceAlert(false);
     };
 
-    const handleBody3Selection = (type: 'counter' | 'reason') => {
-        if (type === 'reason') setShowThirdReasonWarning(true);
-        else setBody3Type('counter');
+    const addEvidenceLine = (rowIndex: number) => {
+        const newRows = [...rows];
+        newRows[rowIndex].evidenceLines.push({ cite: '', quote: '' });
+        setRows(newRows);
         setIsDirty(true);
     };
 
-    const confirmThirdReason = () => {
-        setBody3Type('reason');
-        setShowThirdReasonWarning(false);
+    const handleAnalysisChange = (rowIndex: number, value: string) => {
+        const newRows = [...rows];
+        newRows[rowIndex].analysis = value;
+        setRows(newRows);
+        setIsDirty(true);
+    };
+
+    const changeParagraphType = (rowIndex: number, newType: 'standard' | 'mixed' | 'counter' | 'reason') => {
+        const newRows = [...rows];
+        newRows[rowIndex].type = newType;
+        
+        // Custom setup for mixed/counter
+        if (newType === 'mixed') {
+            newRows[rowIndex].evidenceLines = [
+                { cite: '', quote: '', isOtherSide: true },
+                { cite: '', quote: '' },
+                { cite: '', quote: '' }
+            ];
+        } else if (newType === 'counter') {
+            newRows[rowIndex].evidenceLines = [
+                { cite: '', quote: '', isOtherSide: true },
+                { cite: '', quote: '', isOtherSide: true }
+            ];
+        } else {
+            // Revert to standard count
+            newRows[rowIndex].evidenceLines = [
+                { cite: '', quote: '' },
+                { cite: '', quote: '' }
+            ];
+        }
+
+        setRows(newRows);
+        setIsDirty(true);
     };
 
     const handleExitClick = () => {
@@ -232,9 +305,9 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
     return (
         <div ref={scrollContainerRef} className="fixed inset-0 bg-slate-100 overflow-y-auto scroll-smooth">
-            <div className="min-h-screen p-4 flex justify-center items-start pb-20 w-full">
-                <div className="max-w-3xl w-full mt-4 space-y-8 relative">
-                    <div className="sticky top-0 z-50 bg-slate-100/95 backdrop-blur-sm py-2 rounded-lg border-b border-slate-200 shadow-sm flex justify-between items-center transition-all mb-4">
+            <div className={`min-h-screen p-4 flex justify-center items-start pb-20 w-full`}>
+                <div className={`${step >= 2 ? 'max-w-[98%]' : 'max-w-3xl'} w-full mt-4 space-y-8 relative`}>
+                    <div className="sticky top-0 z-50 bg-slate-100/95 backdrop-blur-sm py-2 rounded-lg border-b border-slate-200 shadow-sm flex justify-between items-center transition-all mb-4 px-4">
                         <button onClick={handleExitClick} className="text-slate-500 font-bold hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-200 transition-colors">← Back to Menu</button>
                         <div className="flex items-center gap-3">
                              <button onClick={onViewOutlines} className="text-sm bg-indigo-50 text-indigo-700 px-3 py-2 rounded-lg hover:bg-indigo-100 transition-colors font-medium">View Outlines</button>
@@ -244,7 +317,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                         </div>
                     </div>
 
-                    <div className="bg-white rounded-lg shadow-xl p-8 animate-fadeIn">
+                    <div className={`${step >= 2 ? 'max-w-3xl mx-auto' : ''} bg-white rounded-lg shadow-xl p-8 animate-fadeIn`}>
                         <h2 className="text-2xl font-bold text-slate-800 mb-4">Step 1: The Topic</h2>
                         <input type="text" className="w-full border-2 border-slate-300 rounded-lg p-4 text-lg focus:border-indigo-500 outline-none" placeholder="e.g., Should schools require uniforms?" value={topic} onChange={e => { setTopic(e.target.value); setIsDirty(true); }} />
                         {step === 0 && (
@@ -255,10 +328,10 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     </div>
 
                     {step >= 1 && (
-                        <div className="bg-white rounded-lg shadow-xl p-8 animate-fadeIn">
+                        <div className={`${step >= 2 ? 'max-w-3xl mx-auto' : ''} bg-white rounded-lg shadow-xl p-8 animate-fadeIn`}>
                             <h2 className="text-2xl font-bold text-slate-800 mb-4">Step 2: Thesis Statement</h2>
-                            <textarea className="w-full border-2 border-slate-300 rounded-lg p-4 text-lg focus:border-indigo-500 outline-none h-32 mb-6" placeholder="Your thesis statement..." value={thesis} onChange={e => { setThesis(e.target.value); setShowThesisAlert(false); setIsDirty(true); }} />
-                            <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-100">
+                            <textarea className="w-full border-2 border-slate-300 rounded-lg p-4 text-lg focus:border-indigo-500 outline-none h-32 mb-6" placeholder="Your thesis statement..." value={thesis} onChange={e => { setThesis(e.target.value); setIsDirty(true); }} />
+                            <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-100 relative">
                                 <h4 className="font-bold text-indigo-900 mb-3">Checklist:</h4>
                                 <div className="space-y-3">
                                     {thesisCheckItems.map(item => (
@@ -266,15 +339,20 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                             <input 
                                                 type="checkbox" 
                                                 checked={thesisChecks[item.key]} 
-                                                onChange={e => setThesisChecks(prev => ({ ...prev, [item.key]: e.target.checked }))} 
+                                                onChange={e => { setThesisChecks(prev => ({ ...prev, [item.key]: e.target.checked })); setHasWarnedChecklist(false); }} 
                                                 className="w-5 h-5 text-indigo-600 rounded mt-0.5 flex-shrink-0 cursor-pointer" 
                                             />
                                             <span className="text-slate-700 leading-snug group-hover:text-indigo-900 transition-colors">{item.label}</span>
                                         </label>
                                     ))}
                                 </div>
+                                {showChecklistTooltip && (
+                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-4 w-64 bg-red-600 text-white text-sm font-bold p-3 rounded shadow-xl z-[60] animate-bounce">
+                                        Make sure you did everything on the checklist!
+                                        <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-red-600" />
+                                    </div>
+                                )}
                             </div>
-                            {showThesisAlert && <p className="text-red-600 font-bold mt-4 text-center">Please check all items before continuing.</p>}
                             {step === 1 && (
                                 <div className="mt-6 text-right">
                                     <button onClick={handleNext} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 transition-colors shadow-md">Next: Outline</button>
@@ -284,52 +362,129 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     )}
 
                     {step >= 2 && (
-                        <div className="bg-white rounded-lg shadow-xl p-8 animate-fadeIn pb-12">
-                            <h2 className="text-2xl font-bold text-slate-800 mb-4">Step 3: Mini Outline</h2>
-                            <div className="space-y-6">
+                        <div className="bg-white rounded-[2rem] shadow-2xl p-4 sm:p-10 animate-fadeIn pb-12">
+                            <div className="flex justify-between items-end mb-8 border-b-2 border-slate-100 pb-4">
+                                <h2 className="text-3xl font-black text-indigo-900 tracking-tight">Step 3: Mini Outline</h2>
+                                <span className="text-xs text-slate-500 font-bold uppercase tracking-widest bg-slate-100 px-3 py-1 rounded-full">* means required</span>
+                            </div>
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
                                 {rows.map((row, idx) => {
-                                    if (idx === 2 && !body3Type) {
-                                        return (
-                                            <div key={idx} className="bg-slate-50 p-6 rounded-lg border border-slate-200 text-center animate-fadeIn">
-                                                <h3 className="font-bold text-indigo-700 mb-4 text-xl text-slate-900">Body Paragraph 3</h3>
-                                                <div className="flex gap-4 justify-center">
-                                                    <button onClick={() => handleBody3Selection('counter')} className="bg-white text-slate-700 border-2 border-slate-300 px-6 py-3 rounded-lg font-bold hover:bg-slate-50">Counterargument</button>
-                                                    <button onClick={() => handleBody3Selection('reason')} className="bg-white text-slate-700 border-2 border-slate-300 px-6 py-3 rounded-lg font-bold hover:bg-slate-50">Third Reason</button>
-                                                </div>
-                                            </div>
-                                        );
-                                    }
+                                    const isBP3 = idx === 2;
+                                    const isCounter = row.type === 'counter';
+                                    const isMixed = row.type === 'mixed';
+                                    const reasonNumber = idx + 1;
+                                    
                                     return (
-                                        <div key={idx} className="bg-slate-50 p-6 rounded-lg border border-slate-200 shadow-sm">
-                                            <div className="flex justify-between items-center mb-2">
-                                                <h3 className="font-bold text-indigo-700 text-lg">{row.section}</h3>
-                                                {idx === 2 && <button onClick={() => setBody3Type(null)} className="text-xs text-indigo-600 hover:underline">Change Type</button>}
+                                        <div key={idx} className={`bg-white p-6 rounded-2xl border-2 transition-all h-full flex flex-col shadow-sm hover:shadow-md ${isBP3 ? 'border-amber-200' : 'border-indigo-100'}`}>
+                                            <div className="flex justify-between items-center mb-6">
+                                                <h3 className={`font-black text-lg uppercase tracking-tight ${isBP3 ? 'text-amber-600' : 'text-indigo-700'}`}>{row.section}</h3>
+                                                
+                                                {!isBP3 ? (
+                                                    <div className="flex bg-slate-100 rounded-lg p-1">
+                                                        <button 
+                                                            onClick={() => changeParagraphType(idx, 'standard')}
+                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'standard' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                        >
+                                                            Standard
+                                                        </button>
+                                                        <button 
+                                                            onClick={() => changeParagraphType(idx, 'mixed')}
+                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'mixed' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                        >
+                                                            Mixed
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex bg-slate-100 rounded-lg p-1">
+                                                        <button 
+                                                            onClick={() => changeParagraphType(idx, 'reason')}
+                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'reason' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                        >
+                                                            Reason 3
+                                                        </button>
+                                                        <button 
+                                                            onClick={() => changeParagraphType(idx, 'counter')}
+                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'counter' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                        >
+                                                            Counterargument
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
-                                            <div className="mb-4">
-                                                <AutoResizeTextarea placeholder="Topic/Claim" className="w-full border border-slate-300 rounded p-3" value={row.claim} onChange={e => handleRowChange(idx, 'claim', e.target.value)} />
+
+                                            <div className="mb-8">
+                                                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">
+                                                    {isCounter ? "Counterclaim: other people think...*" : `Reason ${reasonNumber}*`}
+                                                </label>
+                                                <AutoResizeTextarea 
+                                                    placeholder={isCounter ? "State the opposing view..." : `Main reason ${reasonNumber}...`}
+                                                    className="w-full border-2 border-slate-100 rounded-xl p-4 shadow-inner focus:border-indigo-400 focus:ring-0 transition-all outline-none text-lg font-medium" 
+                                                    value={row.topic} 
+                                                    onChange={e => handleTopicChange(idx, e.target.value)} 
+                                                />
                                             </div>
-                                            <div className="space-y-3 mb-4">
-                                                <div className="flex gap-2">
-                                                    <AutoResizeTextarea placeholder="Evidence 1" className="w-[70%] border border-slate-300 rounded p-2 text-sm" value={row.evidence1} onChange={e => handleRowChange(idx, 'evidence1', e.target.value)} />
-                                                    <AutoResizeTextarea placeholder="Cite Text # or Source #" className="w-[30%] border border-slate-300 rounded p-2 text-sm" value={row.citation1} onChange={e => handleRowChange(idx, 'citation1', e.target.value)} />
-                                                </div>
-                                                <div className="flex gap-2">
-                                                    <AutoResizeTextarea placeholder="Evidence 2" className="w-[70%] border border-slate-300 rounded p-2 text-sm" value={row.evidence2} onChange={e => handleRowChange(idx, 'evidence2', e.target.value)} />
-                                                    <AutoResizeTextarea placeholder="Cite Text # or Source #" className="w-[30%] border border-slate-300 rounded p-2 text-sm" value={row.citation2} onChange={e => handleRowChange(idx, 'citation2', e.target.value)} />
-                                                </div>
+
+                                            <div className="space-y-4 mb-8 flex-grow">
+                                                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-1">Evidence & Citations</label>
+                                                {row.evidenceLines.map((ev, evIdx) => {
+                                                    const isOtherSide = ev.isOtherSide || isCounter;
+                                                    const citeLabel = isOtherSide 
+                                                        ? `Cite Text # and Line # for evidence ${evIdx + 1} from the other side*`
+                                                        : `Cite Text # and Line # for Evidence ${evIdx + 1}*`;
+
+                                                    return (
+                                                        <div key={evIdx} className="bg-slate-50 p-4 rounded-xl border border-slate-100 animate-fadeIn">
+                                                            <div className="space-y-2">
+                                                                <div>
+                                                                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">{citeLabel}</label>
+                                                                    <AutoResizeTextarea 
+                                                                        placeholder="Text 1, line 4..." 
+                                                                        className="w-full border border-slate-200 rounded-lg p-3 text-sm focus:border-indigo-300 outline-none shadow-sm" 
+                                                                        value={ev.cite} 
+                                                                        onChange={e => handleEvidenceChange(idx, evIdx, 'cite', e.target.value)} 
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                                
+                                                <button 
+                                                    onClick={() => addEvidenceLine(idx)}
+                                                    className="w-full py-3 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 font-black uppercase tracking-widest hover:border-indigo-300 hover:text-indigo-400 transition-all text-[10px] bg-slate-50/50"
+                                                >
+                                                    + Add more evidence?
+                                                </button>
                                             </div>
-                                            <AutoResizeTextarea placeholder="Analysis Notes" className="w-full border border-slate-300 rounded p-3" value={row.analysis} onChange={e => handleRowChange(idx, 'analysis', e.target.value)} />
+
+                                            <div className="mt-auto pt-6 border-t-2 border-slate-50">
+                                                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">
+                                                    {isCounter ? "Rebuttal Notes: how is the argument wrong or weak? (optional)" : "Analysis Notes (optional)"}
+                                                </label>
+                                                <AutoResizeTextarea 
+                                                    placeholder="Quick notes about your explanation..." 
+                                                    className="w-full border-2 border-slate-100 rounded-xl p-4 shadow-inner focus:border-indigo-400 outline-none transition-all text-base italic" 
+                                                    value={row.analysis} 
+                                                    onChange={e => handleAnalysisChange(idx, e.target.value)} 
+                                                />
+                                            </div>
                                         </div>
                                     );
                                 })}
                             </div>
+
                             {showEvidenceAlert && (
-                                <div className="bg-red-50 border border-red-200 p-4 rounded-lg mt-6 text-red-800 font-bold text-center">
+                                <div className="bg-red-50 border-2 border-red-100 p-6 rounded-2xl mt-12 text-red-800 font-bold text-center max-w-2xl mx-auto shadow-sm animate-bounce">
+                                    <div className="flex items-center justify-center gap-2 mb-1">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
+                                        <span className="uppercase tracking-widest text-xs font-black">Requirements Check</span>
+                                    </div>
                                     Warning: You need evidence from 3 or more texts. <br/> Make sure to cite them: "Text #" or "Source #"
                                 </div>
                             )}
-                            <div className="mt-8 text-right pb-10">
-                                <button onClick={handleNext} className="bg-indigo-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-indigo-700 shadow-md">
+
+                            <div className="mt-16 text-center pb-10 max-w-2xl mx-auto">
+                                <button onClick={handleNext} className="bg-indigo-600 text-white px-12 py-5 rounded-[1.5rem] font-black text-xl hover:bg-indigo-700 shadow-xl shadow-indigo-100 transition-all hover:scale-105 active:scale-95 w-full">
                                     {showEvidenceAlert ? "I fixed it / Continue anyway" : "Finish Outline"}
                                 </button>
                             </div>
@@ -338,27 +493,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                 </div>
 
                 {showExitWarning && (
-                    <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-[100] p-4">
-                        <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 text-center">
-                            <h3 className="text-xl font-bold mb-2 text-slate-900">Unsaved Work</h3>
-                            <p className="mb-6 text-slate-700">Do you want to save your progress before exiting?</p>
-                            <div className="flex flex-col gap-3">
-                                <button onClick={() => { saveCurrentState(); onBack(); }} className="bg-indigo-600 text-white py-3 rounded-lg font-bold hover:bg-indigo-700">Save & Exit</button>
-                                <button onClick={onBack} className="bg-white border-2 border-slate-200 py-3 rounded-lg font-bold hover:bg-slate-50 text-slate-700">Exit Without Saving</button>
-                                <button onClick={() => setShowExitWarning(false)} className="text-slate-500 underline text-sm">Cancel</button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {showThirdReasonWarning && (
-                    <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-[100] p-4">
-                        <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 text-center">
-                            <h3 className="text-xl font-bold mb-4 text-slate-900">Are you sure?</h3>
-                            <p className="mb-6 text-slate-700 leading-relaxed">Only choose "Third Reason" if you have been including counterarguments and rebuttals throughout your other body paragraphs.</p>
-                            <div className="flex flex-col gap-3">
-                                <button onClick={confirmThirdReason} className="bg-indigo-600 text-white py-3 rounded-lg font-bold hover:bg-indigo-700">Yes, I'm sure</button>
-                                <button onClick={() => setShowThirdReasonWarning(false)} className="bg-white border border-slate-300 py-3 rounded-lg font-bold hover:bg-slate-50 text-slate-700">Cancel</button>
+                    <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex justify-center items-center z-[100] p-4">
+                        <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md p-10 text-center">
+                            <h3 className="text-2xl font-black text-indigo-900 mb-2">Unsaved Work</h3>
+                            <p className="mb-8 text-slate-600 font-bold">Do you want to save your progress before exiting?</p>
+                            <div className="flex flex-col gap-4">
+                                <button onClick={() => { saveCurrentState(); onBack(); }} className="bg-indigo-600 text-white py-4 rounded-xl font-black hover:bg-indigo-700 shadow-lg">Save & Exit</button>
+                                <button onClick={onBack} className="bg-white border-2 border-slate-200 py-4 rounded-xl font-black hover:bg-slate-50 text-slate-500">Exit Without Saving</button>
+                                <button onClick={() => setShowExitWarning(false)} className="text-slate-400 font-bold hover:text-slate-600 text-sm mt-2">Cancel</button>
                             </div>
                         </div>
                     </div>

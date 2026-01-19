@@ -41,7 +41,7 @@ const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClo
                                 <div className="overflow-x-auto">
                                     <table className="w-full border-collapse border border-slate-300 text-sm">
                                         <thead>
-                                            <tr className="bg-slate-100 text-slate-700">
+                                            <tr className="bg-slate-200 text-slate-700">
                                                 <th className="border border-slate-300 p-2">Section</th>
                                                 <th className="border border-slate-300 p-2">Evidence</th>
                                                 <th className="border border-slate-300 p-2">Analysis/Notes</th>
@@ -52,12 +52,17 @@ const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClo
                                                 <tr key={idx}>
                                                     <td className="border border-slate-300 p-2 font-medium bg-slate-50 w-1/4">
                                                         <div className="text-indigo-700">{row.section}</div>
-                                                        <div className="text-xs text-slate-500 font-normal mt-1">{row.claim}</div>
+                                                        {/* Fixed: changed row.claim to row.topic based on OutlineRow interface */}
+                                                        <div className="text-xs text-slate-500 font-normal mt-1">{row.topic}</div>
                                                     </td>
                                                     <td className="border border-slate-300 p-2 w-1/3 align-top">
                                                         <ul className="list-disc pl-4 space-y-1">
-                                                            {row.evidence1 && <li>{row.evidence1}</li>}
-                                                            {row.evidence2 && <li>{row.evidence2}</li>}
+                                                            {/* Fixed: map over evidenceLines instead of referencing non-existent properties */}
+                                                            {row.evidenceLines.filter(ev => ev.cite || ev.quote).map((ev, evIdx) => (
+                                                                <li key={evIdx}>
+                                                                    {ev.cite}{ev.quote ? `: "${ev.quote}"` : ''}
+                                                                </li>
+                                                            ))}
                                                         </ul>
                                                     </td>
                                                     <td className="border border-slate-300 p-2 align-top">

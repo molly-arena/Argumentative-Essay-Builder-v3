@@ -1,4 +1,3 @@
-
 export interface Suggestion {
   purpose: string;
   stems: {
@@ -63,15 +62,17 @@ export interface RevisionStats {
   changed: number;
 }
 
+export interface OutlineEvidence {
+    cite: string;
+    quote: string;
+    isOtherSide?: boolean;
+}
+
 export interface OutlineRow {
     section: string;
-    claim: string;
-    evidence1: string;
-    citation1: string;
-    evidence2: string;
-    citation2: string;
-    evidence3: string;
-    citation3: string;
+    type: 'standard' | 'mixed' | 'counter' | 'reason';
+    topic: string;
+    evidenceLines: OutlineEvidence[];
     analysis: string;
 }
 
@@ -80,7 +81,6 @@ export interface OutlineDraft {
   topic: string;
   thesis: string;
   lastModified: string;
-  body3Type?: 'counter' | 'reason';
   rows: OutlineRow[];
 }
 

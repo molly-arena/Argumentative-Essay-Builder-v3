@@ -50,22 +50,35 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
                 <div className="bg-white rounded-[2rem] shadow-2xl p-10 max-w-2xl w-full text-center relative overflow-hidden">
                     <h1 className="text-4xl font-black text-indigo-900 mb-2 tracking-tight mt-6">Argumentative Essay Builder</h1>
-                    <p className="text-slate-500 font-bold mb-10">What would you like to do today?</p>
+                    <p className="text-slate-500 font-bold mb-10">Write, Plan, or Revise?</p>
                     
                     <div className="flex flex-col gap-4 justify-center mb-10">
                         <button 
-                            onClick={() => setStep('initial')} 
-                            className="bg-indigo-600 text-white px-8 py-6 rounded-2xl hover:bg-indigo-700 transition-all text-2xl font-black shadow-lg hover:scale-105 active:scale-95 w-full flex items-center justify-center gap-3"
+                            onClick={() => onNavigate('essay')} 
+                            className="bg-indigo-600 text-white px-8 py-5 rounded-xl hover:bg-indigo-700 transition-all text-xl font-black shadow-lg hover:scale-105 active:scale-95 w-full text-left flex items-center gap-4"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" /></svg>
-                            Write Paragraph
+                            <div className="bg-white/20 p-2 rounded-lg">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" /></svg>
+                            </div>
+                            Write. My thesis statement and outline are ready.
+                        </button>
+                        <button 
+                            onClick={() => setStep('offer_help')} 
+                            className="bg-white text-slate-700 border-4 border-slate-100 px-8 py-5 rounded-xl hover:bg-slate-50 transition-all text-xl font-black shadow-md hover:border-indigo-100 w-full text-left flex items-center gap-4"
+                        >
+                            <div className="bg-indigo-50 p-2 rounded-lg text-indigo-600">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" /></svg>
+                            </div>
+                            Plan. I need a thesis statement and/or outline.
                         </button>
                         <button 
                             onClick={() => setStep('revise_select')} 
-                            className="bg-white text-indigo-600 border-4 border-indigo-100 px-8 py-6 rounded-2xl hover:bg-slate-50 transition-all text-2xl font-black shadow-md hover:border-indigo-200 w-full flex items-center justify-center gap-3"
+                            className="bg-white text-slate-700 border-4 border-slate-100 px-8 py-5 rounded-xl hover:bg-slate-50 transition-all text-xl font-black shadow-md hover:border-indigo-100 w-full text-left flex items-center gap-4"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
-                            Revise Paragraph
+                            <div className="bg-indigo-50 p-2 rounded-lg text-indigo-600">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                            </div>
+                            Revise. I have a draft already.
                         </button>
                     </div>
                     <div className="pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -113,45 +126,15 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         );
     }
 
-    if (step === 'initial') {
-        return (
-            <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
-                <div className="bg-white rounded-lg shadow-xl p-10 max-w-2xl w-full text-center">
-                    <button onClick={() => setStep('entry')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
-                    <h1 className="text-4xl font-black text-indigo-900 mb-10 tracking-tight">Write or Plan?</h1>
-                    <div className="flex flex-col gap-4 justify-center mb-12">
-                        <button 
-                            onClick={() => onNavigate('essay')} 
-                            className="bg-indigo-600 text-white px-8 py-5 rounded-xl hover:bg-indigo-700 transition-all text-xl font-black shadow-lg hover:scale-105 active:scale-95 w-full"
-                        >
-                            Write. My thesis statement and outline are ready.
-                        </button>
-                        <button 
-                            onClick={() => setStep('offer_help')} 
-                            className="bg-white text-slate-700 border-4 border-slate-200 px-8 py-5 rounded-xl hover:bg-slate-50 transition-all text-xl font-black shadow-md hover:border-indigo-200 w-full"
-                        >
-                            Plan. I need a thesis statement and/or outline.
-                        </button>
-                    </div>
-                    <div className="pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <button onClick={() => onNavigate('outline')} className="p-4 bg-slate-50 rounded-lg text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200">Outline Builder</button>
-                        <button onClick={onViewOutlines} className="p-4 bg-slate-50 rounded-lg text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200">Saved Outlines</button>
-                        <button onClick={onViewDrafts} className="p-4 bg-slate-50 rounded-lg text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200">Saved Drafts</button>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
             <div className="bg-white rounded-lg shadow-xl p-10 max-w-2xl w-full text-center animate-fadeIn">
-                <button onClick={() => setStep('initial')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
+                <button onClick={() => setStep('entry')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
                 <h2 className="text-3xl font-black text-indigo-900 mb-6">Need some support?</h2>
                 <div className="bg-indigo-50 p-8 rounded-xl border border-indigo-100 mb-8"><p className="text-xl text-slate-700">Do you need help writing a thesis statement and outline before starting your essay?</p></div>
                 <div className="flex flex-col sm:flex-row gap-4 justify-center">
                     <button onClick={() => onNavigate('outline')} className="bg-indigo-600 text-white px-8 py-5 rounded-xl hover:bg-indigo-700 transition-all text-2xl font-black shadow-lg hover:scale-105 active:scale-95 flex-1">Yes, Help Me</button>
-                    <button onClick={() => setStep('initial')} className="bg-white text-slate-700 border-4 border-slate-200 px-8 py-5 rounded-xl hover:bg-slate-50 transition-all text-2xl font-black shadow-md flex-1">No, Back</button>
+                    <button onClick={() => setStep('entry')} className="bg-white text-slate-700 border-4 border-slate-100 px-8 py-5 rounded-xl hover:bg-slate-50 transition-all text-2xl font-black shadow-md flex-1">No, Back</button>
                 </div>
             </div>
         </div>
