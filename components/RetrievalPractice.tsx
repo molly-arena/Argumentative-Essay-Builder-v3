@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { QuizQuestion, shuffle } from '../services/quizService';
 import { CheckIcon, SpeakerWaveIcon } from './icons';
-import { speak, stopSpeech } from '../services/speechService';
+import { speak, stopSpeech, subscribe } from '../services/speechService';
 
 interface RetrievalPracticeProps {
   questions: QuizQuestion[];
@@ -34,6 +34,7 @@ const RetrievalPractice: React.FC<RetrievalPracticeProps> = ({
   const [showCelebration, setShowCelebration] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [removedOption, setRemovedOption] = useState<string | null>(null);
+  const [playingText, setPlayingText] = useState<string | null>(null);
   
   const [skipAttemptCount, setSkipAttemptCount] = useState(0);
   const [showSkipConfirmation, setShowSkipConfirmation] = useState(false);
@@ -42,6 +43,11 @@ const RetrievalPractice: React.FC<RetrievalPracticeProps> = ({
 
   const timerRef = useRef<number | null>(null);
   const currentQuestion = questions[currentQuestionIndex];
+
+  useEffect(() => {
+    const unsub = subscribe((playing, text) => setPlayingText(playing ? text : null));
+    return unsub;
+  }, []);
   
   const randomizedOptions = useMemo(() => {
     return shuffle(currentQuestion.options);
@@ -51,6 +57,11 @@ const RetrievalPractice: React.FC<RetrievalPracticeProps> = ({
     if (!removedOption) return randomizedOptions;
     return randomizedOptions.filter(opt => opt !== removedOption);
   }, [randomizedOptions, removedOption]);
+
+  const handleAudioToggle = (text: string) => {
+    if (playingText === text) stopSpeech();
+    else speak(text);
+  };
 
   useEffect(() => {
     if (autoAudio && !isCorrect) {
@@ -157,7 +168,12 @@ const RetrievalPractice: React.FC<RetrievalPracticeProps> = ({
               <div className="mb-8">
                 <div className="flex items-center justify-between mb-1">
                   <p className="text-sm font-black text-indigo-400 uppercase tracking-widest">Question {currentQuestionIndex + 1}</p>
-                  <button onClick={() => speak(currentQuestion.text)} className="text-indigo-300 hover:text-indigo-600 transition-colors"><SpeakerWaveIcon className="w-4 h-4" /></button>
+                  <button 
+                    onClick={() => handleAudioToggle(currentQuestion.text)} 
+                    className={`transition-colors p-1 rounded-full ${playingText === currentQuestion.text ? 'bg-indigo-100 text-indigo-600' : 'text-indigo-300 hover:text-indigo-600'}`}
+                  >
+                    <SpeakerWaveIcon className="w-4 h-4" />
+                  </button>
                 </div>
                 <h3 className="text-2xl font-black text-indigo-900 leading-tight">{currentQuestion.text}</h3>
               </div>
@@ -169,7 +185,7 @@ const RetrievalPractice: React.FC<RetrievalPracticeProps> = ({
                   <button key={idx} onClick={() => handleOptionClick(option)} className={`w-full p-5 rounded-2xl border-2 text-left font-bold transition-all flex items-center justify-between group ${isCorrect && isTheCorrectOne ? 'bg-green-50 border-green-500 text-green-700 scale-[1.02] shadow-lg shadow-green-100' : isCorrect ? 'bg-slate-50 border-slate-100 text-slate-300 opacity-50' : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 hover:translate-x-1'}`} disabled={isCorrect}>
                     <span className="pr-4">{option}</span>
                     <div className="flex items-center gap-2">
-                       {!isCorrect && <button onClick={(e) => { e.stopPropagation(); speak(option); }} className="p-1 text-slate-300 hover:text-indigo-600 transition-colors"><SpeakerWaveIcon className="w-4 h-4" /></button>}
+                       {!isCorrect && <button onClick={(e) => { e.stopPropagation(); handleAudioToggle(option); }} className={`p-1 transition-colors rounded-full ${playingText === option ? 'bg-indigo-100 text-indigo-600' : 'text-slate-300 hover:text-indigo-600'}`}><SpeakerWaveIcon className="w-4 h-4" /></button>}
                        {isCorrect && isTheCorrectOne && <div className="bg-green-600 rounded-full p-1 animate-bounce"><CheckIcon className="w-5 h-5 text-white" /></div>}
                     </div>
                   </button>
@@ -214,7 +230,6 @@ const RetrievalPractice: React.FC<RetrievalPracticeProps> = ({
           </div>
         </div>
       )}
-      <style dangerouslySetInnerHTML={{ __html: `@keyframes shake { 0%, 100% { transform: translateX(0); } 15%, 45%, 75% { transform: translateX(-8px); } 30%, 60%, 90% { transform: translateX(8px); } } .animate-shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; } @keyframes confetti-fall { 0% { transform: translateY(0) rotate(0deg); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg); opacity: 0; } } .animate-confetti { animation: confetti-fall linear forwards; } .shake-container { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; } .select-none { user-select: none; -webkit-user-select: none; }`}} />
     </div>
   );
 };

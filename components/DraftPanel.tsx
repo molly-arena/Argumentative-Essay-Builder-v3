@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { getSentences, cleanArrows } from '../services/textUtils';
 import { WritingMode } from '../types';
 import { SpeakerWaveIcon } from './icons';
-import { speakBrowserOnly, stopSpeech, pauseBrowserSpeech, resumeBrowserSpeech } from '../services/speechService';
+import { speakBrowserOnly, stopSpeech, pauseBrowserSpeech, resumeBrowserSpeech, subscribe } from '../services/speechService';
 
 interface HighlightRange {
     start: number;
@@ -47,9 +47,15 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
   const [fontFamily, setFontFamily] = useState<'sans' | 'serif'>('sans');
   const [showSavedToast, setShowSavedToast] = useState(false);
+  const [playingText, setPlayingText] = useState<string | null>(null);
 
   // Browser Speech States
   const [speechStatus, setSpeechStatus] = useState<'idle' | 'speaking' | 'paused'>('idle');
+
+  useEffect(() => {
+    const unsub = subscribe((playing, text) => setPlayingText(playing ? text : null));
+    return unsub;
+  }, []);
 
   useEffect(() => {
     const savedSize = localStorage.getItem('editorFontSize');
@@ -107,6 +113,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
           setSpeechStatus('speaking');
           return;
       }
+      
       let textToRead = "";
       const textarea = textareaRef.current;
       if (textarea) {
@@ -127,9 +134,16 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
           }
       }
       if (!textToRead) textToRead = cleanArrows(draftText);
+      
       if (textToRead.trim()) {
-          setSpeechStatus('speaking');
-          speakBrowserOnly(textToRead, () => setSpeechStatus('idle'));
+          // Check if already playing this text
+          if (playingText === textToRead && speechStatus === 'speaking') {
+              stopSpeech();
+              setSpeechStatus('idle');
+          } else {
+              setSpeechStatus('speaking');
+              speakBrowserOnly(textToRead, () => setSpeechStatus('idle'));
+          }
       }
   };
 
@@ -236,7 +250,6 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
   const getFontFamilyValue = (font: string) => font === 'serif' ? 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif' : 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
 
-  // Fix: Removed !important from CSS properties as it causes type errors in React's CSSProperties type.
   const commonStyles: React.CSSProperties = {
       fontFamily: getFontFamilyValue(fontFamily),
       fontSize: getFontSizeValue(fontSize),

@@ -66,6 +66,7 @@ export interface OutlineEvidence {
     cite: string;
     quote: string;
     isOtherSide?: boolean;
+    rebuttal?: string;
 }
 
 export interface OutlineRow {

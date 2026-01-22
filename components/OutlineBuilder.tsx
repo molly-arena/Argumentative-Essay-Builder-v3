@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { WritingMode, OutlineDraft, OutlineRow, OutlineEvidence } from '../types';
-import { saveOutline } from '../services/draftService';
+import { saveOutline, formatEssayForExport } from '../services/draftService';
+import { speak, stopSpeech, subscribe } from '../services/speechService';
+import { SpeakerWaveIcon, GoogleDocsIcon } from './icons';
+import { exportToGoogleDocs } from '../services/googleDocsService';
 
 interface OutlineBuilderProps {
     onBack: () => void;
@@ -14,10 +17,12 @@ const AutoResizeTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElem
     useEffect(() => {
         if (ref.current) {
             ref.current.style.height = 'auto';
-            ref.current.style.height = ref.current.scrollHeight + 'px';
+            // Added 4px buffer to prevent scrollbar/cutoff issues and ensure padding is respected
+            ref.current.style.height = (ref.current.scrollHeight + 4) + 'px';
         }
     }, [props.value]);
-    return <textarea {...props} ref={ref} rows={2} className={`resize-none overflow-hidden ${props.className}`} />;
+    // Changed rows from 1 to 2 to prevent "squished" look and added min-height
+    return <textarea {...props} ref={ref} rows={2} className={`resize-none overflow-hidden min-h-[3.5rem] ${props.className}`} />;
 };
 
 const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onViewDrafts, onViewOutlines }) => {
@@ -29,7 +34,20 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
     const [isDirty, setIsDirty] = useState(false);
     const [showExitWarning, setShowExitWarning] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
+    const [showBP3Warning, setShowBP3Warning] = useState(false);
+    const [showMiniOutline, setShowMiniOutline] = useState(false);
+    const [playingText, setPlayingText] = useState<string | null>(null);
     
+    // Drag and Drop state
+    const [draggedParaIndex, setDraggedParaIndex] = useState<number | null>(null);
+    const [draggedEvidenceIndex, setDraggedEvidenceIndex] = useState<{row: number, ev: number} | null>(null);
+
+    useEffect(() => {
+        const unsub = subscribe((playing, text) => setPlayingText(playing ? text : null));
+        return unsub;
+    }, []);
+
     // Soft checklist blocking state
     const [hasWarnedChecklist, setHasWarnedChecklist] = useState(false);
     const [showChecklistTooltip, setShowChecklistTooltip] = useState(false);
@@ -94,12 +112,6 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [isDirty]);
 
-    useEffect(() => {
-        if (step > 0 && scrollContainerRef.current) {
-            scrollContainerRef.current.scrollTo({ top: scrollContainerRef.current.scrollHeight, behavior: 'smooth' });
-        }
-    }, [step]);
-
     const saveCurrentState = () => {
         let currentId = outlineId;
         if (currentId === 0) {
@@ -121,6 +133,53 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         saveCurrentState();
         setLastSaved(new Date());
         setTimeout(() => setLastSaved(null), 2000);
+    };
+
+    const handleDownload = () => {
+        const title = topic || "Essay Outline";
+        let content = `${title}\n\nTHESIS STATEMENT:\n${thesis}\n\n`;
+        rows.forEach(row => {
+            content += `[${row.section}]\nTopic/Reason: ${row.topic}\n`;
+            row.evidenceLines.forEach((ev, i) => {
+                if (ev.cite) content += `Evidence ${i+1}: ${ev.cite}\n`;
+                if (ev.rebuttal) content += `Rebuttal Note: ${ev.rebuttal}\n`;
+            });
+            if (row.analysis) content += `Notes: ${row.analysis}\n`;
+            content += `\n`;
+        });
+        
+        const blob = new Blob([content], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_outline.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    };
+
+    const handleGoogleExport = async () => {
+        setIsExporting(true);
+        const title = topic || "Essay Outline";
+        let content = `THESIS STATEMENT:\n${thesis}\n\n`;
+        rows.forEach(row => {
+            content += `[${row.section}]\nTopic/Reason: ${row.topic}\n`;
+            row.evidenceLines.forEach((ev, i) => {
+                if (ev.cite) content += `Evidence ${i+1}: ${ev.cite}\n`;
+                if (ev.rebuttal) content += `Rebuttal Note: ${ev.rebuttal}\n`;
+            });
+            if (row.analysis) content += `Notes: ${row.analysis}\n`;
+            content += `\n`;
+        });
+
+        try {
+            await exportToGoogleDocs(title, content);
+        } catch (error) {
+            console.error("Export failed", error);
+        } finally {
+            setIsExporting(false);
+        }
     };
 
     const handleNext = () => {
@@ -181,7 +240,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
     const addEvidenceLine = (rowIndex: number) => {
         const newRows = [...rows];
-        newRows[rowIndex].evidenceLines.push({ cite: '', quote: '' });
+        const isCounterPara = newRows[rowIndex].type === 'counter';
+        newRows[rowIndex].evidenceLines.push({ cite: '', quote: '', isOtherSide: isCounterPara });
         setRows(newRows);
         setIsDirty(true);
     };
@@ -194,10 +254,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     };
 
     const changeParagraphType = (rowIndex: number, newType: 'standard' | 'mixed' | 'counter' | 'reason') => {
+        if (rowIndex === 2 && rows[rowIndex].type === 'counter' && (newType === 'reason' || newType === 'mixed' || newType === 'standard')) {
+            setShowBP3Warning(true);
+            return;
+        }
+
         const newRows = [...rows];
         newRows[rowIndex].type = newType;
         
-        // Custom setup for mixed/counter
         if (newType === 'mixed') {
             newRows[rowIndex].evidenceLines = [
                 { cite: '', quote: '', isOtherSide: true },
@@ -210,7 +274,6 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                 { cite: '', quote: '', isOtherSide: true }
             ];
         } else {
-            // Revert to standard count
             newRows[rowIndex].evidenceLines = [
                 { cite: '', quote: '' },
                 { cite: '', quote: '' }
@@ -221,20 +284,84 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         setIsDirty(true);
     };
 
+    const confirmReason3Switch = () => {
+        const newRows = [...rows];
+        newRows[2].type = 'mixed';
+        newRows[2].evidenceLines = [
+            { cite: '', quote: '', isOtherSide: true },
+            { cite: '', quote: '' },
+            { cite: '', quote: '' }
+        ];
+        setRows(newRows);
+        setIsDirty(true);
+        setShowBP3Warning(false);
+    };
+
     const handleExitClick = () => {
         if (isDirty) setShowExitWarning(true);
         else onBack();
+    };
+
+    // --- Audio Logic ---
+    const handleAudio = (text: string) => {
+        if (playingText === text) stopSpeech();
+        else speak(text);
+    };
+
+    const LabelWithAudio = ({ text, className = "" }: { text: string, className?: string }) => (
+        <div className={`flex items-center gap-2 ${className}`}>
+            <span>{text}</span>
+            <button 
+                onClick={(e) => { e.preventDefault(); handleAudio(text); }}
+                className={`transition-colors p-1 rounded-full ${playingText === text ? 'bg-indigo-100 text-indigo-600' : 'text-indigo-300 hover:text-indigo-600 hover:bg-indigo-50'}`}
+            >
+                <SpeakerWaveIcon className="w-4 h-4" />
+            </button>
+        </div>
+    );
+
+    // --- Drag and Drop Handlers ---
+    const handleParaDragStart = (e: React.DragEvent, index: number) => {
+        setDraggedParaIndex(index);
+    };
+    const handleParaDrop = (e: React.DragEvent, index: number) => {
+        if (draggedParaIndex === null || draggedParaIndex === index) return;
+        const newRows = [...rows];
+        const [removed] = newRows.splice(draggedParaIndex, 1);
+        newRows.splice(index, 0, removed);
+        
+        // Renaming body paragraphs to match their new positions
+        newRows.forEach((row, i) => {
+            row.section = `Body Paragraph ${i + 1}`;
+        });
+
+        setRows(newRows);
+        setDraggedParaIndex(null);
+    };
+
+    const handleEvidenceDragStart = (e: React.DragEvent, rowIdx: number, evIdx: number) => {
+        setDraggedEvidenceIndex({row: rowIdx, ev: evIdx});
+    };
+    const handleEvidenceDrop = (e: React.DragEvent, rowIdx: number, evIdx: number) => {
+        if (!draggedEvidenceIndex || draggedEvidenceIndex.row !== rowIdx || draggedEvidenceIndex.ev === evIdx) return;
+        const newRows = [...rows];
+        const [removed] = newRows[rowIdx].evidenceLines.splice(draggedEvidenceIndex.ev, 1);
+        newRows[rowIdx].evidenceLines.splice(evIdx, 0, removed);
+        setRows(newRows);
+        setDraggedEvidenceIndex(null);
     };
 
     if (!mode) {
         return (
             <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
                 <div className="bg-white rounded-lg shadow-xl p-8 max-w-lg w-full text-center relative">
-                    <div className="absolute top-4 right-4 flex gap-2">
+                    <div className="flex justify-center gap-2 mb-8 -mt-2">
                         <button onClick={onViewOutlines} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Outlines</button>
                         <button onClick={onViewDrafts} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Drafts</button>
                     </div>
-                    <h2 className="text-2xl font-bold text-slate-800 mb-6">How do you want to create your outline?</h2>
+                    <h2 className="text-2xl font-bold text-slate-800 mb-8">
+                        <LabelWithAudio text="How do you want to create your outline?" className="justify-center" />
+                    </h2>
                     <div className="flex flex-col gap-4">
                         <button onClick={() => setMode('type')} className="bg-indigo-600 text-white px-6 py-4 rounded-lg hover:bg-indigo-700 transition-colors text-xl font-bold">Type it here</button>
                         <button onClick={() => setMode('handwrite')} className="bg-white text-slate-700 border-2 border-slate-300 px-6 py-4 rounded-lg hover:bg-slate-50 transition-colors text-xl font-bold">Hand-write on paper</button>
@@ -254,16 +381,18 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                          <button onClick={onViewDrafts} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Drafts</button>
                     </div>
                     <div className="flex justify-between items-center mb-6 mt-6">
-                        <h2 className="text-2xl font-bold text-slate-800">Outline Guide (Handwriting)</h2>
+                        <h2 className="text-2xl font-bold text-slate-800">
+                             <LabelWithAudio text="Outline Guide (Handwriting)" />
+                        </h2>
                         <button onClick={onComplete} className="text-indigo-600 font-bold hover:underline">I'm Done</button>
                     </div>
                     <div className="space-y-8">
                         <section className="bg-slate-50 p-6 rounded-lg border border-slate-200">
-                            <h3 className="text-xl font-bold text-indigo-800 mb-2">1. The Topic</h3>
+                            <h3 className="text-xl font-bold text-indigo-800 mb-2"><LabelWithAudio text="1. The Topic" /></h3>
                             <p className="text-lg mb-4">Write down the argumentative topic/question at the top of your paper.</p>
                         </section>
                         <section className="bg-slate-50 p-6 rounded-lg border border-slate-200">
-                            <h3 className="text-xl font-bold text-indigo-800 mb-2">2. Thesis Statement</h3>
+                            <h3 className="text-xl font-bold text-indigo-800 mb-2"><LabelWithAudio text="2. Thesis Statement" /></h3>
                             <p className="text-lg mb-4">Write a thesis statement that answers the question with a <strong>CLAIM</strong> and <strong>2 REASONS</strong>.</p>
                             <div className="bg-white p-4 rounded border border-slate-300">
                                 <h4 className="font-bold mb-2">Checklist: A great thesis statement should...</h4>
@@ -277,7 +406,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                             </div>
                         </section>
                         <section className="bg-slate-50 p-6 rounded-lg border border-slate-200">
-                            <h3 className="text-xl font-bold text-indigo-800 mb-2">3. Mini Outline Table</h3>
+                            <h3 className="text-xl font-bold text-indigo-800 mb-2"><LabelWithAudio text="3. Mini Outline Table" /></h3>
                             <div className="overflow-x-auto">
                                 <table className="w-full border-collapse border border-slate-400">
                                     <thead>
@@ -303,6 +432,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         );
     }
 
+    const hasPopulation = topic.length > 3 || thesis.length > 5 || rows.some(r => r.topic.length > 2);
+
     return (
         <div ref={scrollContainerRef} className="fixed inset-0 bg-slate-100 overflow-y-auto scroll-smooth">
             <div className={`min-h-screen p-4 flex justify-center items-start pb-20 w-full`}>
@@ -318,7 +449,9 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     </div>
 
                     <div className={`${step >= 2 ? 'max-w-3xl mx-auto' : ''} bg-white rounded-lg shadow-xl p-8 animate-fadeIn`}>
-                        <h2 className="text-2xl font-bold text-slate-800 mb-4">Step 1: The Topic</h2>
+                        <h2 className="text-2xl font-bold text-slate-800 mb-4">
+                             <LabelWithAudio text="Step 1: The Topic" />
+                        </h2>
                         <input type="text" className="w-full border-2 border-slate-300 rounded-lg p-4 text-lg focus:border-indigo-500 outline-none" placeholder="e.g., Should schools require uniforms?" value={topic} onChange={e => { setTopic(e.target.value); setIsDirty(true); }} />
                         {step === 0 && (
                             <div className="mt-6 text-right">
@@ -329,10 +462,12 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
                     {step >= 1 && (
                         <div className={`${step >= 2 ? 'max-w-3xl mx-auto' : ''} bg-white rounded-lg shadow-xl p-8 animate-fadeIn`}>
-                            <h2 className="text-2xl font-bold text-slate-800 mb-4">Step 2: Thesis Statement</h2>
+                            <h2 className="text-2xl font-bold text-slate-800 mb-4">
+                                <LabelWithAudio text="Step 2: Thesis Statement" />
+                            </h2>
                             <textarea className="w-full border-2 border-slate-300 rounded-lg p-4 text-lg focus:border-indigo-500 outline-none h-32 mb-6" placeholder="Your thesis statement..." value={thesis} onChange={e => { setThesis(e.target.value); setIsDirty(true); }} />
                             <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-100 relative">
-                                <h4 className="font-bold text-indigo-900 mb-3">Checklist:</h4>
+                                <h4 className="font-bold text-indigo-900 mb-3"><LabelWithAudio text="Checklist:" /></h4>
                                 <div className="space-y-3">
                                     {thesisCheckItems.map(item => (
                                         <label key={item.key} className="flex items-start gap-3 cursor-pointer group">
@@ -364,20 +499,36 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     {step >= 2 && (
                         <div className="bg-white rounded-[2rem] shadow-2xl p-4 sm:p-10 animate-fadeIn pb-12">
                             <div className="flex justify-between items-end mb-8 border-b-2 border-slate-100 pb-4">
-                                <h2 className="text-3xl font-black text-indigo-900 tracking-tight">Step 3: Mini Outline</h2>
+                                <h2 className="text-3xl font-black text-indigo-900 tracking-tight">
+                                    <LabelWithAudio text="Step 3: Mini Outline" />
+                                </h2>
                                 <span className="text-xs text-slate-500 font-bold uppercase tracking-widest bg-slate-100 px-3 py-1 rounded-full">* means required</span>
                             </div>
                             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
                                 {rows.map((row, idx) => {
                                     const isBP3 = idx === 2;
-                                    const isCounter = row.type === 'counter';
+                                    const isCounterPara = row.type === 'counter';
+                                    const isReason3Para = isBP3 && (row.type === 'reason' || row.type === 'mixed');
                                     const isMixed = row.type === 'mixed';
                                     const reasonNumber = idx + 1;
                                     
+                                    // BP3 Colors
+                                    const cardBorder = isCounterPara ? 'border-orange-200 hover:border-orange-300' : 'border-indigo-100 hover:border-indigo-200';
+                                    const headingColor = isCounterPara ? 'text-orange-600' : 'text-indigo-700';
+                                    
                                     return (
-                                        <div key={idx} className={`bg-white p-6 rounded-2xl border-2 transition-all h-full flex flex-col shadow-sm hover:shadow-md ${isBP3 ? 'border-amber-200' : 'border-indigo-100'}`}>
+                                        <div 
+                                            key={idx} 
+                                            draggable
+                                            onDragStart={(e) => handleParaDragStart(e, idx)}
+                                            onDragOver={(e) => e.preventDefault()}
+                                            onDrop={(e) => handleParaDrop(e, idx)}
+                                            className={`bg-white p-6 rounded-2xl border-2 transition-all h-full flex flex-col shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing ${cardBorder}`}
+                                        >
                                             <div className="flex justify-between items-center mb-6">
-                                                <h3 className={`font-black text-lg uppercase tracking-tight ${isBP3 ? 'text-amber-600' : 'text-indigo-700'}`}>{row.section}</h3>
+                                                <h3 className={`font-black text-lg uppercase tracking-tight ${headingColor}`}>
+                                                    <LabelWithAudio text={row.section} />
+                                                </h3>
                                                 
                                                 {!isBP3 ? (
                                                     <div className="flex bg-slate-100 rounded-lg p-1">
@@ -395,55 +546,84 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                         </button>
                                                     </div>
                                                 ) : (
-                                                    <div className="flex bg-slate-100 rounded-lg p-1">
-                                                        <button 
-                                                            onClick={() => changeParagraphType(idx, 'reason')}
-                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'reason' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
-                                                        >
-                                                            Reason 3
-                                                        </button>
-                                                        <button 
-                                                            onClick={() => changeParagraphType(idx, 'counter')}
-                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'counter' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
-                                                        >
-                                                            Counterargument
-                                                        </button>
+                                                    <div className="flex flex-col gap-1 items-end">
+                                                        <div className="flex bg-slate-100 rounded-lg p-1">
+                                                            <button 
+                                                                onClick={() => changeParagraphType(idx, 'reason')}
+                                                                className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${isReason3Para ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                            >
+                                                                Reason 3
+                                                            </button>
+                                                            <button 
+                                                                onClick={() => changeParagraphType(idx, 'counter')}
+                                                                className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${isCounterPara ? 'bg-orange-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                            >
+                                                                Counterargument
+                                                            </button>
+                                                        </div>
+                                                        {isReason3Para && (
+                                                            <div className="flex gap-2">
+                                                                <button onClick={() => changeParagraphType(idx, 'mixed')} className={`text-[8px] font-black uppercase px-2 py-0.5 rounded border ${isMixed ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Mixed</button>
+                                                                <button onClick={() => changeParagraphType(idx, 'standard')} className={`text-[8px] font-black uppercase px-2 py-0.5 rounded border ${row.type === 'standard' ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Standard</button>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 )}
                                             </div>
 
                                             <div className="mb-8">
                                                 <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">
-                                                    {isCounter ? "Counterclaim: other people think...*" : `Reason ${reasonNumber}*`}
+                                                    {isCounterPara ? <LabelWithAudio text="Counterclaim: other people think...*" /> : (
+                                                        <LabelWithAudio text={`Reason ${reasonNumber} from Thesis Statement*`} />
+                                                    )}
                                                 </label>
                                                 <AutoResizeTextarea 
-                                                    placeholder={isCounter ? "State the opposing view..." : `Main reason ${reasonNumber}...`}
-                                                    className="w-full border-2 border-slate-100 rounded-xl p-4 shadow-inner focus:border-indigo-400 focus:ring-0 transition-all outline-none text-lg font-medium" 
+                                                    placeholder={isCounterPara ? "State the opposing view..." : `Main reason ${reasonNumber}...get it from your thesis!`}
+                                                    className={`w-full border-2 rounded-xl p-4 shadow-inner focus:ring-0 transition-all outline-none text-lg font-medium ${isCounterPara ? 'border-orange-50 focus:border-orange-400' : 'border-slate-100 focus:border-indigo-400'}`} 
                                                     value={row.topic} 
                                                     onChange={e => handleTopicChange(idx, e.target.value)} 
                                                 />
                                             </div>
 
                                             <div className="space-y-4 mb-8 flex-grow">
-                                                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-1">Evidence & Citations</label>
+                                                <LabelWithAudio text="Evidence & Citations" className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1" />
                                                 {row.evidenceLines.map((ev, evIdx) => {
-                                                    const isOtherSide = ev.isOtherSide || isCounter;
+                                                    const isOtherSide = ev.isOtherSide || isCounterPara;
+                                                    const isRequired = evIdx === 0;
                                                     const citeLabel = isOtherSide 
-                                                        ? `Cite Text # and Line # for evidence ${evIdx + 1} from the other side*`
-                                                        : `Cite Text # and Line # for Evidence ${evIdx + 1}*`;
+                                                        ? `Cite Text # and Line # for evidence ${evIdx + 1} from the other side${isRequired ? '*' : ''}`
+                                                        : `Cite Text # and Line # for Evidence ${evIdx + 1}${isRequired ? '*' : ''}`;
 
                                                     return (
-                                                        <div key={evIdx} className="bg-slate-50 p-4 rounded-xl border border-slate-100 animate-fadeIn">
-                                                            <div className="space-y-2">
+                                                        <div 
+                                                            key={evIdx} 
+                                                            draggable
+                                                            onDragStart={(e) => handleEvidenceDragStart(e, idx, evIdx)}
+                                                            onDragOver={(e) => e.preventDefault()}
+                                                            onDrop={(e) => handleEvidenceDrop(e, idx, evIdx)}
+                                                            className={`p-4 rounded-xl border border-slate-100 animate-fadeIn cursor-grab active:cursor-grabbing ${isOtherSide ? 'bg-orange-50/50' : 'bg-slate-50'}`}
+                                                        >
+                                                            <div className="space-y-4">
                                                                 <div>
-                                                                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">{citeLabel}</label>
+                                                                    <LabelWithAudio text={citeLabel} className={`text-[10px] font-black uppercase tracking-widest mb-1 ${isOtherSide ? 'text-orange-600' : 'text-indigo-400'}`} />
                                                                     <AutoResizeTextarea 
                                                                         placeholder="Text 1, line 4..." 
-                                                                        className="w-full border border-slate-200 rounded-lg p-3 text-sm focus:border-indigo-300 outline-none shadow-sm" 
+                                                                        className={`w-full border border-slate-200 rounded-lg p-3 text-sm focus:outline-none shadow-sm ${isOtherSide ? 'focus:border-orange-300' : 'focus:border-indigo-300'}`} 
                                                                         value={ev.cite} 
                                                                         onChange={e => handleEvidenceChange(idx, evIdx, 'cite', e.target.value)} 
                                                                     />
                                                                 </div>
+                                                                {isMixed && isOtherSide && (
+                                                                    <div className="pt-2 border-t border-orange-100/50">
+                                                                         <LabelWithAudio text={`Rebuttal Notes: why is evidence ${evIdx+1} wrong?*`} className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-1" />
+                                                                         <AutoResizeTextarea 
+                                                                            placeholder="Briefly state why this point is weak..." 
+                                                                            className="w-full border border-orange-100 bg-white rounded-lg p-3 text-sm focus:border-orange-300 outline-none shadow-sm italic" 
+                                                                            value={ev.rebuttal || ''} 
+                                                                            onChange={e => handleEvidenceChange(idx, evIdx, 'rebuttal', e.target.value)} 
+                                                                        />
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     );
@@ -459,11 +639,11 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
                                             <div className="mt-auto pt-6 border-t-2 border-slate-50">
                                                 <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">
-                                                    {isCounter ? "Rebuttal Notes: how is the argument wrong or weak? (optional)" : "Analysis Notes (optional)"}
+                                                    {isCounterPara ? <LabelWithAudio text="Rebuttal Notes: how is the argument wrong or weak? How will you knock down the other side?*" /> : <LabelWithAudio text="Analysis notes (optional)" />}
                                                 </label>
                                                 <AutoResizeTextarea 
-                                                    placeholder="Quick notes about your explanation..." 
-                                                    className="w-full border-2 border-slate-100 rounded-xl p-4 shadow-inner focus:border-indigo-400 outline-none transition-all text-base italic" 
+                                                    placeholder="Quick notes (doesn't have to be complete sentences)..." 
+                                                    className={`w-full border-2 rounded-xl p-4 shadow-inner outline-none transition-all text-base italic ${isCounterPara ? 'border-orange-50 focus:border-orange-400' : 'border-slate-100 focus:border-indigo-400'}`} 
                                                     value={row.analysis} 
                                                     onChange={e => handleAnalysisChange(idx, e.target.value)} 
                                                 />
@@ -471,6 +651,103 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                         </div>
                                     );
                                 })}
+                            </div>
+
+                            {/* Show Mini Outline Section */}
+                            <div className="mt-16 flex flex-col items-center">
+                                {!showMiniOutline ? (
+                                    <button 
+                                        onClick={() => setShowMiniOutline(true)}
+                                        className={`px-8 py-4 rounded-2xl font-black text-lg transition-all shadow-xl flex items-center gap-3 ${hasPopulation ? 'bg-indigo-600 text-white hover:bg-indigo-700 hover:scale-105' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                                        disabled={!hasPopulation}
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>
+                                        See Your Mini Outline
+                                    </button>
+                                ) : (
+                                    <div className="w-full bg-slate-50 rounded-[2rem] p-8 border-2 border-slate-200 shadow-inner overflow-hidden animate-fadeIn">
+                                        <h3 className="text-2xl font-black text-slate-800 mb-6 flex justify-between items-center">
+                                            <LabelWithAudio text="Your Mini Outline" />
+                                            <div className="flex gap-2">
+                                                 <button onClick={() => setShowMiniOutline(false)} className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 px-3 py-2">Hide</button>
+                                                 <button
+                                                    onClick={handleGoogleExport}
+                                                    disabled={isExporting}
+                                                    className={`text-xs flex items-center gap-2 font-black uppercase tracking-widest px-4 py-2 rounded-xl transition-all shadow-sm ${isExporting ? 'bg-blue-100 text-blue-400 cursor-wait' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                                                >
+                                                    {isExporting ? (
+                                                        <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+                                                    ) : (
+                                                        <GoogleDocsIcon className="w-4 h-4" />
+                                                    )}
+                                                    {isExporting ? 'Exporting...' : 'Google Doc'}
+                                                </button>
+                                                <button
+                                                    onClick={handleDownload}
+                                                    className="text-xs flex items-center gap-2 font-black uppercase tracking-widest bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-xl transition-all shadow-sm"
+                                                >
+                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+                                                    Download .txt
+                                                </button>
+                                            </div>
+                                        </h3>
+
+                                        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden animate-fadeIn">
+                                            <div className="p-6 border-b border-slate-100 bg-indigo-50/30">
+                                                <div className="grid grid-cols-1 md:grid-cols-[100px_1fr] gap-4">
+                                                    <span className="font-black text-indigo-400 uppercase text-[10px] tracking-widest pt-1">Topic:</span>
+                                                    <span className="text-xl font-bold text-slate-800">{topic || <span className="text-slate-300 italic font-normal text-base">Enter your topic...</span>}</span>
+                                                    
+                                                    <span className="font-black text-indigo-400 uppercase text-[10px] tracking-widest pt-1">Thesis:</span>
+                                                    <span className="text-lg font-medium text-slate-700 italic">{thesis || <span className="text-slate-300 italic font-normal text-base">Enter your thesis...</span>}</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="overflow-x-auto">
+                                                <table className="w-full border-collapse text-sm">
+                                                    <thead>
+                                                        <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+                                                            <th className="p-4 text-left font-black uppercase tracking-widest text-[10px] w-1/4">Section</th>
+                                                            <th className="p-4 text-left font-black uppercase tracking-widest text-[10px] w-1/3">Evidence / Citations</th>
+                                                            <th className="p-4 text-left font-black uppercase tracking-widest text-[10px]">Notes</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {rows.map((row, rIdx) => {
+                                                            const isCounter = row.type === 'counter';
+                                                            return (
+                                                                <tr key={rIdx} className={`border-b last:border-0 hover:bg-slate-50/50 transition-colors ${isCounter ? 'border-orange-100' : 'border-slate-50'}`}>
+                                                                    <td className="p-4 align-top">
+                                                                        <div className={`font-black text-xs uppercase mb-1 ${isCounter ? 'text-orange-600' : 'text-indigo-700'}`}>{row.section}</div>
+                                                                        <div className="text-slate-600 font-medium leading-relaxed">{row.topic || <span className="text-slate-200 italic font-normal">No topic entered</span>}</div>
+                                                                    </td>
+                                                                    <td className="p-4 align-top">
+                                                                        <ul className="space-y-3">
+                                                                            {row.evidenceLines.map((ev, eIdx) => (
+                                                                                <li key={eIdx} className="flex flex-col gap-1">
+                                                                                    <div className="flex items-start gap-2">
+                                                                                        <div className={`w-4 h-4 rounded-full text-[8px] flex items-center justify-center font-black mt-1 shrink-0 ${ev.isOtherSide ? 'bg-orange-100 text-orange-600' : 'bg-slate-100 text-slate-400'}`}>{eIdx + 1}</div>
+                                                                                        <span className="text-slate-700">{ev.cite || <span className="text-slate-200 italic">No citation</span>}</span>
+                                                                                    </div>
+                                                                                    {ev.rebuttal && (
+                                                                                        <div className="ml-6 pl-2 border-l-2 border-orange-100 text-[11px] text-orange-700 italic">Rebuttal: {ev.rebuttal}</div>
+                                                                                    )}
+                                                                                </li>
+                                                                            ))}
+                                                                        </ul>
+                                                                    </td>
+                                                                    <td className="p-4 align-top">
+                                                                        <div className="text-slate-500 italic leading-relaxed">{row.analysis || <span className="text-slate-200">No notes</span>}</div>
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             {showEvidenceAlert && (
@@ -485,12 +762,30 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
                             <div className="mt-16 text-center pb-10 max-w-2xl mx-auto">
                                 <button onClick={handleNext} className="bg-indigo-600 text-white px-12 py-5 rounded-[1.5rem] font-black text-xl hover:bg-indigo-700 shadow-xl shadow-indigo-100 transition-all hover:scale-105 active:scale-95 w-full">
-                                    {showEvidenceAlert ? "I fixed it / Continue anyway" : "Finish Outline"}
+                                    {showEvidenceAlert ? "I fixed it / Continue anyway" : "Finish Outline & Start Writing"}
                                 </button>
                             </div>
                         </div>
                     )}
                 </div>
+
+                {showBP3Warning && (
+                    <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex justify-center items-center z-[200] p-4">
+                         <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md p-10 text-center border-4 border-amber-100">
+                             <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-10 h-10 text-amber-600"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
+                            </div>
+                            <h3 className="text-2xl font-black text-slate-900 mb-4">Wait! Are you sure?</h3>
+                            <p className="mb-8 text-slate-600 font-bold leading-relaxed">
+                                If you choose this option, make sure you write "mixed" paragraphs that bring up counterarguments and knock them down.
+                            </p>
+                            <div className="flex flex-col gap-4">
+                                <button onClick={confirmReason3Switch} className="bg-indigo-600 text-white py-4 rounded-xl font-black hover:bg-indigo-700 shadow-lg">Yes, I'll write mixed paragraphs</button>
+                                <button onClick={() => setShowBP3Warning(false)} className="bg-white border-2 border-slate-200 py-4 rounded-xl font-black text-slate-500">Wait, go back</button>
+                            </div>
+                         </div>
+                    </div>
+                )}
 
                 {showExitWarning && (
                     <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex justify-center items-center z-[100] p-4">
@@ -506,6 +801,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     </div>
                 )}
             </div>
+            <style dangerouslySetInnerHTML={{ __html: `
+                @keyframes confetti-fall {
+                    0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+                    100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+                }
+                .animate-confetti { animation: confetti-fall linear forwards; }
+                .shake-container { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+            `}} />
         </div>
     );
 };
