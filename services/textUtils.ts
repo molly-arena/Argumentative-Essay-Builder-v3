@@ -24,11 +24,15 @@ export const normalizeQuotes = (text: string): string => {
     .replace(/'/g, '’');
 };
 
+const sentenceCache = new Map<string, string[]>();
+
 /**
  * Splits text into sentences.
  */
 export const getSentences = (text: string): string[] => {
   if (!text) return [];
+  if (sentenceCache.has(text)) return sentenceCache.get(text)!;
+
   const normalized = normalizeQuotes(text);
   const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
   
@@ -38,29 +42,60 @@ export const getSentences = (text: string): string[] => {
   let matches;
   const splitPoints: number[] = [];
   
+  let insideDoubleQuote = false;
+  let cursor = 0;
+
   while ((matches = regex.exec(normalized)) !== null) {
-    const punctuationIndex = matches.index;
-    const endOfMatch = matches.index + matches[1].length + matches[2].length;
+    const matchStart = matches.index;
+    const punctuationPart = matches[1];
+    const spacePart = matches[2];
     
-    const chunkBeforePunct = normalized.slice(Math.max(0, punctuationIndex - 10), punctuationIndex + 1);
+    // Scan text from cursor to matchStart for quotes
+    for (let i = cursor; i < matchStart; i++) {
+        if (normalized[i] === '“') insideDoubleQuote = true;
+        else if (normalized[i] === '”') insideDoubleQuote = false;
+    }
+
+    const hasClosingQuote = punctuationPart.includes('”');
+    const chunkBeforePunct = normalized.slice(Math.max(0, matchStart - 10), matchStart + 1);
     const isAbbrev = abbreviations.some(a => chunkBeforePunct.toLowerCase().endsWith(a.toLowerCase()));
     
     if (!isAbbrev) {
-        splitPoints.push(endOfMatch);
+        // Only split if we are not inside a double quote, OR if this punctuation match includes the closing quote
+        if (!insideDoubleQuote || hasClosingQuote) {
+            splitPoints.push(matchStart + punctuationPart.length + spacePart.length);
+        }
     }
+
+    // Update quote state for the punctuation part itself
+    for (const char of punctuationPart) {
+        if (char === '“') insideDoubleQuote = true;
+        else if (char === '”') insideDoubleQuote = false;
+    }
+    
+    cursor = matchStart + punctuationPart.length;
   }
 
   const sentences: string[] = [];
   let lastStart = 0;
   for (const point of splitPoints) {
-    sentences.push(normalized.slice(lastStart, point));
+    sentences.push(text.slice(lastStart, point));
     lastStart = point;
   }
-  if (lastStart < normalized.length) {
-      sentences.push(normalized.slice(lastStart));
+  if (lastStart < text.length) {
+      sentences.push(text.slice(lastStart));
   }
   
-  return sentences.filter(s => s.trim().length > 0);
+  const result = sentences.filter(s => s.trim().length > 0);
+  
+  // Limit cache size to prevent memory leaks
+  if (sentenceCache.size > 50) {
+      const firstKey = sentenceCache.keys().next().value;
+      if (firstKey !== undefined) sentenceCache.delete(firstKey);
+  }
+  sentenceCache.set(text, result);
+  
+  return result;
 };
 
 export const CITATION_REGEX = /\b(?:Text|Source|Source\s+Text|Article)\s+\d+(?:,?\s+lines?\s+\d+)?/i;
@@ -117,24 +152,49 @@ export const findBrokenQuoteIndices = (sentences: string[]): BrokenQuoteResult[]
         const normalized = normalizeQuotes(sentence);
         const markers = Array.from(normalized.matchAll(/[“”]/g));
         
-        let foundUnopenedCloser = false;
+        let foundErrorInSentence = false;
 
         for (const marker of markers) {
             const char = marker[0];
+            const pos = marker.index!;
+
             if (char === '“') {
-                if (!isInsideDoubleQuote) {
-                    lastOpenerIndex = index;
+                // Spacing check: Opening quote should have space before (or start of sentence) and NO space after
+                const charBefore = pos > 0 ? normalized[pos - 1] : null;
+                const charAfter = pos < normalized.length - 1 ? normalized[pos + 1] : null;
+                
+                if (charBefore && /[a-zA-Z0-9.?!,;:]/.test(charBefore)) {
+                    foundErrorInSentence = true; // Missing space before
+                }
+                if (charAfter && /\s/.test(charAfter)) {
+                    foundErrorInSentence = true; // Extra space after
+                }
+
+                if (isInsideDoubleQuote) {
+                    foundErrorInSentence = true;
                 }
                 isInsideDoubleQuote = true;
+                lastOpenerIndex = index;
             } else if (char === '”') {
+                // Spacing check: Closing quote should have NO space before and space after (or end of sentence/punctuation)
+                const charBefore = pos > 0 ? normalized[pos - 1] : null;
+                const charAfter = pos < normalized.length - 1 ? normalized[pos + 1] : null;
+
+                if (charBefore && /\s/.test(charBefore)) {
+                    foundErrorInSentence = true; // Extra space before
+                }
+                if (charAfter && /[a-zA-Z0-9]/.test(charAfter)) {
+                    foundErrorInSentence = true; // Missing space after
+                }
+
                 if (!isInsideDoubleQuote) {
-                    foundUnopenedCloser = true;
+                    foundErrorInSentence = true;
                 }
                 isInsideDoubleQuote = false;
             }
         }
 
-        if (foundUnopenedCloser) {
+        if (foundErrorInSentence) {
             results.push({ index, context: index > 0 ? [index - 1] : [] });
         }
     });
@@ -176,22 +236,73 @@ export const findNestedDoubleQuoteIndices = (sentences: string[]): number[] => {
  */
 export const findCapitalizationIndices = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];
+    const normalized = normalizeQuotes(text);
+    const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
+    
+    // 1. First character
     const arrowIndex = text.indexOf('➜');
     const startOffset = arrowIndex !== -1 ? arrowIndex + 1 : 0;
-    
     const remainingText = text.slice(startOffset);
-    const firstCharMatch = remainingText.match(/\S/);
+    const firstCharMatch = remainingText.match(/[a-zA-Z0-9]/);
     if (firstCharMatch && firstCharMatch.index !== undefined) {
         const absIdx = startOffset + firstCharMatch.index;
-        results.push({ start: absIdx, end: absIdx + 1 });
+        const char = remainingText[firstCharMatch.index];
+        // Only add if it's lowercase
+        if (char === char.toLowerCase() && char !== char.toUpperCase()) {
+            results.push({ start: absIdx, end: absIdx + 1 });
+        }
     }
 
-    const startRegex = /([.?!][”’"'指標\)]*)\s+(\S)/g;
+    // 2. Subsequent starts
+    // Regex finds [.?!] followed by optional quotes/parens, then space, then optional quotes, then a letter/digit
+    const startRegex = /([.?!][”’"'指標\)]*)\s+([“‘"']*)([a-zA-Z0-9])/g;
     let match;
-    while ((match = startRegex.exec(text)) !== null) {
-        const charIndex = match.index + match[0].length - 1;
-        results.push({ start: charIndex, end: charIndex + 1 });
+    let insideDoubleQuote = false;
+    let cursor = 0;
+
+    while ((match = startRegex.exec(normalized)) !== null) {
+        const matchStart = match.index;
+        const punctuationPart = match[1];
+        const quoteOpener = match[2];
+        const nextChar = match[3];
+        
+        const chunkBeforePunct = normalized.slice(Math.max(0, matchStart - 10), matchStart + 1);
+        const isAbbrev = abbreviations.some(a => chunkBeforePunct.toLowerCase().endsWith(a.toLowerCase()));
+        
+        if (!isAbbrev) {
+            const hasClosingQuote = /[”’"']/.test(punctuationPart);
+            const isLowercase = nextChar === nextChar.toLowerCase() && nextChar !== nextChar.toUpperCase();
+
+            if (isLowercase) {
+                // If it's a lowercase letter after a closing quote, it might be a continuation (e.g., "Hello," he said)
+                // We should only count it as an error if it's NOT a continuation.
+                // If it's after [.?!] and a closing quote, it's a continuation if it's lowercase.
+                if (hasClosingQuote) {
+                    // Skip it, it's likely a tag like "he said"
+                } else {
+                    const charIndex = match.index + match[0].length - 1;
+                    results.push({ start: charIndex, end: charIndex + 1 });
+                }
+            }
+        }
     }
+    return results;
+};
+
+/**
+ * Detects incorrect punctuation before a citation (e.g., period or comma inside quotes followed by a citation).
+ */
+export const findCitationPunctuationErrors = (sentences: string[]): number[] => {
+    const results: number[] = [];
+    // Pattern: period or comma, then closing double quote, then space, then opening paren, then anything, then closing paren, then period.
+    // Normalized quotes: [.,]”\s*\(.*\)\.
+    const pattern = /[.,]”\s*\(.*\)\./;
+    
+    sentences.forEach((sentence, index) => {
+        if (pattern.test(normalizeQuotes(sentence))) {
+            results.push(index);
+        }
+    });
     return results;
 };
 
@@ -200,17 +311,92 @@ export const findCapitalizationIndices = (text: string): { start: number; end: n
  */
 export const findMissingSpaceIndices = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];
-    const spaceRegex = /([.?!,;:][”’"指標\)]*)(?=[a-zA-Z0-9])/g;
-    
-    let match;
-    while ((match = spaceRegex.exec(text)) !== null) {
-        if (match[0].length > 0) {
-            results.push({ 
-                start: match.index, 
-                end: match.index + match[0].length 
-            });
+    const seenStarts = new Set<number>();
+    const normalized = normalizeQuotes(text);
+
+    // Track double quote pairs to identify nested quotes
+    const doubleQuotePairs: {start: number, end: number}[] = [];
+    let lastOpener = -1;
+    for (let i = 0; i < normalized.length; i++) {
+        if (normalized[i] === '“') lastOpener = i;
+        else if (normalized[i] === '”' && lastOpener !== -1) {
+            doubleQuotePairs.push({start: lastOpener, end: i});
+            lastOpener = -1;
         }
     }
+    const isInsideDouble = (pos: number) => doubleQuotePairs.some(p => pos > p.start && pos < p.end);
+
+    const addResult = (start: number, end: number) => {
+        // Expand range to include surrounding words for better visibility
+        let s = start;
+        while (s > 0 && /[a-zA-Z0-9]/.test(text[s - 1])) s--;
+        
+        let e = end;
+        while (e < text.length && /[a-zA-Z0-9“‘"']/.test(text[e])) e++;
+
+        if (!seenStarts.has(s)) {
+            results.push({ start: s, end: e });
+            seenStarts.add(s);
+        }
+    };
+    
+    // 1. Missing space AFTER punctuation
+    const afterRegex = /([.?!,;:][”’"指標\)]*)(?=[a-zA-Z0-9“‘"'])/g;
+    let match;
+    while ((match = afterRegex.exec(text)) !== null) {
+        if (match[0].length > 0) {
+            addResult(match.index, match.index + match[0].length);
+        }
+    }
+
+    // 2. Extra space BEFORE punctuation
+    const beforeRegex = /\s+([.?!,;:—])/g;
+    while ((match = beforeRegex.exec(text)) !== null) {
+        addResult(match.index, match.index + match[0].length);
+    }
+
+    // 3. Missing space BEFORE left quote or AFTER right quote
+    const beforeQuoteRegex = /([a-zA-Z0-9.?!,;:])(?=[“‘])/g;
+    while ((match = beforeQuoteRegex.exec(text)) !== null) {
+        const quoteChar = text[match.index + 1];
+        if (quoteChar === '‘' && !isInsideDouble(match.index + 1)) continue;
+        addResult(match.index, match.index + 1);
+    }
+    const afterRightQuoteRegex = /([”’])(?=[a-zA-Z0-9])/g;
+    while ((match = afterRightQuoteRegex.exec(text)) !== null) {
+        const quoteChar = match[1];
+        if (quoteChar === '’') {
+            const pos = match.index;
+            const charBefore = pos > 0 ? text[pos - 1] : '';
+            const charAfter = text[pos + 1];
+            // If it's between two letters, it's almost certainly an apostrophe (it's, don't, etc.)
+            if (/[a-zA-Z]/.test(charBefore) && /[a-zA-Z]/.test(charAfter)) continue;
+            if (!isInsideDouble(pos)) continue;
+        }
+        addResult(match.index, match.index + 1);
+    }
+
+    // 4. Extra space AFTER left quote or BEFORE right quote
+    const extraSpaceAfterLeft = /([“‘])\s+/g;
+    while ((match = extraSpaceAfterLeft.exec(text)) !== null) {
+        const quoteChar = match[1];
+        if (quoteChar === '‘' && !isInsideDouble(match.index)) continue;
+        addResult(match.index, match.index + match[0].length);
+    }
+    const extraSpaceBeforeRight = /\s+([”’])/g;
+    while ((match = extraSpaceBeforeRight.exec(text)) !== null) {
+        const quoteChar = match[1];
+        if (quoteChar === '’') {
+            const pos = match.index + match[0].length - 1;
+            const charBefore = pos > 0 ? text[pos - 1] : ''; // This is the space
+            const charAfter = text[pos + 1] || '';
+            // For extra space before, we don't usually have letter-space-quote-letter for apostrophes
+            // but "it 's" should still be flagged as "extra space before punctuation/quote"
+            if (!isInsideDouble(pos)) continue;
+        }
+        addResult(match.index, match.index + match[0].length);
+    }
+    
     return results;
 };
 
@@ -253,7 +439,12 @@ export const isProperNoun = (word: string, fullText: string, index: number): boo
     return true;
 };
 
+const repeatedWordsCache = new Map<string, { word: string; indices: { start: number; end: number }[] }[]>();
+
 export const findRepeatedWords = (text: string): { word: string; indices: { start: number; end: number }[] }[] => {
+    if (!text) return [];
+    if (repeatedWordsCache.has(text)) return repeatedWordsCache.get(text)!;
+
     const cleaned = cleanArrows(text).toLowerCase();
     const words = cleaned.split(/\s+/).filter(w => w.length > 2 && !STOP_WORDS.has(w.replace(/[^a-z]/g, '')));
     const counts = new Map<string, number>();
@@ -262,7 +453,7 @@ export const findRepeatedWords = (text: string): { word: string; indices: { star
         if (root.length > 2) counts.set(root, (counts.get(root) || 0) + 1);
     });
     const repeated = Array.from(counts.entries()).filter(([_, count]) => count >= 3).map(([word]) => word);
-    return repeated.map(word => {
+    const result = repeated.map(word => {
         const indices: { start: number; end: number }[] = [];
         const regex = new RegExp(`\\b${word}\\b`, 'gi');
         let match;
@@ -271,4 +462,12 @@ export const findRepeatedWords = (text: string): { word: string; indices: { star
         }
         return { word, indices };
     });
+
+    if (repeatedWordsCache.size > 50) {
+        const firstKey = repeatedWordsCache.keys().next().value;
+        if (firstKey !== undefined) repeatedWordsCache.delete(firstKey);
+    }
+    repeatedWordsCache.set(text, result);
+
+    return result;
 };

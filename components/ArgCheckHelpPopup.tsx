@@ -6,6 +6,7 @@ import { speak, stopSpeech, subscribe } from '../services/speechService';
 interface ArgCheckHelpPopupProps {
     isOpen: boolean;
     onClose: () => void;
+    autoAudio: boolean;
 }
 
 const helpSteps = [
@@ -68,9 +69,18 @@ const helpSteps = [
     }
 ];
 
-const ArgCheckHelpPopup: React.FC<ArgCheckHelpPopupProps> = ({ isOpen, onClose }) => {
+const ArgCheckHelpPopup: React.FC<ArgCheckHelpPopupProps> = ({ isOpen, onClose, autoAudio }) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
+
+    useEffect(() => {
+        if (isOpen && autoAudio) {
+            const step = helpSteps[currentIndex];
+            if (step) {
+                speak(`${step.title}. ${step.content}`);
+            }
+        }
+    }, [isOpen, currentIndex, autoAudio]);
 
     useEffect(() => {
         if (isOpen) {

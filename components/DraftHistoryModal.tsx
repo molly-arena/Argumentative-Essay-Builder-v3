@@ -1,15 +1,16 @@
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { EssayDraft, ParagraphType } from '../types';
 import { ClipboardIcon, CheckIcon, ChevronDownIcon, GoogleDocsIcon } from './icons';
 import { formatEssayForExport } from '../services/draftService';
 import { exportToGoogleDocs } from '../services/googleDocsService';
+import { speak } from '../services/speechService';
 
 interface DraftHistoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   drafts: EssayDraft[];
-  onLoadDraft?: (content: string) => void; // Optional if we just want to view
+  onRevise?: (id: number) => void;
+  autoAudio: boolean;
 }
 
 // Helper icons
@@ -19,10 +20,22 @@ const DownloadIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
     </svg>
 );
 
-const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onLoadDraft }) => {
+const ReviseIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+    </svg>
+);
+
+const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, autoAudio }) => {
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (isOpen && autoAudio) {
+      speak("Add to an Existing Draft? Choose a draft or create a new one.");
+    }
+  }, [isOpen, autoAudio]);
 
   if (!isOpen) return null;
 
@@ -53,7 +66,7 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
       setIsExporting(draft.id);
       const text = formatEssayForExport(draft);
       try {
-          await exportToGoogleDocs(draft.name, text);
+          await exportToGoogleDocs(draft.name, text, draft.statsImages);
       } catch (error) {
           // Error handling is mostly done in service
       } finally {
@@ -75,7 +88,7 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
     <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4" onClick={onClose}>
       <div className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="bg-green-600 text-white px-6 py-2 text-center font-bold text-sm animate-fadeIn">
-             🎉 Success! Dwnload or transfer your work so you don't lose it.
+             🎉 Success! Download or transfer your work so you don't lose it.
         </div>
         <div className="p-6 border-b flex justify-between items-center">
           <div>
@@ -108,6 +121,15 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                                 <p className="text-xs text-slate-500">Last updated: {new Date(draft.lastModified).toLocaleString()}</p>
                             </div>
                             <div className="flex items-center gap-2">
+                                {onRevise && (
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); onRevise(draft.id); }}
+                                        className="bg-indigo-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-indigo-700 transition-all shadow-md flex items-center gap-2 mr-2 animate-pulse hover:animate-none"
+                                    >
+                                        <ReviseIcon className="w-4 h-4" />
+                                        Revise this draft!
+                                    </button>
+                                )}
                                 <button
                                     onClick={(e) => { e.stopPropagation(); handleGoogleExport(draft); }}
                                     disabled={loading}

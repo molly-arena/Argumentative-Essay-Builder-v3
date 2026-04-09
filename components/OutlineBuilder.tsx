@@ -10,22 +10,33 @@ interface OutlineBuilderProps {
     onComplete: () => void;
     onViewDrafts: () => void;
     onViewOutlines: () => void;
+    autoAudio: boolean;
 }
 
-const AutoResizeTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = (props) => {
+const AutoResizeTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement> & { fontSize?: string }> = ({ fontSize, ...props }) => {
     const ref = useRef<HTMLTextAreaElement>(null);
+    
+    const getFontSizeClass = (size: string) => {
+        switch(size) {
+            case 'sm': return 'text-lg';
+            case 'base': return 'text-xl';
+            case 'lg': return 'text-2xl';
+            case 'xl': return 'text-3xl';
+            default: return 'text-xl';
+        }
+    };
+
     useEffect(() => {
         if (ref.current) {
             ref.current.style.height = 'auto';
-            // Added 4px buffer to prevent scrollbar/cutoff issues and ensure padding is respected
             ref.current.style.height = (ref.current.scrollHeight + 4) + 'px';
         }
-    }, [props.value]);
-    // Changed rows from 1 to 2 to prevent "squished" look and added min-height
-    return <textarea {...props} ref={ref} rows={2} className={`resize-none overflow-hidden min-h-[3.5rem] ${props.className}`} />;
+    }, [props.value, fontSize]);
+
+    return <textarea {...props} ref={ref} rows={2} className={`resize-none overflow-hidden min-h-[3.5rem] transition-all duration-200 ${getFontSizeClass(fontSize || 'base')} ${props.className}`} />;
 };
 
-const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onViewDrafts, onViewOutlines }) => {
+const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onViewDrafts, onViewOutlines, autoAudio }) => {
     const [mode, setMode] = useState<WritingMode | null>(null);
     const [step, setStep] = useState(0); 
     const [topic, setTopic] = useState('');
@@ -38,15 +49,76 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     const [showBP3Warning, setShowBP3Warning] = useState(false);
     const [showMiniOutline, setShowMiniOutline] = useState(false);
     const [playingText, setPlayingText] = useState<string | null>(null);
+    const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
     
     // Drag and Drop state
     const [draggedParaIndex, setDraggedParaIndex] = useState<number | null>(null);
     const [draggedEvidenceIndex, setDraggedEvidenceIndex] = useState<{row: number, ev: number} | null>(null);
 
     useEffect(() => {
+        const savedSize = localStorage.getItem('editorFontSize');
+        if (savedSize) setFontSize(savedSize as any);
+        
         const unsub = subscribe((playing, text) => setPlayingText(playing ? text : null));
         return unsub;
     }, []);
+
+    useEffect(() => {
+        if (autoAudio) {
+            let textToSpeak = "";
+            if (mode === null) textToSpeak = "How will you plan your essay? Type it here, or on paper.";
+            else if (step === 0) textToSpeak = "What is the topic of your essay?";
+            else if (step === 1) textToSpeak = "What is your thesis statement? This is the main point of your essay.";
+            else if (step === 2) textToSpeak = "Plan your body paragraphs. Add reasons and evidence for each one.";
+            
+            if (textToSpeak) speak(textToSpeak);
+        }
+    }, [autoAudio, mode, step]);
+
+    const handleFontSizeChange = (size: 'sm' | 'base' | 'lg' | 'xl') => {
+        setFontSize(size);
+        localStorage.setItem('editorFontSize', size);
+    };
+
+    const getFontSizeClass = (size: string) => {
+        switch(size) {
+            case 'sm': return 'text-lg';
+            case 'base': return 'text-xl';
+            case 'lg': return 'text-2xl';
+            case 'xl': return 'text-3xl';
+            default: return 'text-xl';
+        }
+    };
+
+    const getHeadingSizeClass = (size: string) => {
+        switch(size) {
+            case 'sm': return 'text-2xl';
+            case 'base': return 'text-3xl';
+            case 'lg': return 'text-4xl';
+            case 'xl': return 'text-5xl';
+            default: return 'text-3xl';
+        }
+    };
+
+    const getSubHeadingSizeClass = (size: string) => {
+        switch(size) {
+            case 'sm': return 'text-2xl';
+            case 'base': return 'text-3xl';
+            case 'lg': return 'text-4xl';
+            case 'xl': return 'text-5xl';
+            default: return 'text-3xl';
+        }
+    };
+
+    const getLabelSizeClass = (size: string) => {
+        switch(size) {
+            case 'sm': return 'text-sm';
+            case 'base': return 'text-base';
+            case 'lg': return 'text-lg';
+            case 'xl': return 'text-xl';
+            default: return 'text-base';
+        }
+    };
 
     // Soft checklist blocking state
     const [hasWarnedChecklist, setHasWarnedChecklist] = useState(false);
@@ -438,21 +510,32 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         <div ref={scrollContainerRef} className="fixed inset-0 bg-slate-100 overflow-y-auto scroll-smooth">
             <div className={`min-h-screen p-4 flex justify-center items-start pb-20 w-full`}>
                 <div className={`${step >= 2 ? 'max-w-[98%]' : 'max-w-3xl'} w-full mt-4 space-y-8 relative`}>
-                    <div className="sticky top-0 z-50 bg-slate-100/95 backdrop-blur-sm py-2 rounded-lg border-b border-slate-200 shadow-sm flex justify-between items-center transition-all mb-4 px-4">
-                        <button onClick={handleExitClick} className="text-slate-500 font-bold hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-200 transition-colors">← Back to Menu</button>
-                        <div className="flex items-center gap-3">
-                             <button onClick={onViewOutlines} className="text-sm bg-indigo-50 text-indigo-700 px-3 py-2 rounded-lg hover:bg-indigo-100 transition-colors font-medium">View Outlines</button>
-                             <button onClick={onViewDrafts} className="text-sm bg-slate-100 text-slate-700 px-3 py-2 rounded-lg hover:bg-slate-200 transition-colors font-medium">View Drafts</button>
+                    <div className="sticky top-0 z-50 bg-slate-100/95 backdrop-blur-sm py-2 rounded-lg border-b border-slate-200 shadow-sm flex justify-between items-center transition-all mb-4 px-4 gap-4">
+                        <button onClick={handleExitClick} className="text-slate-500 font-bold hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-200 transition-colors flex-shrink-0">← Back to Menu</button>
+                        
+                        <div className="flex items-center gap-3 bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
+                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 hidden sm:block">Text Size</span>
+                            <div className="flex bg-slate-100 rounded-md p-0.5">
+                                <button onClick={() => handleFontSizeChange('sm')} className={`px-2 py-1 text-xs font-bold rounded transition-colors ${fontSize === 'sm' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>S</button>
+                                <button onClick={() => handleFontSizeChange('base')} className={`px-2 py-1 text-xs font-bold rounded transition-colors ${fontSize === 'base' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>M</button>
+                                <button onClick={() => handleFontSizeChange('lg')} className={`px-2 py-1 text-xs font-bold rounded transition-colors ${fontSize === 'lg' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>L</button>
+                                <button onClick={() => handleFontSizeChange('xl')} className={`px-2 py-1 text-xs font-bold rounded transition-colors ${fontSize === 'xl' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>XL</button>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 ml-auto">
+                             <button onClick={onViewOutlines} className="text-sm bg-indigo-50 text-indigo-700 px-3 py-2 rounded-lg hover:bg-indigo-100 transition-colors font-medium hidden md:block">View Outlines</button>
+                             <button onClick={onViewDrafts} className="text-sm bg-slate-100 text-slate-700 px-3 py-2 rounded-lg hover:bg-slate-200 transition-colors font-medium hidden md:block">View Drafts</button>
                              {lastSaved && <span className="text-green-600 text-sm font-bold animate-fadeIn">Saved!</span>}
                              <button onClick={handleManualSave} className="bg-white text-indigo-600 border border-indigo-200 px-4 py-2 rounded-lg font-bold hover:bg-indigo-50 transition-colors shadow-sm">Save Progress</button>
                         </div>
                     </div>
 
                     <div className={`${step >= 2 ? 'max-w-3xl mx-auto' : ''} bg-white rounded-lg shadow-xl p-8 animate-fadeIn`}>
-                        <h2 className="text-2xl font-bold text-slate-800 mb-4">
+                        <h2 className={`font-black text-slate-800 mb-4 transition-all duration-200 ${getHeadingSizeClass(fontSize)}`}>
                              <LabelWithAudio text="Step 1: The Topic" />
                         </h2>
-                        <input type="text" className="w-full border-2 border-slate-300 rounded-lg p-4 text-lg focus:border-indigo-500 outline-none" placeholder="e.g., Should schools require uniforms?" value={topic} onChange={e => { setTopic(e.target.value); setIsDirty(true); }} />
+                        <AutoResizeTextarea fontSize={fontSize} className="w-full border-2 border-slate-300 rounded-lg p-4 focus:border-indigo-500 outline-none" placeholder="e.g., Should schools require uniforms?" value={topic} onChange={e => { setTopic(e.target.value); setIsDirty(true); }} />
                         {step === 0 && (
                             <div className="mt-6 text-right">
                                 <button onClick={handleNext} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 transition-colors shadow-md">Next: Thesis Statement</button>
@@ -462,12 +545,12 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
                     {step >= 1 && (
                         <div className={`${step >= 2 ? 'max-w-3xl mx-auto' : ''} bg-white rounded-lg shadow-xl p-8 animate-fadeIn`}>
-                            <h2 className="text-2xl font-bold text-slate-800 mb-4">
+                            <h2 className={`font-black text-slate-800 mb-4 transition-all duration-200 ${getHeadingSizeClass(fontSize)}`}>
                                 <LabelWithAudio text="Step 2: Thesis Statement" />
                             </h2>
-                            <textarea className="w-full border-2 border-slate-300 rounded-lg p-4 text-lg focus:border-indigo-500 outline-none h-32 mb-6" placeholder="Your thesis statement..." value={thesis} onChange={e => { setThesis(e.target.value); setIsDirty(true); }} />
+                            <AutoResizeTextarea fontSize={fontSize} className="w-full border-2 border-slate-300 rounded-lg p-4 focus:border-indigo-500 outline-none h-32 mb-6" placeholder="Your thesis statement..." value={thesis} onChange={e => { setThesis(e.target.value); setIsDirty(true); }} />
                             <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-100 relative">
-                                <h4 className="font-bold text-indigo-900 mb-3"><LabelWithAudio text="Checklist:" /></h4>
+                                <h4 className={`font-black text-indigo-900 mb-3 transition-all duration-200 ${getSubHeadingSizeClass(fontSize)}`}><LabelWithAudio text="Checklist:" /></h4>
                                 <div className="space-y-3">
                                     {thesisCheckItems.map(item => (
                                         <label key={item.key} className="flex items-start gap-3 cursor-pointer group">
@@ -477,7 +560,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                 onChange={e => { setThesisChecks(prev => ({ ...prev, [item.key]: e.target.checked })); setHasWarnedChecklist(false); }} 
                                                 className="w-5 h-5 text-indigo-600 rounded mt-0.5 flex-shrink-0 cursor-pointer" 
                                             />
-                                            <span className="text-slate-700 leading-snug group-hover:text-indigo-900 transition-colors">{item.label}</span>
+                                            <span className={`text-slate-700 leading-snug group-hover:text-indigo-900 transition-colors font-medium ${getFontSizeClass(fontSize)}`}>{item.label}</span>
                                         </label>
                                     ))}
                                 </div>
@@ -499,11 +582,18 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     {step >= 2 && (
                         <div className="bg-white rounded-[2rem] shadow-2xl p-4 sm:p-10 animate-fadeIn pb-12">
                             <div className="flex justify-between items-end mb-8 border-b-2 border-slate-100 pb-4">
-                                <h2 className="text-3xl font-black text-indigo-900 tracking-tight">
+                                <h2 className={`font-black text-indigo-900 tracking-tight transition-all duration-200 ${getHeadingSizeClass(fontSize)}`}>
                                     <LabelWithAudio text="Step 3: Mini Outline" />
                                 </h2>
-                                <span className="text-xs text-slate-500 font-bold uppercase tracking-widest bg-slate-100 px-3 py-1 rounded-full">* means required</span>
+                                <span className={`text-slate-500 font-bold uppercase tracking-widest bg-slate-100 px-3 py-1 rounded-full transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>* means required</span>
                             </div>
+
+                            <div className="mb-10 p-6 bg-slate-50 rounded-2xl border border-slate-100 shadow-inner">
+                                <p className={`text-slate-700 font-bold leading-relaxed italic transition-all duration-200 ${getFontSizeClass(fontSize)}`}>
+                                    <LabelWithAudio text="Standard body paragraphs focus on evidence for your side, related to one reason. Mixed body paragraphs include evidence for your side AND knock down evidence from the other side, still related to one reason. You may drag evidence or paragraphs around to get the order right." />
+                                </p>
+                            </div>
+
                             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
                                 {rows.map((row, idx) => {
                                     const isBP3 = idx === 2;
@@ -526,7 +616,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                             className={`bg-white p-6 rounded-2xl border-2 transition-all h-full flex flex-col shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing ${cardBorder}`}
                                         >
                                             <div className="flex justify-between items-center mb-6">
-                                                <h3 className={`font-black text-lg uppercase tracking-tight ${headingColor}`}>
+                                                <h3 className={`font-black uppercase tracking-tight transition-all duration-200 ${getSubHeadingSizeClass(fontSize)} ${headingColor}`}>
                                                     <LabelWithAudio text={row.section} />
                                                 </h3>
                                                 
@@ -534,13 +624,13 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                     <div className="flex bg-slate-100 rounded-lg p-1">
                                                         <button 
                                                             onClick={() => changeParagraphType(idx, 'standard')}
-                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'standard' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                            className={`px-3 py-1.5 font-black uppercase rounded-md transition-all ${getLabelSizeClass(fontSize)} ${row.type === 'standard' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
                                                         >
                                                             Standard
                                                         </button>
                                                         <button 
                                                             onClick={() => changeParagraphType(idx, 'mixed')}
-                                                            className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${row.type === 'mixed' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                            className={`px-3 py-1.5 font-black uppercase rounded-md transition-all ${getLabelSizeClass(fontSize)} ${row.type === 'mixed' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
                                                         >
                                                             Mixed
                                                         </button>
@@ -550,21 +640,21 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                         <div className="flex bg-slate-100 rounded-lg p-1">
                                                             <button 
                                                                 onClick={() => changeParagraphType(idx, 'reason')}
-                                                                className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${isReason3Para ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                                className={`px-3 py-1.5 font-black uppercase rounded-md transition-all ${getLabelSizeClass(fontSize)} ${isReason3Para ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
                                                             >
                                                                 Reason 3
                                                             </button>
                                                             <button 
                                                                 onClick={() => changeParagraphType(idx, 'counter')}
-                                                                className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${isCounterPara ? 'bg-orange-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
+                                                                className={`px-3 py-1.5 font-black uppercase rounded-md transition-all ${getLabelSizeClass(fontSize)} ${isCounterPara ? 'bg-orange-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-200'}`}
                                                             >
                                                                 Counterargument
                                                             </button>
                                                         </div>
                                                         {isReason3Para && (
                                                             <div className="flex gap-2">
-                                                                <button onClick={() => changeParagraphType(idx, 'mixed')} className={`text-[8px] font-black uppercase px-2 py-0.5 rounded border ${isMixed ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Mixed</button>
-                                                                <button onClick={() => changeParagraphType(idx, 'standard')} className={`text-[8px] font-black uppercase px-2 py-0.5 rounded border ${row.type === 'standard' ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Standard</button>
+                                                                <button onClick={() => changeParagraphType(idx, 'mixed')} className={`font-black uppercase px-2 py-0.5 rounded border transition-all ${getLabelSizeClass(fontSize)} ${isMixed ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Mixed</button>
+                                                                <button onClick={() => changeParagraphType(idx, 'standard')} className={`font-black uppercase px-2 py-0.5 rounded border transition-all ${getLabelSizeClass(fontSize)} ${row.type === 'standard' ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Standard</button>
                                                             </div>
                                                         )}
                                                     </div>
@@ -572,21 +662,22 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                             </div>
 
                                             <div className="mb-8">
-                                                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">
+                                                <label className={`block font-black text-slate-500 uppercase tracking-widest mb-2 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>
                                                     {isCounterPara ? <LabelWithAudio text="Counterclaim: other people think...*" /> : (
                                                         <LabelWithAudio text={`Reason ${reasonNumber} from Thesis Statement*`} />
                                                     )}
                                                 </label>
                                                 <AutoResizeTextarea 
+                                                    fontSize={fontSize}
                                                     placeholder={isCounterPara ? "State the opposing view..." : `Main reason ${reasonNumber}...get it from your thesis!`}
-                                                    className={`w-full border-2 rounded-xl p-4 shadow-inner focus:ring-0 transition-all outline-none text-lg font-medium ${isCounterPara ? 'border-orange-50 focus:border-orange-400' : 'border-slate-100 focus:border-indigo-400'}`} 
+                                                    className={`w-full border-2 rounded-xl p-4 shadow-inner focus:ring-0 transition-all outline-none font-medium ${isCounterPara ? 'border-orange-50 focus:border-orange-400' : 'border-slate-100 focus:border-indigo-400'}`} 
                                                     value={row.topic} 
                                                     onChange={e => handleTopicChange(idx, e.target.value)} 
                                                 />
                                             </div>
 
                                             <div className="space-y-4 mb-8 flex-grow">
-                                                <LabelWithAudio text="Evidence & Citations" className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1" />
+                                                <LabelWithAudio text="Evidence & Citations" className={`font-black text-slate-500 uppercase tracking-widest mb-1 transition-all duration-200 ${getLabelSizeClass(fontSize)}`} />
                                                 {row.evidenceLines.map((ev, evIdx) => {
                                                     const isOtherSide = ev.isOtherSide || isCounterPara;
                                                     const isRequired = evIdx === 0;
@@ -605,20 +696,22 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                         >
                                                             <div className="space-y-4">
                                                                 <div>
-                                                                    <LabelWithAudio text={citeLabel} className={`text-[10px] font-black uppercase tracking-widest mb-1 ${isOtherSide ? 'text-orange-600' : 'text-indigo-400'}`} />
+                                                                    <LabelWithAudio text={citeLabel} className={`font-black uppercase tracking-widest mb-1 transition-all duration-200 ${getLabelSizeClass(fontSize)} ${isOtherSide ? 'text-orange-600' : 'text-indigo-400'}`} />
                                                                     <AutoResizeTextarea 
+                                                                        fontSize={fontSize}
                                                                         placeholder="Text 1, line 4..." 
-                                                                        className={`w-full border border-slate-200 rounded-lg p-3 text-sm focus:outline-none shadow-sm ${isOtherSide ? 'focus:border-orange-300' : 'focus:border-indigo-300'}`} 
+                                                                        className={`w-full border border-slate-200 rounded-lg p-3 focus:outline-none shadow-sm ${isOtherSide ? 'focus:border-orange-300' : 'focus:border-indigo-300'}`} 
                                                                         value={ev.cite} 
                                                                         onChange={e => handleEvidenceChange(idx, evIdx, 'cite', e.target.value)} 
                                                                     />
                                                                 </div>
                                                                 {isMixed && isOtherSide && (
                                                                     <div className="pt-2 border-t border-orange-100/50">
-                                                                         <LabelWithAudio text={`Rebuttal Notes: why is evidence ${evIdx+1} wrong?*`} className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-1" />
+                                                                         <LabelWithAudio text={`Rebuttal Notes: why is evidence ${evIdx+1} wrong?*`} className={`font-black text-orange-400 uppercase tracking-widest mb-1 transition-all duration-200 ${getLabelSizeClass(fontSize)}`} />
                                                                          <AutoResizeTextarea 
+                                                                            fontSize={fontSize}
                                                                             placeholder="Briefly state why this point is weak..." 
-                                                                            className="w-full border border-orange-100 bg-white rounded-lg p-3 text-sm focus:border-orange-300 outline-none shadow-sm italic" 
+                                                                            className="w-full border border-orange-100 bg-white rounded-lg p-3 outline-none shadow-sm italic" 
                                                                             value={ev.rebuttal || ''} 
                                                                             onChange={e => handleEvidenceChange(idx, evIdx, 'rebuttal', e.target.value)} 
                                                                         />
@@ -631,19 +724,20 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                 
                                                 <button 
                                                     onClick={() => addEvidenceLine(idx)}
-                                                    className="w-full py-3 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 font-black uppercase tracking-widest hover:border-indigo-300 hover:text-indigo-400 transition-all text-[10px] bg-slate-50/50"
+                                                    className={`w-full py-3 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 font-black uppercase tracking-widest hover:border-indigo-300 hover:text-indigo-400 transition-all bg-slate-50/50 ${getLabelSizeClass(fontSize)}`}
                                                 >
                                                     + Add more evidence?
                                                 </button>
                                             </div>
 
                                             <div className="mt-auto pt-6 border-t-2 border-slate-50">
-                                                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">
+                                                <label className={`block font-black text-slate-500 uppercase tracking-widest mb-2 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>
                                                     {isCounterPara ? <LabelWithAudio text="Rebuttal Notes: how is the argument wrong or weak? How will you knock down the other side?*" /> : <LabelWithAudio text="Analysis notes (optional)" />}
                                                 </label>
                                                 <AutoResizeTextarea 
+                                                    fontSize={fontSize}
                                                     placeholder="Quick notes (doesn't have to be complete sentences)..." 
-                                                    className={`w-full border-2 rounded-xl p-4 shadow-inner outline-none transition-all text-base italic ${isCounterPara ? 'border-orange-50 focus:border-orange-400' : 'border-slate-100 focus:border-indigo-400'}`} 
+                                                    className={`w-full border-2 rounded-xl p-4 shadow-inner outline-none transition-all italic ${isCounterPara ? 'border-orange-50 focus:border-orange-400' : 'border-slate-100 focus:border-indigo-400'}`} 
                                                     value={row.analysis} 
                                                     onChange={e => handleAnalysisChange(idx, e.target.value)} 
                                                 />
@@ -666,14 +760,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                     </button>
                                 ) : (
                                     <div className="w-full bg-slate-50 rounded-[2rem] p-8 border-2 border-slate-200 shadow-inner overflow-hidden animate-fadeIn">
-                                        <h3 className="text-2xl font-black text-slate-800 mb-6 flex justify-between items-center">
+                                        <h3 className={`font-black text-slate-800 mb-6 flex justify-between items-center transition-all duration-200 ${getHeadingSizeClass(fontSize)}`}>
                                             <LabelWithAudio text="Your Mini Outline" />
                                             <div className="flex gap-2">
-                                                 <button onClick={() => setShowMiniOutline(false)} className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 px-3 py-2">Hide</button>
+                                                 <button onClick={() => setShowMiniOutline(false)} className={`font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 px-3 py-2 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>Hide</button>
                                                  <button
                                                     onClick={handleGoogleExport}
                                                     disabled={isExporting}
-                                                    className={`text-xs flex items-center gap-2 font-black uppercase tracking-widest px-4 py-2 rounded-xl transition-all shadow-sm ${isExporting ? 'bg-blue-100 text-blue-400 cursor-wait' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                                                    className={`flex items-center gap-2 font-black uppercase tracking-widest px-4 py-2 rounded-xl transition-all shadow-sm ${getLabelSizeClass(fontSize)} ${isExporting ? 'bg-blue-100 text-blue-400 cursor-wait' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
                                                 >
                                                     {isExporting ? (
                                                         <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
@@ -684,7 +778,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                 </button>
                                                 <button
                                                     onClick={handleDownload}
-                                                    className="text-xs flex items-center gap-2 font-black uppercase tracking-widest bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-xl transition-all shadow-sm"
+                                                    className={`flex items-center gap-2 font-black uppercase tracking-widest bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-xl transition-all shadow-sm ${getLabelSizeClass(fontSize)}`}
                                                 >
                                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
                                                     Download .txt
@@ -695,11 +789,11 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                         <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden animate-fadeIn">
                                             <div className="p-6 border-b border-slate-100 bg-indigo-50/30">
                                                 <div className="grid grid-cols-1 md:grid-cols-[100px_1fr] gap-4">
-                                                    <span className="font-black text-indigo-400 uppercase text-[10px] tracking-widest pt-1">Topic:</span>
-                                                    <span className="text-xl font-bold text-slate-800">{topic || <span className="text-slate-300 italic font-normal text-base">Enter your topic...</span>}</span>
+                                                    <span className={`font-black text-indigo-400 uppercase tracking-widest pt-1 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>Topic:</span>
+                                                    <span className={`font-bold text-slate-800 ${getFontSizeClass(fontSize)}`}>{topic || <span className="text-slate-300 italic font-normal">Enter your topic...</span>}</span>
                                                     
-                                                    <span className="font-black text-indigo-400 uppercase text-[10px] tracking-widest pt-1">Thesis:</span>
-                                                    <span className="text-lg font-medium text-slate-700 italic">{thesis || <span className="text-slate-300 italic font-normal text-base">Enter your thesis...</span>}</span>
+                                                    <span className={`font-black text-indigo-400 uppercase tracking-widest pt-1 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>Thesis:</span>
+                                                    <span className={`font-medium text-slate-700 italic ${getFontSizeClass(fontSize)}`}>{thesis || <span className="text-slate-300 italic font-normal">Enter your thesis...</span>}</span>
                                                 </div>
                                             </div>
 
@@ -707,9 +801,9 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                 <table className="w-full border-collapse text-sm">
                                                     <thead>
                                                         <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
-                                                            <th className="p-4 text-left font-black uppercase tracking-widest text-[10px] w-1/4">Section</th>
-                                                            <th className="p-4 text-left font-black uppercase tracking-widest text-[10px] w-1/3">Evidence / Citations</th>
-                                                            <th className="p-4 text-left font-black uppercase tracking-widest text-[10px]">Notes</th>
+                                                            <th className={`p-4 text-left font-black uppercase tracking-widest w-1/4 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>Section</th>
+                                                            <th className={`p-4 text-left font-black uppercase tracking-widest w-1/3 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>Evidence / Citations</th>
+                                                            <th className={`p-4 text-left font-black uppercase tracking-widest transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>Notes</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -718,26 +812,26 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                             return (
                                                                 <tr key={rIdx} className={`border-b last:border-0 hover:bg-slate-50/50 transition-colors ${isCounter ? 'border-orange-100' : 'border-slate-50'}`}>
                                                                     <td className="p-4 align-top">
-                                                                        <div className={`font-black text-xs uppercase mb-1 ${isCounter ? 'text-orange-600' : 'text-indigo-700'}`}>{row.section}</div>
-                                                                        <div className="text-slate-600 font-medium leading-relaxed">{row.topic || <span className="text-slate-200 italic font-normal">No topic entered</span>}</div>
+                                                                        <div className={`font-black uppercase mb-1 transition-all duration-200 ${getLabelSizeClass(fontSize)} ${isCounter ? 'text-orange-600' : 'text-indigo-700'}`}>{row.section}</div>
+                                                                        <div className={`text-slate-600 font-medium leading-relaxed ${getFontSizeClass(fontSize)}`}>{row.topic || <span className="text-slate-200 italic font-normal">No topic entered</span>}</div>
                                                                     </td>
                                                                     <td className="p-4 align-top">
                                                                         <ul className="space-y-3">
                                                                             {row.evidenceLines.map((ev, eIdx) => (
                                                                                 <li key={eIdx} className="flex flex-col gap-1">
                                                                                     <div className="flex items-start gap-2">
-                                                                                        <div className={`w-4 h-4 rounded-full text-[8px] flex items-center justify-center font-black mt-1 shrink-0 ${ev.isOtherSide ? 'bg-orange-100 text-orange-600' : 'bg-slate-100 text-slate-400'}`}>{eIdx + 1}</div>
-                                                                                        <span className="text-slate-700">{ev.cite || <span className="text-slate-200 italic">No citation</span>}</span>
+                                                                                        <div className={`w-4 h-4 rounded-full flex items-center justify-center font-black mt-1 shrink-0 transition-all duration-200 ${getLabelSizeClass(fontSize)} ${ev.isOtherSide ? 'bg-orange-100 text-orange-600' : 'bg-slate-100 text-slate-400'}`}>{eIdx + 1}</div>
+                                                                                        <span className={`text-slate-700 ${getFontSizeClass(fontSize)}`}>{ev.cite || <span className="text-slate-200 italic">No citation</span>}</span>
                                                                                     </div>
                                                                                     {ev.rebuttal && (
-                                                                                        <div className="ml-6 pl-2 border-l-2 border-orange-100 text-[11px] text-orange-700 italic">Rebuttal: {ev.rebuttal}</div>
+                                                                                        <div className={`ml-6 pl-2 border-l-2 border-orange-100 text-orange-700 italic transition-all duration-200 ${getFontSizeClass(fontSize)}`}>Rebuttal: {ev.rebuttal}</div>
                                                                                     )}
                                                                                 </li>
                                                                             ))}
                                                                         </ul>
                                                                     </td>
                                                                     <td className="p-4 align-top">
-                                                                        <div className="text-slate-500 italic leading-relaxed">{row.analysis || <span className="text-slate-200">No notes</span>}</div>
+                                                                        <div className={`text-slate-500 italic leading-relaxed transition-all duration-200 ${getFontSizeClass(fontSize)}`}>{row.analysis || <span className="text-slate-200">No notes</span>}</div>
                                                                     </td>
                                                                 </tr>
                                                             );

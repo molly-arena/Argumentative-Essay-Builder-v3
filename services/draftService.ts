@@ -1,4 +1,3 @@
-
 import { EssayDraft, ParagraphType, OutlineDraft } from '../types';
 
 const DRAFTS_KEY = 'argumentativeEssayDrafts_v2';
@@ -48,12 +47,19 @@ export const createNewDraft = (customName?: string): EssayDraft => {
         id: Date.now(),
         name: name,
         lastModified: now.toISOString(),
-        parts: {}
+        parts: {},
+        statsImages: {}
     };
     return newDraft;
 };
 
-export const saveParagraphToDraft = (draftId: number | null, type: ParagraphType, content: string, customName?: string): EssayDraft[] => {
+export const saveParagraphToDraft = (
+    draftId: number | null, 
+    type: ParagraphType, 
+    content: string, 
+    customName?: string,
+    statsImage?: string
+): EssayDraft[] => {
   const currentDrafts = getSavedDrafts();
   let updatedDrafts: EssayDraft[] = [];
   
@@ -65,17 +71,27 @@ export const saveParagraphToDraft = (draftId: number | null, type: ParagraphType
           ...draftToUpdate,
           name: customName || draftToUpdate.name,
           lastModified: new Date().toISOString(),
-          fullText: content, // Save entire editor content
           parts: {
               ...draftToUpdate.parts,
-              [type]: content // Maintain parts for back compat or individual view
+              [type]: content
+          },
+          statsImages: {
+              ...draftToUpdate.statsImages,
+              ...(statsImage ? { [type]: statsImage } : {})
           }
       };
+      // Reconstruct fullText from parts to ensure consistency
+      const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+      updatedDraft.fullText = order.map(t => updatedDraft.parts[t] || '').filter(t => t.length > 0).join('\n\n');
+      
       updatedDrafts = [updatedDraft, ...currentDrafts.filter((_, i) => i !== existingIndex)];
   } else {
       const newDraft = createNewDraft(customName);
       newDraft.fullText = content;
       newDraft.parts[type] = content;
+      if (statsImage) {
+          newDraft.statsImages![type] = statsImage;
+      }
       updatedDrafts = [newDraft, ...currentDrafts];
   }
 

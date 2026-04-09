@@ -1,110 +1,146 @@
-import { ParagraphContent, ParagraphType, Step, AnalysisStrategy } from '../types';
+import { ParagraphContent, ParagraphType, Step, AnalysisStrategy, ExamplePair } from '../types';
+
+const UNIVERSAL_THESIS = "Taking all evidence into consideration, money can buy happiness because it provides the security needed for a better life and allows people to pay for meaningful experiences.";
+const SAMPLE_COUNTER = "Some argue that money doesn't make a family happy because you have to give your children time, not just things.";
+export const SAMPLE_QUOTE = '"the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (Text 1, line 23)';
+export const SAMPLE_QUOTE_2 = '"spending money on experiences will give you many moments of happiness" (Text 3, line 15)';
+export const SAMPLE_QUOTE_3 = '"Having enough money means no anxiety when shopping at the grocery store, going out to eat or paying your rent." (Text 3, lines 9-10)';
+
+const pairWithThesis = (usage: string): ExamplePair => ({
+  reference: UNIVERSAL_THESIS,
+  referenceLabel: "Thesis Statement Reference",
+  usage
+});
+
+const pairWithCounter = (usage: string): ExamplePair => ({
+  reference: SAMPLE_COUNTER,
+  referenceLabel: "Counterargument Being Rebutted",
+  usage
+});
+
+const pairWithQuote = (usage: string): ExamplePair => ({
+  reference: SAMPLE_QUOTE,
+  referenceLabel: "Evidence Being Analyzed",
+  usage
+});
+
+const pairWithQuote2 = (usage: string): ExamplePair => ({
+  reference: SAMPLE_QUOTE_2,
+  referenceLabel: "Evidence Being Analyzed",
+  usage
+});
+
+const pairWithQuote3 = (usage: string): ExamplePair => ({
+  reference: SAMPLE_QUOTE_3,
+  referenceLabel: "Evidence Being Analyzed",
+  usage
+});
 
 const analysisStrategies: AnalysisStrategy[] = [
   {
-    purpose: "Clarify: explain the meaning, define words, give examples",
+    purpose: "Could you define or explain something about the evidence? Then CLARIFY.",
     description: "Make clear what something means in the quote.",
     subStrategies: [
       {
         name: "explain a process (the steps or parts of doing something that was mentioned in the quote or that helps to understand the quote)",
         description: "",
         stems: [
-          "placeholder_topic involves the following steps: ____.",
-          "Important parts of the placeholder_topic process include ____.",
-          "To understand how placeholder_topic works, one must first recognize that ____."
+          { stem: "placeholder_topic involves the following steps: ____.", example: pairWithQuote("Measuring a country's GDP involves the following steps: totaling the value of all goods and services produced.") },
+          { stem: "Important parts of the placeholder_topic process include ____.", example: pairWithQuote("Important parts of the financial security process include planning the trip and enjoying the positive memories later.") },
+          { stem: "To understand how placeholder_topic works, one must first recognize that ____.", example: pairWithQuote("To understand how the $75,000 limit works, one must first recognize that basic needs like food and rent must be met first.") }
         ]
       },
       {
         name: "provide context (background information) for something in the quote",
         description: "",
         stems: [
-          "To understand the importance of this, it is necessary to note that _____.",
-          "The history of ____ is relevant here because ____.",
-          "Placeholder_idea~from~quote has been tried before, and it ((pick one: worked / did not work)) because ___.",
-          "This idea cannot be fully appreciated unless we also realize that ____."
+          { stem: "To understand the importance of this, it is necessary to note that _____.", example: pairWithQuote("To understand the importance of this, it is necessary to note that a higher GDP usually means a country has better schools and hospitals.") },
+          { stem: "The history of ____ is relevant here because ____.", example: pairWithQuote("The history of global wealth is relevant here because it shows that as countries get richer, their citizens generally rate their lives higher.") },
+          { stem: "placeholder_idea~from~quote has been tried before, and it ((pick one: worked / did not work)) because ___.", example: pairWithQuote("Spending money on travel has been tried before, and it worked because the family felt closer and gained positive memories.") },
+          { stem: "This idea cannot be fully appreciated unless we also realize that ____.", example: pairWithQuote("The impact of income on quality of life cannot be fully appreciated unless we also realize that poverty causes extreme stress.") }
         ]
       },
       {
         name: "provide an example of something in the quote",
         description: "",
         stems: [
-          "For example, ____.",
-          "One compelling instance of placeholder_detail is ____.",
-          "A case in point is _____, which reveals that ____."
+          { stem: "For example, ____.", example: pairWithQuote("For example, being able to go to the dentist without worrying about the bill is a sign of a better life.") },
+          { stem: "One compelling instance of placeholder_detail is ____.", example: pairWithQuote("One compelling instance of a better life is being able to afford a safe home in a good neighborhood.") },
+          { stem: "A case in point is _____, which reveals that ____.", example: pairWithQuote("A case in point is the rise in life satisfaction in Text 1, which reveals that money really does help people feel better.") }
         ]
       },
       {
         name: "provide an analogy (compare something in the quote to something else)",
         description: "",
         stems: [
-          "placeholder_detail would be like ___, because ___.",
-          "placeholder_detail is tantamount to ____.",
-          "____ is just as bad as if ___.",
-          "Think of it like this: ____.",
-          "In other words, this demonstrates that ___."
+          { stem: "placeholder_detail would be like ___, because ___.", example: pairWithQuote("A high salary without any free time would be like owning a car with no gasoline, because you have something valuable but can't use it to go anywhere.") },
+          { stem: "placeholder_detail is tantamount to ____.", example: pairWithQuote("Providing for a family's basic needs is tantamount to building a strong foundation for a house.") },
+          { stem: "____ is just as bad as if ___.", example: pairWithQuote("Being unable to afford healthcare is just as bad as if a person's basic safety was completely ignored by society.") },
+          { stem: "Think of it like this: ____.", example: pairWithQuote("Think of it like this: money is the tool, but the memories you make are the actual project you are building.") },
+          { stem: "In other words, this demonstrates that ___.", example: pairWithQuote("In other words, this demonstrates that wealth provides the security needed for a person to focus on joy.") }
         ]
       },
       {
         name: "explain the meaning of a content-specific term",
         description: "",
         stems: [
-          "In this context, the term placeholder_word signifies ___.",
-          "Here, the word placeholder_word can be defined as ___.",
-          "The acronym ___ stands for ___, meaning ___.",
-          "placeholder_word does not just mean ___; it also means ___.",
-          "Notice the word choice here: placeholder_word. This means ___."
+          { stem: "In this context, the term placeholder_word signifies ___.", example: pairWithQuote("In this context, the term 'satiate' signifies that happiness reaches a maximum point and stops growing.") },
+          { stem: "Here, the word placeholder_word can be defined as ___.", example: pairWithQuote("Here, the word 'dimension' can be defined as a specific part or aspect of someone's well-being.") },
+          { stem: "The acronym ___ stands for ___, meaning ___.", example: pairWithQuote("The acronym GDP stands for Gross Domestic Product, meaning the total value of everything a country produces.") },
+          { stem: "placeholder_word does not just mean ___; it also means ___.", example: pairWithQuote("'Security' does not just mean safety from crime; it also means being able to afford your bills.") },
+          { stem: "Notice the word choice here: placeholder_word. This means ___.", example: pairWithQuote("Notice the word choice here: 'positive memories.' This means money is best used for things that stay with us forever.") }
         ]
       }
     ]
   },
   {
-    purpose: "Connect: bring it back to your reason/claim or tie it to other evidence",
+    purpose: "Could you tie the evidence to something else, like other evidence, your reason, or your claim? Then CONNECT.",
     description: "Connect the quote to another quote, to your reason, and/or to your claim.",
     subStrategies: [
       {
         name: "show how pieces of evidence are similar",
         description: "",
         stems: [
-          "Compare this to the previously noted placeholder_other~detail; they both ___.",
-          "To grasp how important this is, remember that placeholder_other~detail. Together, these convey ___.",
-          "Much like placeholder_someone said, here it is evident that ___.",
-          "These two pieces of the puzzle indicate ___ because ____.",
-          "Similar to placeholder_other~idea, this suggests that placeholder_similar_idea.",
-          "Seeing this evidence side by side, one must conclude ____."
+          { stem: "Compare this to the previously noted placeholder_other~detail; they both ___.", example: pairWithQuote("Compare this to the previously noted rise in life rating; they both show that money and happiness are linked.") },
+          { stem: "To grasp how important this is, remember that placeholder_other~detail. Together, these convey ___.", example: pairWithQuote("To grasp how important this is, remember that happiness stops at $75k. Together, these convey that there is a limit to how much money helps.") },
+          { stem: "Much like placeholder_someone said, here it is evident that ___.", example: pairWithQuote("Much like the author of Text 1 said, here it is evident that wealth leads to higher life satisfaction.") },
+          { stem: "These two pieces of the puzzle indicate ___ because ____.", example: pairWithQuote("These two pieces of the puzzle indicate that money helps because it solves the physical problems of poverty.") },
+          { stem: "Similar to placeholder_other~idea, this suggests that placeholder_similar_idea.", example: pairWithQuote("Similar to the idea of spending on experiences, this suggests that wealth can sometimes buy the freedom to enjoy life.") },
+          { stem: "Seeing this evidence side by side, one must conclude ____.", example: pairWithQuote("Seeing this evidence side by side, one must conclude that while money helps, relationships matter just as much.") }
         ]
       },
       {
         name: "show how pieces of evidence are different",
         description: "",
         stems: [
-           "In contrast to the earlier suggestion that ___, this makes the point that ___.",
-           "Unlike placeholder_someone, the fact that ___ indicates ___.",
-           "Although it may have seemed like ____, now it is apparent that ____."
+           { stem: "In contrast to the earlier suggestion that ___, this makes the point that ___.", example: pairWithQuote("In contrast to the earlier suggestion that money only buys objects, this makes the point that it can also buy lasting memories.") },
+           { stem: "Unlike placeholder_someone, the fact that ___ indicates ___.", example: pairWithQuote("Unlike Text 2, the fact that money reduces stress indicates that being rich has significant quality-of-life benefits.") },
+           { stem: "Although it may have seemed like ____, now it is apparent that ____.", example: pairWithQuote("Although it may have seemed like money always creates greed, now it is apparent that it can actually cause security for parents.") }
         ]
       },
       {
         name: "show how the evidence relates to the reason your paragraph is discussing",
         description: "",
         stems: [
-          "Evidently, placeholder_reason is true due to ____ (placeholder_restate~key~point~from~quote.).",
-          "Is it clear now why placeholder_reason? placeholder_restate~key~point~from~quote.",
-          "Because of this, we can see that placeholder_reason must be taken seriously."
+          { stem: "Evidently, placeholder_reason is true due to ____ (placeholder_restate~key~point~from~quote.).", example: pairWithQuote("Evidently, money buys happiness is true due to the way it provides for a better life (income ensures we can afford safety and health.).") },
+          { stem: "Is it clear now why placeholder_reason? placeholder_restate~key~point~from~quote.", example: pairWithQuote("Is it clear now why money is helpful? It gives people the chance to make positive memories.") },
+          { stem: "Because of this, we can see that placeholder_reason must be taken seriously.", example: pairWithQuote("Because of this, we can see that the argument for experiences must be taken seriously.") }
         ]
       }
     ]
   },
   {
-    purpose: "Comment: share what it makes you think/feel",
+    purpose: "Could you share your opinion or feelings about the evidence? Then COMMENT.",
     description: "Give your opinion/review of some part of the quote—say a feeling it should create, etc.",
     subStrategies: [
       {
         name: "point out strengths (and possibly weaknesses) of the source: who said/wrote this?",
         description: "",
         stems: [
-          "Because the writer, placeholder_someone, has deep knowledge about ___, this idea that placeholder_idea~from~quote is especially convincing.",
-          "The organization ___ is full of experts on placeholder_topic, so they likely know what they are talking about when they say placeholder_idea~from~quote.",
-          "Although placeholder_someone could be biased because they ___, the information still seems reliable, given that ___.",
-      "Notice the title held by placeholder_someone. Their years of experience in ____ make them a highly credible source of information about placeholder_idea~from~quote."
+          { stem: "Because the writer, placeholder_someone, has deep knowledge about ___, this idea that placeholder_idea~from~quote is especially convincing.", example: pairWithQuote("Because the writer has deep knowledge about GDP, this idea that satisfaction rises with wealth is especially convincing.") },
+          { stem: "The organization ___ is full of experts on placeholder_topic, so they likely know what they are talking about when they say placeholder_idea~from~quote.", example: pairWithQuote("The organization that studied the $75,000 limit is full of experts on psychology, so they likely know what they are talking about.") },
+          { stem: "Although placeholder_someone could be biased because they ___, the information still seems reliable, given that ___.", example: pairWithQuote("Although a researcher could be biased because they want to find results, the information still seems reliable given that basic needs are expensive.") },
+          { stem: "Notice the title held by placeholder_someone. Their years of experience in ____ make them a highly credible source of information about placeholder_idea~from~quote.", example: pairWithQuote("Notice the title held by the author. Their years of experience in social science make them a highly credible source of information about life ratings.") }
         ]
       },
       {
@@ -117,52 +153,52 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "reveal a consequence of the evidence or supporting reason",
         description: "",
         stems: [
-          "Because of this, placeholder_consequence~or~result.",
-          "This will inevitably lead to placeholder_consequence~or~result.",
-          "Right away, the result will be placeholder_consequence~or~result, and as time goes on, the effect will ((pick one: increase / decrease / worsen / escalate / improve)) because ___.",
-          "Eventually, placeholder_consequence~or~result will ensue.",
-          "The end result ((pick one: was / is / will be)) that placeholder_consequence~or~result.",
-          "Most predict that this will have an impact on placeholder_consequence~or~result.",
-          "This will have consequences such as placeholder_consequence~or~result.",
-          "placeholder_group~of~people will face detrimental outcomes, because ___.",
-          "A bonus of the decision ((pick one: was / is / will be)) that placeholder_consequence~or~result.",
-          "Unintended side effects of placeholder_idea~from~quote ((pick one: included / include / may include)) placeholder_consequence~or~result.",
-          "Not enough people are paying attention to how ((pick one: positive / negative)) this could be due to placeholder_consequence~or~result.",
-          "This will benefit placeholder_group~of~people because ___."
+          { stem: "Because of this, placeholder_consequence~or~result.", example: pairWithQuote("Because of this, families will be able to relax and enjoy their time together.") },
+          { stem: "This will inevitably lead to placeholder_consequence~or~result.", example: pairWithQuote("This will inevitably lead to a society where people focus more on travel and learning.") },
+          { stem: "Right away, the result will be placeholder_consequence~or~result, and as time goes on, the effect will ((pick one: increase / decrease / worsen / escalate / improve)) because ___.", example: pairWithQuote("Right away, the result will be less stress, and as time goes on, the effect will improve because the memories will grow more valuable.") },
+          { stem: "Eventually, placeholder_consequence~or~result will ensue.", example: pairWithQuote("Eventually, a more satisfied population will ensue.") },
+          { stem: "The end result ((pick one: was / is / will be)) that placeholder_consequence~or~result.", example: pairWithQuote("The end result will be that people will rate their lives as much higher than before.") },
+          { stem: "Most predict that this will have an impact on placeholder_consequence~or~result.", example: pairWithQuote("Most predict that this will have an impact on how schools teach children about the value of work.") },
+          { stem: "This will have consequences such as placeholder_consequence~or~result.", example: pairWithQuote("This will have consequences such as people working fewer hours to spend more time on hobbies.") },
+          { stem: "placeholder_group~of~people will face positive outcomes, because ___.", example: pairWithQuote("Families with financial stability will face positive outcomes, because they can afford better education.") },
+          { stem: "A bonus of the decision ((pick one: was / is / will be)) that placeholder_consequence~or~result.", example: pairWithQuote("A bonus of the decision will be that you will have stories to tell for years.") },
+          { stem: "Unintended side effects of placeholder_idea~from~quote ((pick one: included / include / may include)) placeholder_consequence~or~result.", example: pairWithQuote("Unintended side effects of having a high salary may include having less time to see your friends.") },
+          { stem: "Not enough people are paying attention to how ((pick one: positive / negative)) this could be due to placeholder_consequence~or~result.", example: pairWithQuote("Not enough people are paying attention to how positive the reduction in poverty could be for a child's confidence.") },
+          { stem: "This will benefit placeholder_group~of~people because ___.", example: pairWithQuote("This will benefit everyone because a richer country can afford better hospitals and schools.") }
         ]
       },
       {
         name: "state an emotional reaction to the evidence",
         description: "",
         stems: [
-          "This fact is placeholder_emotion~being~caused because ___.",
-          "That idea is unfair because ___.",
-          "___ is the only fair way to handle ___.",
-          "Anyone who hears this should feel placeholder_emotion since ___.",
-          "Wait, is that true? The idea of placeholder_idea~from~quote is so shocking because ___."
+          { stem: "This fact is placeholder_emotion~being~caused because ___.", example: pairWithQuote("This fact is inspiring because it suggests that some people can escape poverty and be happy.") },
+          { stem: "That idea is wonderful because ___.", example: pairWithQuote("That idea is wonderful because everyone deserves a chance at a high quality of life.") },
+          { stem: "___ is the only fair way to handle ___.", example: pairWithQuote("Investing in healthcare is the only fair way to handle a country's wealth.") },
+          { stem: "Anyone who hears this should feel placeholder_emotion since ___.", example: pairWithQuote("Anyone who hears this should feel encouraged since it shows that happiness is within reach.") },
+          { stem: "Wait, is that true? The idea of placeholder_idea~from~quote is so shocking because ___.", example: pairWithQuote("Wait, is that true? The idea of satisfaction having no limit is so shocking because it contradicts what many people believe.") }
         ]
       },
       {
         name: "draw a conclusion based on the evidence",
         description: "",
         stems: [
-          "Therefore, it is clear that ___.",
-          "Because of this, we can conclude that ___.",
-          "Details like placeholder_detail establish the truth of placeholder_claim in that ___.",
-          "Could anyone now argue that placeholder_counterargument is true? No, because ___.",
-          "The answer is obvious: placeholder_claim because ___."
+          { stem: "Therefore, it is clear that ___.", example: pairWithQuote("Therefore, it is clear that money is a tool, not the final goal.") },
+          { stem: "Because of this, we can conclude that ___.", example: pairWithQuote("Because of this, we can conclude that we should value experiences over objects.") },
+          { stem: "Details like placeholder_detail establish the truth of placeholder_claim in that ___.", example: pairWithQuote("Details like the GDP rise establish the truth of the claim in that money solves many physical problems.") },
+          { stem: "Could anyone now argue that placeholder_counterargument is true? No, because ___.", example: pairWithQuote("Could anyone now argue that money is useless? No, because it clearly improves the quality of life.") },
+          { stem: "The answer is obvious: placeholder_claim because ___.", example: pairWithQuote("The answer is obvious: money buys happiness because it allows us to afford the things that make life easier.") }
         ]
       },
       {
         name: "explain the significance of a piece of evidence",
         description: "",
         stems: [
-          "placeholder_detail matters because ___.",
-          "So what? Well, placeholder_why~it~matters.",
-          "Though this may seem like a small point, it is very important because ___.",
-          "On a deeper level, this means that ___.",
-          "The impact on placeholder_group~of~people will be especially significant, considering that ___.",
-          "For placeholder_group~of~people, this means ___."
+          { stem: "placeholder_detail matters because ___.", example: pairWithQuote("Having a better life matters because it gives people the freedom to focus on their passions.") },
+          { stem: "So what? Well, placeholder_why~it~matters.", example: pairWithQuote("So what? Well, if people are happier, they are more likely to be kind and productive citizens.") },
+          { stem: "Though this may seem like a small point, it is very important because ___.", example: pairWithQuote("Though this may seem like a small point, it is very important because it affects how we raise our children.") },
+          { stem: "On a deeper level, this means that ___.", example: pairWithQuote("On a deeper level, this means that our society needs to rethink its relationship with work and wealth.") },
+          { stem: "The impact on placeholder_group~of~people will be especially significant, considering that ___.", example: pairWithQuote("The impact on children will be especially significant, considering they are the ones who will inherit these values.") },
+          { stem: "For placeholder_group~of~people, this means ___.", example: pairWithQuote("For families, this means that time is the most valuable currency of all.") }
         ]
       }
     ]
@@ -171,24 +207,24 @@ const analysisStrategies: AnalysisStrategy[] = [
 
 const rebuttalSuggestions = [
     { purpose: "Wrong", stems: [
-        { stem: "That is plainly incorrect; the truth is that ___." },
-        { stem: "The point may appear plausible, but in fact ___." },
-        { stem: "While this position is popular, it is not supported by facts such as ___." },
-        { stem: "At first glance, this view seems convincing, but ___." },
-        { stem: "Placeholder_idea~from~quote is simply not the case, because ___." },
-        { stem: "If that idea feels placeholder_pick~a_flaw, that is because _____." }
+        { stem: "That is plainly incorrect; the truth is that ___.", example: pairWithCounter("That is plainly incorrect; the truth is that having money actually gives parents the choice to work less and spend more quality time with their children.") },
+        { stem: "The point may appear plausible, but in fact ___.", example: pairWithCounter("The point may appear plausible, but in fact, most wealthy people use their money to buy experiences that bring their families closer together.") },
+        { stem: "While this position is popular, it is not supported by facts such as ___.", example: pairWithCounter("While this position is popular, it is not supported by facts such as the rise in life satisfaction seen in Text 1.") },
+        { stem: "At first glance, this view seems convincing, but ___.", example: pairWithCounter("At first glance, this view seems convincing, but it ignores the fact that being poor causes much more stress than being 'stereotyped.'") },
+        { stem: "Placeholder_idea~from~quote is simply not the case, because ___.", example: pairWithCounter("The idea that happiness stops at $75,000 is simply not the case, because newer research in Text 1 shows that life ratings keep going up.") },
+        { stem: "If that idea feels placeholder_pick~a_flaw, that is because _____.", example: pairWithCounter("If that idea feels weak, that is because it only focuses on a small group of people instead of the whole world.") }
     ]},
     { purpose: "Partly wrong / missing something", stems: [
-        { stem: "What placeholder_someone's argument overlooks is that ___." },
-        { stem: "Although part of this claim is valid, it suffers from a flaw: specifically, placeholder_flaw." },
-        { stem: "This belief rests on the incorrect assumption that ___, when really, ___." },
-        { stem: "placeholder_someone contradicts themselves here: ___ and ____ can’t both be true." }
+        { stem: "What placeholder_someone's argument overlooks is that ___.", example: pairWithCounter("What the other side's argument overlooks is that money can be used to buy travel, which creates memories.") },
+        { stem: "Although part of this claim is valid, it suffers from a flaw: specifically, placeholder_flaw.", example: pairWithCounter("Although part of this claim is valid, it suffers from a flaw: specifically, it assumes all rich families ignore their children.") },
+        { stem: "This belief rests on the incorrect assumption that ___, when really, ___.", example: pairWithCounter("This belief rests on the incorrect assumption that money and time are opposites, when really, money buys you free time.") },
+        { stem: "placeholder_someone contradicts themselves here: ___ and ____ can’t both be true.", example: pairWithCounter("The author contradicts themselves here: they say memories are important, but then they argue against the money needed to make them.") }
     ]},
     { purpose: "Weak", stems: [
-        { stem: "Despite its accuracy, this cannot compete with the reality that ____." },
-        { stem: "More urgently, however, ___." },
-        { stem: "Outweighing that, though, is the fact that ___." },
-        { stem: "That may be true, but it is a minor point compared with ___." }
+        { stem: "Despite its accuracy, this cannot compete with the reality that ____.", example: pairWithCounter("Despite its accuracy, the $75,000 limit cannot compete with the reality that a higher GDP leads to better hospitals and schools.") },
+        { stem: "More urgently, however, ___.", example: pairWithCounter("More urgently, however, we must realize that not having enough money for basics is a much bigger problem than being judged.") },
+        { stem: "Outweighing that, though, is the fact that ___.", example: pairWithCounter("Outweighing that, though, is the fact that money gives you the security to focus on your relationships without fear.") },
+        { stem: "That may be true, but it is a minor point compared with ___.", example: pairWithCounter("That may be true, but the fear of being stereotyped is a minor point compared with the security of knowing a family's needs are met.") }
     ]}
 ];
 
@@ -199,82 +235,88 @@ const rebuttalRevisionQuestions = [
 
 const conclusionSentenceSuggestions = [
     { purpose: "Transition options", stems: [
-      { stem: "With all of this in mind, ..." },
-      { stem: "In sum, ..." },
-      { stem: "Hence," },
-      { stem: "Consequently, ..." },
-      { stem: "Accordingly, ..." },
-      { stem: "Altogether, ..." },
-      { stem: "In essence, ..." },
-      { stem: "Above all, ..." }
+      { stem: "With all of this in mind, ...", example: pairWithThesis("With all of this in mind, it is clear that wealth and happiness are linked.") },
+      { stem: "In sum, ...", example: pairWithThesis("In sum, money is a vital resource for building a joyful life.") },
+      { stem: "Hence,", example: pairWithThesis("Hence, the evidence proves that experiences are worth the investment.") },
+      { stem: "Consequently, ...", example: pairWithThesis("Consequently, a stable income leads to a higher quality of life.") },
+      { stem: "Accordingly, ...", example: pairWithThesis("Accordingly, we should focus on careers that provide both security and time.") },
+      { stem: "Altogether, ...", example: pairWithThesis("Altogether, these points show that while money isn't everything, it is a key part of happiness.") },
+      { stem: "In essence, ...", example: pairWithThesis("In essence, money buys the freedom to enjoy your life.") },
+      { stem: "Above all, ...", example: pairWithThesis("Above all, the memories we make are the true measure of our satisfaction.") }
     ] },
     { purpose: "Strategies to restate topic sentence", stems: [
-        { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nReplace some words with synonyms.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color]." },
-        { stem: "[bold][italic]Action Check[/italic][/bold]\nInstead of an adjective phrase, use a verb phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The policy is [color:blue]very effective[/color].\n[color:green]Revised:[/color] The policy [color:green]produces results[/color]." },
-        { stem: "[bold][italic]Description Check[/italic][/bold]\nInstead of a verb phrase, use an adjective phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The plan [color:blue]failed miserably[/color].\n[color:green]Revised:[/color] The plan was [color:green]completely unsuccessful[/color]." },
-        { stem: "[bold][italic]Sentence Fusion[/italic][/bold]\nCombine two short sentences using a conjunction like 'and' or 'but'.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Exercise is good. It helps your heart.\n[color:green]Revised:[/color] Exercise is good [color:green]because[/color] it helps your heart." }
+        { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nReplace some words with synonyms.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color].", example: pairWithThesis("Instead of 'Money is beneficial,' try 'A stable income is valuable.'") },
+        { stem: "[bold][italic]Action Check[/italic][/bold]\nInstead of an adjective phrase, use a verb phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The policy is [color:blue]very effective[/color].\n[color:green]Revised:[/color] The policy [color:green]produces results[/color].", example: pairWithThesis("Instead of 'Having money is helpful,' try 'Financial safety produces results.'") },
+        { stem: "[bold][italic]Description Check[/italic][/bold]\nInstead of a verb phrase, use an adjective phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The plan [color:blue]failed miserably[/color].\n[color:green]Revised:[/color] The plan was [color:green]completely unsuccessful[/color].", example: pairWithThesis("Instead of 'Money provides for needs,' try 'Income is essential for daily needs.'") },
+        { stem: "[bold][italic]Sentence Fusion[/italic][/bold]\nCombine two short sentences using a conjunction like 'and' or 'but'.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Exercise is good. It helps your heart.\n[color:green]Revised:[/color] Exercise is good [color:green]because[/color] it helps your heart.", example: pairWithThesis("Money is good because it helps your future.") }
     ] }
 ];
 
 const counterConclusionSuggestions = [
     { purpose: "Transition options", stems: [
-      { stem: "With all of this in mind, ..." },
-      { stem: "In sum, ..." },
-      { stem: "Consequently, ..." },
-      { stem: "Accordingly, ..." },
-      { stem: "Therefore, ..." },
-      { stem: "Thus," }
+      { stem: "With all of this in mind, ...", example: pairWithCounter("With all of this in mind, the benefits of wealth clearly outweigh the social concerns.") },
+      { stem: "In sum, ...", example: pairWithCounter("In sum, money is a tool for happiness, even if it comes with minor social challenges.") },
+      { stem: "Consequently, ...", example: pairWithCounter("Consequently, we must ensure families have enough resources to thrive.") },
+      { stem: "Accordingly, ...", example: pairWithCounter("Accordingly, focusing on experiences is the best path to satisfaction.") },
+      { stem: "Therefore, ...", example: pairWithCounter("Therefore, wealth remains a key factor in improving our quality of life.") },
+      { stem: "Thus,", example: pairWithCounter("Thus, the evidence proves that money can indeed buy happiness.") }
     ] },
     { purpose: "Strategies to reinforce your claim", stems: [
-        { stem: "it is clear that [your claim with at least 2 words replaced with others]." },
-        { stem: "despite the objections, [your claim] remains the best path." },
-        { stem: "we must [your claim]." },
-        { stem: "these arguments cannot outweigh the strengths of those for [your claim]." }
+        { stem: "it is clear that [your claim with at least 2 words replaced with others].", example: pairWithThesis("it is clear that financial stability is essential for a joyful existence.") },
+        { stem: "despite the objections, [your claim] remains the best path.", example: pairWithThesis("despite the objections, using money for experiences remains the best path.") },
+        { stem: "we must [your claim].", example: pairWithThesis("we must value wealth as a tool for security.") },
+        { stem: "these arguments cannot outweigh the strengths of those for [your claim].", example: pairWithThesis("these arguments cannot outweigh the strengths of those for spending money on positive memories.") }
     ]}
 ];
 
 const standardQuoteStems = [
-    { stem: 'As Text # puts it, "______________" (line #).' },
-    { stem: 'For instance, "______" (Text #, line #).' },
-    { stem: 'Text # introduces the idea that "______" (line #).' },
-    { stem: 'placeholder_someone expresses concern that "______" (Text #, line #).' },
-    { stem: 'placeholder_someone advocates for this: "______" (Text #, line #).' },
-    { stem: 'placeholder_someone insists, "______" (Text #, line #).' },
-    { stem: 'Evidence like “___” supports my stance (Text #, line #).' },
-    { stem: 'placeholder_someone reminds us that "______" (Text #, line #).' },
-    { stem: 'The author of Text # asserts that “__” (line #).' },
-    { stem: 'As evidenced by placeholder_evidence~type, “______” (Text #, line #).'},
-    { stem: 'placeholder_someone complains that "______" (Text #, line #).' },
-    { stem: 'placeholder_someone points out, "______" (Text #, line #).' },
-    { stem: 'For confirmation of this argument, notice that “____” (Text #, line #).' },
-    { stem: 'placeholder_someone worries that "______" (Text #, line #).' },
-    { stem: 'placeholder_someone endorses the idea because "______" (Text #, line #).' },
-    { stem: 'It is important to keep in mind that “______” (Text, #, line #).' },
-    { stem: 'placeholder_someone cites the fact that "______" (Text #, line #).' },
-    { stem: 'placeholder_someone provides the following justification: "______" (Text #, line #).' },
-    { stem: 'It is difficult to argue with facts such as “____” (line #).' },
-    { stem: 'placeholder_someone warns that "______" (Text #, line #).' },
-    { stem: 'A powerful supportive point is that "______" (Text #, line #).' },
-    { stem: 'placeholder_someone maintains that "______" (Text #, line #).' }
+    { stem: 'As Text # puts it, "______________" (line #).', example: pairWithThesis('As Text 1 puts it, "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (line 23).') },
+    { stem: 'For instance, "______" (Text #, line #).', example: pairWithThesis('For instance, "income satiate fully at an annual income of 75000" (Text 1, line 11).') },
+    { stem: 'Text # introduces the idea that "______" (line #).', example: pairWithThesis('Text 1 introduces the idea that "how you rate your life keeps going up with the more money you make" (line 30).') },
+    { stem: 'placeholder_someone expresses concern that "______" (Text #, line #).', example: pairWithThesis('Text 2 expresses concern that "children would be treated by others and stereotyped as rich kids" (Text 2, line 11).') },
+    { stem: 'placeholder_someone advocates for this: "______" (Text #, line #).', example: pairWithThesis('Text 3 advocates for this: "spending money on experiences will give you many moments of happiness" (Text 3, line 15).') },
+    { stem: 'placeholder_someone insists, "______" (Text #, line #).', example: pairWithThesis('Text 3 insists, "positive memories are something to take back on" (Text 3, line 15).') },
+    { stem: 'Evidence like “___” supports my stance (Text #, line #).', example: pairWithThesis('Evidence like "people need money for a better life" supports my stance (Text 1, line 25).') },
+    { stem: 'placeholder_someone reminds us that "______" (Text #, line #).', example: pairWithThesis('Text 1 reminds us that "there is no dropping off" in life rating as you make more money (Text 1, line 30).') },
+    { stem: 'The author of Text # asserts that “__” (line #).', example: pairWithThesis('The author of Text 1 asserts that "income helps prove that if you make money you can enjoy your life" (line 15).') },
+    { stem: 'As evidenced by placeholder_evidence~type, “______” (Text #, line #).', example: pairWithThesis('As evidenced by a psychological study, "positive memories stay with you longer than material objects" (Text 3, line 15).')},
+    { stem: 'placeholder_someone complains that "______" (Text #, line #).', example: pairWithThesis('Text 2 complains that "very specific concerns" arise for people who have too much money (Text 2, line 11).') },
+    { stem: 'placeholder_someone points out, "______" (Text #, line #).', example: pairWithThesis('Text 1 points out, "strong evidence shows that money can buy happiness" (Text 1, line 28).') },
+    { stem: 'For confirmation of this argument, notice that “____” (Text #, line #).', example: pairWithThesis('For confirmation of this argument, notice that "life satisfaction rose as GDP rose" (Text 1, line 23).') },
+    { stem: 'placeholder_someone worries that "______" (Text #, line #).', example: pairWithThesis('Text 2 worries that "money is not everything" for a happy family (Text 2, line 15).') },
+    { stem: 'placeholder_someone endorses the idea because "______" (Text #, line #).', example: pairWithThesis('Text 3 endorses the idea because "spending on experiences gives you positive memories" (Text 3, line 15).') },
+    { stem: 'It is important to keep in mind that “______” (Text, #, line #).', example: pairWithThesis('It is important to keep in mind that "money gives a better life" (Text 1, line 5).') },
+    { stem: 'placeholder_someone cites the fact that "______" (Text #, line #).', example: pairWithThesis('Text 1 cites the fact that "the paper showed a rise in life satisfaction" across many different countries (Text 1, line 23).') },
+    { stem: 'placeholder_someone provides the following justification: "______" (Text #, line #).', example: pairWithThesis('Text 1 provides the following justification: "people need money for a better life" (Text 1, line 25).') },
+    { stem: 'It is difficult to argue with facts such as “____” (line #).', example: pairWithThesis('It is difficult to argue with facts such as "life rating has no dropping off" as income increases (line 31).') },
+    { stem: 'placeholder_someone warns that "______" (Text #, line #).', example: pairWithThesis('Text 2 warns that "children would be treated differently" if they are wealthy (Text 2, line 11).') },
+    { stem: 'A powerful supportive point is that "______" (Text #, line #).', example: pairWithThesis('A powerful supportive point is that "money can make memories" through experiences (Text 3, line 5).') },
+    { stem: 'placeholder_someone maintains that "______" (Text #, line #).', example: pairWithThesis('Text 1 maintains that "money can buy happiness" (Text 1, line 3).') }
 ];
 
 const counterQuoteStems = [
-    { stem: 'A naysayer might suggest, "______________" (Text #, line #).' },
-    { stem: 'Opponents might argue that "______________" (Text #, line #).' },
-    { stem: 'Some people are swayed by evidence such as this: “______” (Text #, line #). '},
-    { stem: 'Dissenters would declare that “______” (Text #, line #).' },
-    { stem: 'Admittedly, many argue that “______” (Text #, line #). '},
-    { stem: 'The opposition might respond, “______” (Text #, line #).' },
-    { stem: 'Adversaries are quick to note that “_______” (Text #, line #).' },
-    { stem: 'Some might disagree, pointing out that "______________" (Text #, line #).' },
-    { stem: 'One interesting but ultimately (( pick one: false / weak / misleading )) point is that “____” (Text #, line #).' },
-    { stem: 'Critics of this view often claim that "______________" (Text #, line #).' }
+    { stem: 'A naysayer might suggest, "______________" (Text #, line #).', example: pairWithThesis('A naysayer might suggest, "money doesn\'t make your family happy because you have to give them time" (Text 2, line 8).') },
+    { stem: 'Opponents might argue that "______________" (Text #, line #).', example: pairWithThesis('Opponents might argue that "money is not everything" (Text 2, line 15).') },
+    { stem: 'Some people are swayed by evidence such as this: “______” (Text #, line #). ', example: pairWithThesis('Some people are swayed by evidence such as this: "children would be treated by others and stereotyped as rich kids" (Text 2, line 11).')},
+    { stem: 'Dissenters would declare that “______” (Text #, line #).', example: pairWithThesis('Dissenters would declare that "happiness satiates fully at an annual income of 75000" (Text 1, line 11).') },
+    { stem: 'Admittedly, many argue that “______” (Text #, line #). ', example: pairWithThesis('Admittedly, many argue that "you have to give them time" to have a happy family (Text 2, line 8).')},
+    { stem: 'The opposition might respond, “______” (Text #, line #).', example: pairWithThesis('The opposition might respond, "money doesn\'t make your family happy" (Text 2, line 8).') },
+    { stem: 'Adversaries are quick to note that “_______” (Text #, line #).', example: pairWithThesis('Adversaries are quick to note that "very specific concerns" come with being wealthy (Text 2, line 11).') },
+    { stem: 'Some might disagree, pointing out that "______________" (Text #, line #).', example: pairWithThesis('Some might disagree, pointing out that "money cannot buy happiness" (Text 1, line 3).') },
+    { stem: 'One interesting but ultimately (( pick one: false / weak / misleading )) point is that “____” (Text #, line #).', example: pairWithThesis('One interesting but ultimately weak point is that "happiness stops increasing at 75,000" (Text 1, line 11).') },
+    { stem: 'Critics of this view often claim that "______________" (Text #, line #).', example: pairWithThesis('Critics of this view often claim that "money is not everything" (Text 2, line 15).') }
 ];
+
+const preRevisionCheckStep: Step = {
+  id: 'pre_revision_check',
+  title: 'Pre-Revision Check',
+  instruction: "Let's check a few things before you start revising. That will help make sure the app can support you correctly, and it builds good habits for you."
+};
 
 const spacesCheckStep: Step = { 
   id: 'spaces_check', 
   title: 'Spaces', 
-  instruction: 'Add a space AFTER each of the highlighted marks.' 
+  instruction: 'Check the highlighted parts. The punctuation marks may have an incorrect space BEFORE a punctuation mark or a missing space AFTER them.' 
 };
 
 const capitalizationCheckStep: Step = { 
@@ -291,11 +333,13 @@ const flowCheckStep: Step = {
 const repetitionCheckStep: Step = { id: 'repetition_check', title: 'Check for Repetitiveness', instruction: 'Let\'s check your draft for words that are repeated too often.' };
 const argumentativeCheckStep: Step = { id: 'argumentative_check', title: 'Check Quotation Marks and Citations', instruction: 'Check that you have quotation marks before AND after every quote you used, and check that you cited where each quote came from.' };
 
-const checkingSequence = [spacesCheckStep, capitalizationCheckStep, argumentativeCheckStep, flowCheckStep, repetitionCheckStep];
+export const initialCheckingSequence: Step[] = [preRevisionCheckStep, spacesCheckStep, capitalizationCheckStep, argumentativeCheckStep];
+export const finalCheckingSequence: Step[] = [flowCheckStep, repetitionCheckStep];
+export const checkingSequence: Step[] = [...initialCheckingSequence, ...finalCheckingSequence];
 
 export const standardEvidence3Steps: Step[] = [
     { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Introduce your third piece of evidence.', revisionQuestions: ["Does the whole sentence, including your introduction starter, make sense and flow?", "Does this evidence directly support your reason? Does it fit in this paragraph or should it move?", "Is this in the right spot WITHIN the paragraph? If you made it the first or second quote instead, would that make more sense?", "Check the text. Did you write the quote exactly as it is in the text?", "Is this a long quote? Could you cut some words and replace them with an ellipsis?", "Did you add the citation in the right spot?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Analyze this third piece of evidence.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Analyze this third piece of evidence. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
 ];
 
 export const counterEvidence3Steps: Step[] = [
@@ -305,7 +349,7 @@ export const counterEvidence3Steps: Step[] = [
 
 export const mixedStandardEvidence1: Step[] = [
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Does the whole sentence, including your introduction starter, make sense and flow?", "Does this evidence directly support your reason? Does it fit in this paragraph or should it move?", "Is this the best quote to put first in the paragraph? Could it make sense to switch it with another quote/analysis section?", "Check the text. Did you write the quote exactly as it is in the text?", "Is this a long quote? Could you cut some words and replace them with an ellipsis?", "Did you add the citation  in the right spot?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Did you connect this to your claim?", "Did you connect this to your reason?",  "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?", "Could you help the reader understand the evidence better by giving examples or comparing it to something?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this to your claim?", "Did you connect this to your reason?",  "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?", "Could you help the reader understand the evidence better by giving examples or comparing it to something?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
 ];
 
 export const mixedCounterEvidence1: Step[] = [
@@ -315,7 +359,7 @@ export const mixedCounterEvidence1: Step[] = [
 
 export const mixedStandardEvidence2: Step[] = [
     { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence different from the first piece? Does it add something new even though they are connected?", "Does the whole sentence, including your introduction starter, make sense and flow?", "Could readers understand the first quote better if this quote + analysis section came before it instead?", "Check the text. Did you write the quote exactly as it is in the text?", "Is this a long quote? Could you cut some words and replace them with an ellipsis?", "Did you add the citation  in the right spot?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Did you connect this to your claim?", "Did you connect this to your reason?",  "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?", "Could you help the reader understand the evidence better by giving examples or comparing it to something?", "Did you explain the significance of this detail?", "Is it clear how it supports your reason?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze it. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this to your claim?", "Did you connect this to your reason?",  "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?", "Could you help the reader understand the evidence better by giving examples or comparing it to something?", "Did you explain the significance of this detail?", "Is it clear how it supports your reason?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
 ];
 
 export const mixedCounterEvidence2: Step[] = [
@@ -330,19 +374,19 @@ export const mixedForceCounterSteps: Step[] = [
 
 const sharedBody3TopicSentenceSteps = [
     { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your third reason.', revisionQuestions: ["Does this introduce a brand new reason that is different from other paragraphs?", "Is the topic sentence clear and strong?", "Do you need to split up the sentence because you started putting in too many details, such as quotes?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "A third reason placeholder_topic is ((pick one: harmful / helpful / unhelpful / healthy / unhealthy / useful / useless / necessary / unnecessary / the right move / the wrong move)) is ____." },
-        { stem: "In addition to previous points, placeholder_claim is true because placeholder_reason." },
-        { stem: "Last but not least, placeholder_reason makes it clear that placeholder_claim."},
-        { stem: "Finally, we must consider how placeholder_topic is ((pick one: harmful / helpful / unhelpful / healthy / unhealthy / useful / useless / necessary / unnecessary / the right move / the wrong move)) due to ____." }
+        { stem: "A third reason placeholder_topic is ((pick one: harmful / helpful / unhelpful / healthy / unhealthy / useful / useless / necessary / unnecessary / the right move / the wrong move)) is ____.", example: pairWithThesis("A third reason money is helpful is that it allows families to travel and see the world together.") },
+        { stem: "In addition to previous points, placeholder_claim is true because placeholder_reason.", example: pairWithThesis("In addition to previous points, money can buy happiness because a higher income ensures that children have every opportunity to succeed.") },
+        { stem: "Last but not least, placeholder_reason makes it clear that placeholder_claim.", example: pairWithThesis("Last but not least, financial stability makes it clear that money can indeed buy a version of happiness.") },
+        { stem: "Finally, we must consider how placeholder_topic is ((pick one: harmful / helpful / unhelpful / healthy / unhealthy / useful / useless / necessary / unnecessary / the right move / the wrong move)) due to ____.", example: pairWithThesis("Finally, we must consider how money is helpful due to the way it allows us to support charities and help others.") }
     ] }] }
 ];
 
 export const thirdReasonSteps: Step[] = [
     ...sharedBody3TopicSentenceSteps,
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Is the citation accurate and in the right spot?", "Did you introduce the quote smoothly?", "Does the whole sentence, including your introduction starter, make sense and flow?", "Does this evidence directly support your reason? Does it fit in this paragraph or should it move?", "Is this the best quote to put first in the paragraph? Could it make sense to switch it with another quote/analysis section?", "Check the text. Did you write the quote exactly as it is in the text?", "Is this a long quote? Could you cut some words and replace them with an ellipsis?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason in your topic sentence?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason in your topic sentence?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
     { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence different from the first piece? Does it add something new even though they are connected?", "Does the whole sentence, including your introduction starter, make sense and flow?", "Could readers understand the first quote better if this quote + analysis section came before it instead?", "Check the text. Did you write the quote exactly as it is in the text?", "Is this a long quote? Could you cut some words and replace them with an ellipsis?", "Did you add the citation  in the right spot?", ], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason in your topic sentence?", "Did you comment on what has happened or what might happen because of this?", "Is the analysis deep enough for someone else to understand your full thought process?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason in your topic sentence?", "Did you comment on what has happened or what might happen because of this?", "Is the analysis deep enough for someone else to understand your full thought process?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
     { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
     { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Did you avoid using the exact same words as your topic sentence?", "Is there a clear transition word or phrase at the start, with a comma after it?", "Does this give a sense of wrapping things up?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
@@ -360,10 +404,10 @@ export const mixedBody3Steps: Step[] = [
 
 export const counterArgumentSteps: Step[] = [
     { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start by stating the opposing view, meaning the side you are NOT on.', revisionQuestions: ["Is it clear that this is the side you DISAGREE with?", "Is the counterargument stated clearly?", "Did you keep it short and general? If you included details or quotes, split up the sentence."], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Counter-argument topic sentences", stems: [ 
-        { stem: "Some people argue that placeholder_counterargument." },
-        { stem: "The opposing view suggests that placeholder_counterargument." },
-        { stem: "It is often claimed by others that placeholder_counterargument." },
-        { stem: "A common argument against this position is that placeholder_counterargument." }
+        { stem: "Some people argue that placeholder_counterargument.", example: pairWithThesis("Some people argue that money doesn't make your family happy because you have to give them time.") },
+        { stem: "The opposing view suggests that placeholder_counterargument.", example: pairWithThesis("The opposing view suggests that wealth creates a 'rich kid' stereotype that can be harmful to children.") },
+        { stem: "It is often claimed by others that placeholder_counterargument.", example: pairWithThesis("It is often claimed by others that happiness satiates, or stops growing, once you have enough for your basic needs.") },
+        { stem: "A common argument against this position is that placeholder_counterargument.", example: pairWithThesis("A common argument against this position is that material items provide only short-term satisfaction.") }
     ] }] },
     { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce a piece of evidence that supports the opposing view.', revisionQuestions: ["Did you pick believable, solid evidence for the other side?", "Did you make sure that the evidence really is for the other side? Check any words you aren't sure of.", "Does a specific person, group, or organization believe in this? You can mention that if so.", "Did you cite the source?"], acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
     { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Now, explain why this point is wrong or weak (rebuttal).', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: rebuttalSuggestions },
@@ -376,9 +420,9 @@ export const counterArgumentSteps: Step[] = [
 
 export const mixedBody1Steps: Step[] = [
     { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your first reason.', revisionQuestions: ["Did you use a transition word or phrase that makes sense for a first paragraph?", "Is your first reason stated clearly?", "Does the reason come from your thesis statement?", "Did you make sure you used different wording from your thesis (even if you reused a key word oro two)?", "Check that you don't have details, like quotes, in this sentence. If you do, split it up."], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "One reason to believe placeholder_claim is that placeholder_reason." },
-        { stem: "In support of this claim, it is clear that placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) because ____." },
-        { stem: "The most significant reason why placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) involves ____." }
+        { stem: "One reason to believe placeholder_claim is that placeholder_reason.", example: pairWithThesis("One reason to believe money can buy happiness is that it provides the resources for a higher quality of life.") },
+        { stem: "In support of this claim, it is clear that placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) because ____.", example: pairWithThesis("In support of this claim, it is clear that money is useful because it allows people to afford healthcare and safe housing.") },
+        { stem: "The most significant reason why placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) involves ____.", example: pairWithThesis("The most significant reason why money is helpful involves the ability to pay for experiences that create lasting memories.") }
     ] }] },
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
@@ -389,10 +433,10 @@ export const mixedBody1Steps: Step[] = [
 ];
 
 export const mixedBody2Steps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', revisionQuestions: ["Did you start with a transition word or phrase that makes sense for a second body paragraph?", "Is your second reason stated clearly?", "Is the reason different from the first paragraph's reason?", "Did you use different wording from the thesis statement, even if you repeated a key word or two?", "Check that the sentence doesn't sound too similar to the first paragraph's topic sentence. That gets boring.", "Check that you did not include details like quotes in this first sentence. Split it up if you did."], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "A second reason to agree that placeholder_claim is placeholder_reason." },
-        { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____." },
-        { stem: "Another point to consider in support of placeholder_topic is placeholder_reason because ____." }
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', revisionQuestions: ["Did you start with a transition word or phrase that goes with a second body paragraph?", "Is your second reason stated clearly?", "Is the reason different from the first paragraph's reason?", "Did you use different wording from the thesis statement, even if you repeated a key word or two?", "Check that the sentence doesn't sound too similar to the first paragraph's topic sentence. That gets boring.", "Check that you did not include details like quotes in this first sentence. Split it up if you did."], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
+        { stem: "A second reason to agree that placeholder_claim is placeholder_reason.", example: pairWithThesis("A second reason to agree that money buys happiness is the way it increases a whole country's life satisfaction.") },
+        { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____.", example: pairWithThesis("Furthermore, money proves to be the right choice in that it reduces the stress caused by not being able to afford basic needs.") },
+        { stem: "Another point to consider in support of placeholder_topic is placeholder_reason because ____.", example: pairWithThesis("Another point to consider in support of wealth is the freedom it gives people to choose their own path in life.") }
     ] }] },
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
@@ -406,61 +450,188 @@ export const content: Record<ParagraphType, ParagraphContent> = {
   introduction: {
     title: 'Introduction Paragraph',
     steps: [
-      { id: 'hook', title: 'Hook Your Reader', instruction: "Let's start with a hook to grab your reader's attention. A good hook makes someone want to keep reading.", revisionQuestions: ["Is your hook interesting? Would it grab YOUR attention?", "Does the hook transition smoothly into the next sentence, or do you need to extend the hook with another sentence or two?", "Can you delete any words to make the hook shorter and snappier?", "Does the hook clearly relate to your essay topic?"], acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [ { purpose: "Ask an interesting question", stems: [{ stem: "What if the world placeholder_did~something?" }, { stem: "Have you ever considered ___?" }, { stem: "Where should we draw the line between ___ and ___?" }, { stem: "When they hear placeholder_topic, most people think ___, but is that really true?" }] }, { purpose: "Make a strong statement", stems: [{ stem: "___ does more harm than good." }, { stem: "It's not about ___, it's about ___." }, { stem: "___ will never happen unless ___." }] }, { purpose: "Use a surprising fact or statistic", stems: [{ stem: "Shocking though it may seem, placeholder_number % of people ___." }, { stem: "Nearly placeholder_number % of ___ will never ___." }, { stem: "Each year, over placeholder_number people will ___." }] }, { purpose: "Tell a mini-story (anecdote)", stems: [{ stem: "One day, I..." }, { stem: "The first time I..." }, { stem: "I can still remember the exact moment when..." }] }, { purpose: "Describe the current situation or an imagined future", stems: [{ stem: "Imagine a world where ___." }, { stem: "Wouldn't it be nice if ___?" }, { stem: "Picture this: ___." }] } ] },
-      { id: 'bridge_background', title: 'Bridge Part 1: Background Info', instruction: "Great start. Now, let's build the bridge to your thesis. First, provide some necessary background information. What does your reader need to know to understand the topic?", revisionQuestions: ["Is the background info relevant to your argument? Is any important history missing?", "Did you define key terms so that the reader knows what you are really arguing?", "Did you select background information with your claim in mind? Are there any facts your readers need to know about your topic so that they will believe you?"], acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Give background information", stems: [ { stem: "The definition of placeholder_topic is ___." }, { stem: "placeholder_topic means ___." }, { stem: "The history of placeholder_topic includes ___." }, { stem: "Over time, ___.", note: "State how something has changed or stayed the same over the years." }, { stem: "It is vital to remember that ___.", note: "State an important fact about the topic." } ] } ] },
-      { id: 'bridge_debate', title: 'Bridge Part 2: Sum Up the Debate', instruction: "Next, identify the topic that people are arguing about; point out what is being debated.", revisionQuestions: ["Is it clear exactly what people are arguing about?", "Did you stay on topic? The debate should basically be a restatement of the essay question if there was one.", "Did you use a word like 'dispute,' 'controversial,' or 'debate'?", "Did you keep it general in this sentence? For example, 'ongoing dispute over school uniforms,' not 'some believe schools should require uniforms.'"], acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Sum up the debate", stems: [ { stem: "In conversations about placeholder_topic, a noteworthy dispute is ___." }, { stem: "In the field of placeholder_topic, there is dissension over ___." }, { stem: "In discussions of placeholder_topic, a perennial debate has been ___." }, { stem: "Recently, everyone is asking if placeholder_claim or placeholder_counterclaim." }, { stem: "For those interested in placeholder_topic, an important question is: placeholder_restate~the~question." }, { stem: "There has been an ongoing debate about whether placeholder_claim." }, { stem: "Recently, controversy has sprung up about placeholder_topic." } ] } ] },
-      { id: 'bridge_counter', title: 'Bridge Part 3: Introduce the Counterargument', instruction: "Now, specifically introduce the side you're going to argue against. What is their main claim?", revisionQuestions: ["Did you present the other side's claim fairly?", "Did you use words to make it clear that this is the view you will DISAGREE with?", "Did you give a specific reason or argument from the other side?", "Do you want to BRIEFLY rebut the argument before moving onto your thesis? Remember not to get too detailed in the introduction."], acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Introduce the counterargument", stems: [{ stem: "A common misconception is that placeholder_counterclaim. Many people misunderstand placeholder_topic and therefore believe ___." }, { stem: "One common stance is placeholder_counterclaim. Advocates of this argument point out that ___." }, { stem: "There are those who feel placeholder_counterclaim because ___." }, { stem: "Some insist placeholder_counterclaim, based on reasons like ___." }] } ] },
-      { id: 'thesis', title: 'State Your Thesis', instruction: "Perfect. It's time for the most important sentence: your thesis statement. This is where you state your claim and your main reasons.", revisionQuestions: ["Does your thesis statement answer the essay prompt?", "Are your claim and your two (or three) reasons clearly stated?", "Did you put your reasons in the same order as you did in your body paragraphs?"], acronymLetter: 'C', acronymTooltip: 'Claim (thesis statement)', suggestions: [ { purpose: "Transition (Agreement)", stems: [{ stem: "Taking all evidence into consideration, placeholder_thesis~statement." }, { stem: "Thus, placeholder_thesis~statement." }, { stem: "Hence, the evidence clearly demonstrates that placeholder_thesis~statement." }, { stem: "Consequently, the evidence strongly suggests placeholder_thesis~statement." }] }, { purpose: "Transition (Disagreement)", stems: [{ stem: "In fact, however, placeholder_thesis~statement." }, {stem: "Nevertheless, the facts clearly show that placeholder_thesis~statement." }, {stem: "Although it may not be a popular opinion, the facts are that placeholder_thesis~statement." }, {stem: "Yet, the contrary is true: placeholder_thesis~statement." }] } ] },
+      { id: 'hook', title: 'Hook Your Reader', instruction: "Let's start with a hook to grab your reader's attention. A good hook makes someone want to keep reading.", revisionQuestions: ["Is your hook interesting? Would it grab YOUR attention?", "Does the hook transition smoothly into the next sentence, or do you need to extend the hook with another sentence or two?", "Can you delete any words to make the hook shorter and snappier?", "Does the hook clearly relate to your essay topic?"], acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [ 
+        { purpose: "Ask an interesting question", stems: [
+            { stem: "What if the world placeholder_did~something?", example: pairWithThesis("What if the world cared about memories more than money?") }, 
+            { stem: "Have you ever considered ___?", example: pairWithThesis("Have you ever considered if a high salary is actually the key to a joyful life?") }, 
+            { stem: "Where should we draw the line between ___ and ___?", example: pairWithThesis("Where should we draw the line between seeking financial security and being greedy?") }, 
+            { stem: "When they hear placeholder_topic, most people think ___, but is that really true?", example: pairWithThesis("When they hear the word 'wealthy,' most people think of happiness, but is that really true?") }
+        ] }, 
+        { purpose: "Make a strong statement", stems: [
+            { stem: "___ does more harm than good.", example: pairWithThesis("A high salary does more harm than good if it leads to a life filled with stress instead of joy.") }, 
+            { stem: "It's not about ___, it's about ___.", example: pairWithThesis("It's not about how much you make, it's about what you do with it.") }, 
+            { stem: "___ will never happen unless ___.", example: pairWithThesis("A happy family will never happen unless you give them your time.") }
+        ] }, 
+        { purpose: "Use a surprising fact or statistic", stems: [
+            { stem: "Shocking though it may seem, placeholder_number % of people ___.", example: pairWithThesis("Shocking though it may seem, research shows that happiness levels stop increasing once a person makes $75,000 a year.") }, 
+            { stem: "Nearly placeholder_number % of ___ will never ___.", example: pairWithThesis("Nearly 100% of people will never find true joy if they only focus on buying things.") }, 
+            { stem: "Each year, over placeholder_number people will ___.", example: pairWithThesis("Each year, over 7 billion people will have to decide what matters most: money or memories.") }
+        ] }, 
+        { purpose: "Tell a mini-story (anecdote)", stems: [
+            { stem: "One day, I...", example: pairWithThesis("One day, I realized that the toys I bought with my allowance didn't make me as happy as the time I spent at the beach.") }, 
+            { stem: "The first time I...", example: pairWithThesis("The first time I saw a 'rich kid' being stereotyped, I realized that money comes with its own set of problems.") }, 
+            { stem: "I can still remember the exact moment when...", example: pairWithThesis("I can still remember the exact moment when I realized that a vacation stayed with me much longer than a new video game.") }
+        ] }, 
+        { purpose: "Describe the current situation or an imagined future", stems: [
+            { stem: "Imagine a world where ___.", example: pairWithThesis("Imagine a world where every person had enough money to be safe, healthy, and happy.") }, 
+            { stem: "Wouldn't it be nice if ___?", example: pairWithThesis("Wouldn't it be nice if we spent our money on experiences instead of just stuff?") }, 
+            { stem: "Picture this: ___.", example: pairWithThesis("Picture this: a family sitting together, laughing, without worrying about a single bill.") }
+        ] } 
+      ] },
+      { id: 'bridge_background', title: 'Bridge Part 1: Background Info', instruction: "Great start. Now, let's build the bridge to your thesis. First, provide some necessary background information. What does your reader need to know to understand the topic?", revisionQuestions: ["Is the background info relevant to your argument? Is any important history missing?", "Did you define key terms so that the reader knows what you are really arguing?", "Did you select background information with your claim in mind? Are there any facts your readers need to know about your topic so that they will believe you?"], acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Give background information", stems: [ { stem: "The definition of placeholder_topic is ___.", example: pairWithThesis("The definition of money in this debate is physical wealth used to buy goods and services.") }, { stem: "placeholder_topic means ___.", example: pairWithThesis("GDP means Gross Domestic Product, which is a way to measure how much money a whole country is making.") }, { stem: "The history of placeholder_topic includes ___.", example: pairWithThesis("The history of this debate includes various studies on how wealth affects the satisfaction of its citizens.") }, { stem: "Over time, ___.", note: "State how something has changed or stayed the same over the years.", example: pairWithThesis("Over time, researchers have found that while money helps at first, it doesn't solve every problem.") }, { stem: "It is vital to remember that ___.", note: "State an important fact about the topic.", example: pairWithThesis("It is vital to remember that people need money for basics like food and shelter before they can focus on anything else.") } ] } ] },
+      { id: 'bridge_debate', title: 'Bridge Part 2: Sum Up the Debate', instruction: "Next, identify the topic that people are arguing about; point out what is being debated.", revisionQuestions: ["Is it clear exactly what people are arguing about?", "Did you stay on topic? The debate should basically be a restatement of the essay question if there was one.", "Did you use a word like 'dispute,' 'controversial,' or 'debate'?", "Did you keep it general in this sentence? For example, 'ongoing dispute over school uniforms,' not 'some believe schools should require uniforms.'"], acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Sum up the debate", stems: [ { stem: "In conversations about placeholder_topic, a noteworthy dispute is ___.", example: pairWithThesis("In conversations about wealth, a noteworthy dispute is whether a high income actually leads to a better life.") }, { stem: "In the field of placeholder_topic, there is dissension over ___.", example: pairWithThesis("In the field of psychology, there is dissension over whether material goods can provide long-term happiness.") }, { stem: "In discussions of placeholder_topic, a perennial debate has been ___.", example: pairWithThesis("In discussions of economics, a perennial debate has been the relationship between GDP and life satisfaction.") }, { stem: "Recently, everyone is asking if placeholder_claim or placeholder_counterclaim.", example: pairWithThesis("Recently, everyone is asking if money truly buys happiness or if it simply creates new problems for families.") }, { stem: "For those interested in placeholder_topic, an important question is: placeholder_restate~the~question.", example: pairWithThesis("For those interested in quality of life, an important question is: can a person be truly happy without a large bank account?") }, { stem: "There has been an ongoing debate about whether placeholder_claim.", example: pairWithThesis("There has been an ongoing debate about whether a salary of $75,000 is the 'tipping point' for emotional well-being.") }, { stem: "Recently, controversy has sprung up about placeholder_topic.", example: pairWithThesis("Recently, controversy has sprung up about the way children of wealthy families are treated.") } ] } ] },
+      { id: 'bridge_counter', title: 'Bridge Part 3: Introduce the Counterargument', instruction: "Now, specifically introduce the side you're going to argue against. What is their main claim?", revisionQuestions: ["Did you present the other side's claim fairly?", "Did you use words to make it clear that this is the view you will DISAGREE with?", "Did you give a specific reason or argument from the other side?", "Do you want to BRIEFLY rebut the argument before moving onto your thesis? Remember not to get too detailed in the introduction."], acronymTooltip: 'Bridge / background', suggestions: [ { purpose: "Introduce the counterargument", stems: [
+          { stem: "A common misconception is that placeholder_counterclaim. Many people misunderstand placeholder_topic and therefore believe ___.", example: pairWithThesis("A common misconception is that more money always equals more happiness. Many people misunderstand the data and therefore believe a billionaire is infinitely happier than a teacher.") }, 
+          { stem: "One common stance is placeholder_counterclaim. Advocates of this argument point out that ___.", example: pairWithThesis("One common stance is that money can't buy happiness. Advocates of this argument point out that family time is more valuable than any expensive gift.") }, 
+          { stem: "There are those who feel placeholder_counterclaim because ___.", example: pairWithThesis("There are those who feel money is the root of all evil because it causes people to be stereotyped or judged.") }, 
+          { stem: "Some insist placeholder_counterclaim, based on reasons like ___.", example: pairWithThesis("Some insist money is not the key to life, based on reasons like the stress that comes with maintaining a high-paying job.") }
+      ] } ] },
+      { id: 'thesis', title: 'State Your Thesis', instruction: "Perfect. It's time for the most important sentence: your thesis statement. This is where you state your claim and your main reasons.", revisionQuestions: ["Does your thesis statement answer the essay prompt?", "Are your claim and your two (or three) reasons clearly stated?", "Did you put your reasons in the same order as you did in your body paragraphs?"], acronymLetter: 'C', acronymTooltip: 'Claim (thesis statement)', suggestions: [ 
+        { purpose: "Transition (Agreement)", stems: [
+            { stem: "Taking all evidence into consideration, placeholder_thesis~statement.", example: pairWithThesis("Taking all evidence into consideration, money can buy happiness because it provides the security needed for a better life and allows people to pay for meaningful experiences.") }, 
+            { stem: "Thus, placeholder_thesis~statement.", example: pairWithThesis("Thus, money is a valuable tool for happiness since it removes the stress of poverty and pays for positive memories.") }, 
+            { stem: "Hence, the evidence clearly demonstrates that placeholder_thesis~statement.", example: pairWithThesis("Hence, the evidence clearly demonstrates that wealth contributes to life satisfaction by improving healthcare and providing travel opportunities.") }, 
+            { stem: "Consequently, the evidence strongly suggests placeholder_thesis~statement.", example: pairWithThesis("Consequently, the evidence strongly suggests that a stable income is necessary for a high quality of life.") }
+        ] }, 
+        { purpose: "Transition (Disagreement)", stems: [
+            { stem: "In fact, however, placeholder_thesis~statement.", example: pairWithThesis("In fact, however, money cannot buy happiness because it often leads to less time with family and creates social stereotypes.") }, 
+            { stem: "Nevertheless, the facts clearly show that placeholder_thesis~statement.", example: pairWithThesis("Nevertheless, the facts clearly show that true joy comes from quality time and personal character, not a high GDP.") }, 
+            { stem: "Although it may not be a popular opinion, the facts are that placeholder_thesis~statement.", example: pairWithThesis("Although it may not be a popular opinion, the facts are that wealth often brings more concerns than it solves, especially for children.") }, 
+            { stem: "Yet, the contrary is true: placeholder_thesis~statement.", example: pairWithThesis("Yet, the contrary is true: experiences and relationships are what matter, while money is simply a secondary detail.") }
+        ] } 
+      ] },
       ...checkingSequence
     ],
+    revisionSteps: [
+      { id: 'hook', title: 'Hook sentence', instruction: 'Revise your hook sentence.', revisionQuestions: ["Is your hook interesting? Would it grab YOUR attention?", "Does the hook transition smoothly into the next sentence?", "Can you delete any words to make the hook shorter and snappier?"], acronymLetter: 'A', acronymTooltip: 'Attention getter' },
+      { id: 'bridge_background', title: 'Background info', instruction: 'Revise your background information.', revisionQuestions: ["Is the background info relevant to your argument?", "Did you define key terms?"], acronymLetter: 'B', acronymTooltip: 'Background' },
+      { id: 'bridge_debate', title: 'Sum up the debate', instruction: 'Revise how you sum up the debate.', revisionQuestions: ["Is it clear exactly what people are arguing about?", "Did you stay on topic?"], acronymLetter: 'B', acronymTooltip: 'Debate' },
+      { id: 'bridge_counter', title: 'Introduce counterargument', instruction: 'Revise how you introduce the counterargument.', revisionQuestions: ["Did you present the other side's claim fairly?", "Did you use words to make it clear that this is the view you will DISAGREE with?"], acronymLetter: 'B', acronymTooltip: 'Counterargument' },
+      { id: 'thesis', title: 'Main thesis', instruction: 'Revise your thesis statement.', revisionQuestions: ["Does your thesis statement answer the essay prompt?", "Are your claim and your reasons clearly stated?"], acronymLetter: 'C', acronymTooltip: 'Claim' }
+    ]
   },
   body1: {
     title: 'Body Paragraph 1 (Reason 1)',
     initialQuestion: { prompt: "For this first body paragraph, do you want to focus only on your side, or do you want to include a relevant counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (challenge)' } ] },
     steps: [
       { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. This should state the main reason this paragraph will cover.', revisionQuestions: ["Did you use a transition word or phrase that makes sense for a first paragraph?", "Is your first reason stated clearly?", "Does the reason come from your thesis statement?", "Did you make sure you used different wording from your thesis (even if you reused a key word oro two)?", "Check that you don't have details, like quotes, in this sentence. If you do, split it up."], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
-        { stem: "In support of this claim, it is clear that placeholder_topic since placeholder_reason." },
-        { stem: "The most significant reason for placeholder_topic is placeholder_reason." }
+        { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____.", example: pairWithThesis("One reason money is helpful is that it provides the resources necessary for a higher quality of life.") },
+        { stem: "In support of this claim, it is clear that placeholder_topic since placeholder_reason.", example: pairWithThesis("In support of this claim, it is clear that money is useful since it allows people to afford healthcare and safe housing.") },
+        { stem: "The most significant reason for placeholder_topic is placeholder_reason.", example: pairWithThesis("The most significant reason for having money is the ability to pay for experiences that create lasting memories.") }
       ] }] },
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence to support your topic sentence. Use your own words to introduce the quote. Cite the quote\'s text and line number.', revisionQuestions: ["Did you use a transition so this sentence flows from the topic sentence?", "Is this evidence clearly related to the reason in the topic sentence?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Could the quote be shorter without losing important details? Use ... to replace any deleted words.", "Are any terms unclear in the quote, now that it's out of context? You can add clarifications in brackets. For example, 'He [the mayor] said...'", "Did you use an accurate citation in the right place?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: "Don't just drop the evidence! Analysis time! How will you help your reader understand your point?", revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence to prove how it shows the reason and the claim?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: "Analysis time! Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.", revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence to prove how it shows the reason and the claim?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence different enough from the first, but still related to the reason?", "Did you use a transition so this sentence flows from the last sentence and is clearly an additional detail?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Could the quote be shorter without losing important details? Use ... to replace any deleted words.", "Are any terms unclear in the quote, now that it's out of context? You can add clarifications in brackets. For example, 'He [the mayor] said...'", "Did you use an accurate citation in the right place?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence. How do you want to break it down?', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Did you explain the importance of this detail?", "Did you keep your analysis related to the reason in your topic sentence?", "Did you avoid repeating yourself too heavily from your other analysis?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Did you explain the importance of this detail?", "Did you keep your analysis related to the reason in your topic sentence?", "Did you avoid repeating yourself too heavily from your other analysis?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
       { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Did you use different wording than the topic sentence?", "Is there a strong connection back to the main point?", "Does it flow well from the sentence before it, or do you need to add another sentence to get from one to the other?", "Is there an appropriate ending transition word or phrase at the start with a comma after it?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
       ...checkingSequence
     ],
+    revisionSteps: [
+      { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Revise your topic sentence.', revisionQuestions: ["Did you use a transition word or phrase that makes sense for a first paragraph?", "Is your first reason stated clearly?", "Does the reason come from your thesis statement?", "Did you make sure you used different wording from your thesis (even if you reused a key word oro two)?", "Check that you don't have details, like quotes, in this sentence. If you do, split it up."], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____.", example: pairWithThesis("One reason money is helpful is that it provides the resources necessary for a higher quality of life.") } ] }] },
+      { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Revise your first piece of evidence.', revisionQuestions: ["Did you use a transition so this sentence flows from the topic sentence?", "Is this evidence clearly related to the reason in the topic sentence?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Could the quote be shorter without losing important details? Use ... to replace any deleted words.", "Are any terms unclear in the quote, now that it's out of context? You can add clarifications in brackets. For example, 'He [the mayor] said...'", "Did you use an accurate citation in the right place?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Revise your analysis.', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence to prove how it shows the reason and the claim?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], stepType: 'analysis', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Revise your second piece of evidence.', revisionQuestions: ["Is this evidence different enough from the first, but still related to the reason?", "Did you use a transition so this sentence flows from the last sentence and is clearly an additional detail?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Could the quote be shorter without losing important details? Use ... to replace any deleted words.", "Are any terms unclear in the quote, now that it's out of context? You can add clarifications in brackets. For example, 'He [the mayor] said...'", "Did you use an accurate citation in the right place?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Revise your second analysis.', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Did you explain the importance of this detail?", "Did you keep your analysis related to the reason in your topic sentence?", "Did you avoid repeating yourself too heavily from your other analysis?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' starter if so."], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Revise your third piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Did you use a transition?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Revise your third analysis.', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Did you explain the importance of this detail?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence_counter_mixed', title: 'Related Counterargument', instruction: 'Revise your counterargument.', revisionQuestions: ["Did you present the other side fairly?", "Is it clear you disagree?"], acronymLetter: 'I', acronymTooltip: 'Counterargument', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+      { id: 'rebuttal_mixed', title: 'Rebuttal', instruction: 'Revise your rebuttal.', stepType: 'rebuttal', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Rebuttal', suggestions: rebuttalSuggestions },
+      { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Revise your concluding sentence.', revisionQuestions: ["Did you use different wording than the topic sentence?", "Is there a strong connection back to the main point?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions }
+    ]
   },
   body2: {
     title: 'Body Paragraph 2 (Reason 2)',
     initialQuestion: { prompt: "For your second body paragraph, will you focus on your side or bring in a counterargument?", options: [ { key: 'focus', label: 'Just focus on my side (standard)' }, { key: 'counter', label: 'Mix in a counterargument (challenge)' } ] },
     steps: [
        { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence for your second reason.', revisionQuestions: ["Did you introduce your second reason clearly?", "Did you use a transition word or phrase that goes with a second paragraph, like 'Moreover,' 'Also,' 'In addition,' or 'A second reason'??", "Did you say the reason in a new way than you did in your thesis statement? (Exact repetition gets boring, but reusing key words is fine.)", "Did you keep it short and general, or did you include detail or quotes? If you did, split the sentence so that the topic sentence comes first, then a new sentence with details."], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ 
-        { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____." },
-        { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____." },
-        { stem: "Another point to consider in support of placeholder_topic is placeholder_reason because ____." }
+        { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____.", example: pairWithThesis("A second reason money is useful is that it can increase a whole country's life satisfaction as the GDP rises.") },
+        { stem: "Furthermore, placeholder_topic proves to be ((pick one: the right choice / the wrong choice)) in that ____.", example: pairWithThesis("Furthermore, money proves to be the right choice in that it reduces the stress caused by not being able to afford basic needs.") },
+        { stem: "Another point to consider in support of placeholder_topic is placeholder_reason because ____.", example: pairWithThesis("Another point to consider in support of wealth is the freedom it gives people to choose their own path in life.") }
        ] }] },
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you use a transition so this sentence flows from the topic sentence?", "Is this evidence clearly related to the reason in the topic sentence?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Could the quote be shorter without losing important details? Use ... to replace any deleted words.", "Are any terms unclear in the quote, now that it's out of context? You can add clarifications in brackets. For example, 'He [the mayor] said...'", "Did you use an accurate citation in the right place?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence to prove how it shows the reason and the claim?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence to prove how it shows the reason and the claim?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Is this evidence different enough from the first, but still related to the reason?", "Did you use a transition so this sentence flows from the last sentence and is clearly an additional detail?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Could the quote be shorter without losing important details? Use ... to replace any deleted words.", "Are any terms unclear in the quote, now that it's out of context? You can add clarifications in brackets. For example, 'He [the mayor] said...'", "Did you use an accurate citation in the right place?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more_quote introductions", stems: standardQuoteStems } ] },
       { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific detail matter?", "Did you connect it to the main point?", "Did you explain the importance of this detail?", "Did you keep your analysis related to the reason in your topic sentence?", "Did you avoid repeating yourself too heavily from your other analysis?", "Is anything in the quote or your explanation unclear or hard to understand? Try a 'clarify' sentence starter if so.", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Is there anything you need to spell out, like why something is good or bad?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
       { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Did you restate your claim and reason in a new way?", "Did you use a conclusive transition word or phrase at the start, with a comma after it?", "Does the paragraph feel complete?", "Does the sentence reflect the details and analysis from this paragraph, without being too detailed?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
       ...checkingSequence
+    ],
+    revisionSteps: [
+      { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Revise your topic sentence.', revisionQuestions: ["Did you introduce your second reason clearly?", "Did you use a transition word or phrase that goes with a second paragraph?", "Did you say the reason in a new way than you did in your thesis statement?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [ { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useful / useless / necessary / unnecessary)) is ____.", example: pairWithThesis("A second reason money is useful is that it can increase a whole country's life satisfaction as the GDP rises.") } ] }] },
+      { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Revise your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you use a transition?", "Is the quote integrated smoothly?", "Is your citation correct?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Revise your analysis.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Could you connect this quote better to your topic sentence?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Revise your second piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Is it different from the first?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Revise your second analysis.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific detail matter?", "Did you connect it to the main point?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Revise your third piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Did you use a transition?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Revise your third analysis.', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Did you explain the importance of this detail?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence_counter_mixed', title: 'Related Counterargument', instruction: 'Revise your counterargument.', revisionQuestions: ["Did you present the other side fairly?", "Is it clear you disagree?"], acronymLetter: 'I', acronymTooltip: 'Counterargument', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+      { id: 'rebuttal_mixed', title: 'Rebuttal', instruction: 'Revise your rebuttal.', stepType: 'rebuttal', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Rebuttal', suggestions: rebuttalSuggestions },
+      { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Revise your concluding sentence.', revisionQuestions: ["Did you restate your claim and reason in a new way?", "Does the paragraph feel complete?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions }
     ]
   },
   body3: {
     title: 'Body Paragraph 3 (Counterargument or Reason 3)',
     initialQuestion: { prompt: "Will you write a counterargument paragraph that brings up the other side and knock it down, or will you discuss a third reason?", options: [ { key: 'counter', label: 'Counterargument & rebuttal' }, { key: 'reason', label: 'A third reason' } ] },
-    steps: [ { id: 'dynamic_step', title: 'Topic Sentence', instruction: '', isDynamic: true } ]
+    steps: [ { id: 'dynamic_step', title: 'Topic Sentence', instruction: '', isDynamic: true } ],
+    revisionSteps: [
+      { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Revise your topic sentence.', revisionQuestions: ["Is the topic sentence clear and strong?", "Does it introduce the main point of this paragraph?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction' },
+      { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Revise your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you use a transition?", "Is your citation correct?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Revise your analysis.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Revise your second piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Revise your second analysis.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Revise your first counter-evidence.', revisionQuestions: ["Did you make it clear that this is the other side's view?", "Is your citation correct?"], acronymLetter: 'I', acronymTooltip: 'Counter-evidence', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+      { id: 'rebuttal_1', title: 'Rebuttal #1', instruction: 'Revise your first rebuttal.', stepType: 'rebuttal', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: 'D', acronymTooltip: 'Rebuttal', suggestions: rebuttalSuggestions },
+      { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Revise your second counter-evidence.', revisionQuestions: ["Did you make it clear that this is the other side's view?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Counter-evidence', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
+      { id: 'rebuttal_2', title: 'Rebuttal #2', instruction: 'Revise your second rebuttal.', stepType: 'rebuttal', revisionQuestions: rebuttalRevisionQuestions, acronymLetter: '', acronymTooltip: 'Rebuttal', suggestions: rebuttalSuggestions },
+      { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Revise your concluding sentence.', revisionQuestions: ["Did you avoid using the exact same words as your topic sentence?", "Does this give a sense of wrapping things up?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
+      { id: 'conclusion_sentence_counter', title: 'Concluding Sentence', instruction: 'Revise your concluding sentence.', revisionQuestions: ["Does this end on a strong note for YOUR side?", "Is the connection back to your thesis clear?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: counterConclusionSuggestions }
+    ]
   },
   conclusion: {
     title: 'Conclusion Paragraph',
     steps: [
-      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", revisionQuestions: ["Did you avoid using the exact same wording as your thesis?", "Is your claim still strong and clear?", "Did you use a strong conclusive transition word or phrase at the start, with a comma after it?", "Does the sentence reflect new insights from the body paragraphs without getting too detailed?"], acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ { purpose: "Start with a transition", stems: [{ stem: "In the final analysis," }, { stem: "All things considered," }, { stem: "In a word," }, { stem: "Ultimately," }, { stem: "In summary," }] }, { purpose: "Ways to reword your claim", stems: [ { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color]." }, { stem: "[bold][italic]Switch the Halves[/italic][/bold]\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n[bold]Example:[/bold]\n[color:blue]If you wrote:[/color] Reason A and Reason B show that Claim C is true.\n[color:green]Try starting with the claim:[/color] Claim C is definitely true because of Reason A and Reason B." }, { stem: "[bold][italic]Change the Sentence Structure[/italic][/bold]\nIf you used one long sentence, try two shorter ones. Or, use a different connector word (like since, because, or due to)." } ] } ] },
-      { id: 'restate_points', title: 'Restate Main Points', stepType: 'conclusion', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", revisionQuestions: ["Did you cover all your main reasons and the main rebuttals you made of counterarguments?", "Is it a brief summary, not a whole new paragraph?", "Did you use new wording, or are you repeating yourself too much?"], acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [{ stem: "This is because ..." }, { stem: "In support of that, ..." }, { stem: "In essence, ..." }, { note: "State what your reason was.", stem: "Why? Well, ..." }, { stem: "This is due to the fact that ..." }, { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ..." }, { stem: "After all, ..." }] }, { purpose: "Strategies to summarize", stems: conclusionSentenceSuggestions[1].stems }] },
-      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", revisionQuestions: ["Is your final thought memorable?", "Does it leave the reader with a lasting impression?", "Does it feel clearly connected to the topic of your essay?", "Do you think YOU would feel impressed if you read this last line? Would it make you think?", "Shorter can be stronger. Can you delete any words to tighten up the ending?"], acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer a question like: Why does this topic matter? Why does your argument matter? What will happen if people don't listen to you? What will happen if people DO listen to you? What larger issues does this topic connect to?", stems: [{ stem: "Placeholder_topic matters deeply because ___." }, { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___." }, { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result." }, { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea." }, { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. " }, { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone." }, { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___."}, { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result." }, { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all." }, { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere." }, { stem: "I urge that we immediately placeholder_suggested~action so that ___." }, { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___." }, { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead." }, { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea." }, { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___." }, { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___." }] }] },
+      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", revisionQuestions: ["Did you avoid using the exact same wording as your thesis?", "Is your claim still strong and clear?", "Did you use a strong conclusive transition word or phrase at the start, with a comma after it?", "Does the sentence reflect new insights from the body paragraphs without getting too detailed?"], acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ 
+        { purpose: "Start with a transition", stems: [
+            { stem: "In the final analysis,", example: pairWithThesis("In the final analysis, money is a vital resource that provides the safety and experiences necessary for a joyful life.") }, 
+            { stem: "All things considered,", example: pairWithThesis("All things considered, wealth is not the enemy of happiness, but a tool that helps build it.") }, 
+            { stem: "In a word,", example: pairWithThesis("In a word, money provides the 'foundation' that allows happiness to grow.") }, 
+            { stem: "Ultimately,", example: pairWithThesis("Ultimately, the facts demonstrate that while money isn't everything, it is a key part of the puzzle.") }, 
+            { stem: "In summary,", example: pairWithThesis("In summary, a stable income leads to a higher quality of life and better memories.") }
+        ] }, 
+        { purpose: "Ways to reword your claim", stems: [ 
+            { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color].", example: pairWithThesis("Instead of 'Money is beneficial,' try 'A stable income is valuable.'") }, 
+            { stem: "[bold][italic]Switch the Halves[/italic][/bold]\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n[bold]Example:[/bold]\n[color:blue]If you wrote:[/color] Reason A and Reason B show that Claim C is true.\n[color:green]Try starting with the claim:[/color] Claim C is definitely true because of Reason A and Reason B.", example: pairWithThesis("Claim C is true because of reasons A and B.") }, 
+            { stem: "[bold][italic]Change the Sentence Structure[/italic][/bold]\nIf you used one long sentence, try two shorter ones. Or, use a different connector word (like since, because, or due to).", example: pairWithThesis("Try: 'Money leads to happiness since it ensures safety.'") } 
+        ] } 
+      ] },
+      { id: 'restate_points', title: 'Restate Main Points', stepType: 'conclusion', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", revisionQuestions: ["Did you cover all your main reasons and the main rebuttals you made of counterarguments?", "Is it a brief summary, not a whole new paragraph?", "Did you use new wording, or are you repeating yourself too much?"], acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [
+          { stem: "This is because ...", example: pairWithThesis("This is because wealth removes the stress of needing to pay for basic necessities.") }, 
+          { stem: "In support of that, ...", example: pairWithThesis("In support of that, we have seen that countries with higher GDPs have more satisfied citizens.") }, 
+          { stem: "In essence, ...", example: pairWithThesis("In essence, money buys the freedom to enjoy your life.") }, 
+          { note: "State what your reason was.", stem: "Why? Well, ...", example: pairWithThesis("Why? Well, without money, a person is often too stressed by survival to focus on joy.") }, 
+          { stem: "This is due to the fact that ...", example: pairWithThesis("This is due to the fact that experiences like vacations require financial resources.") }, 
+          { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ...", example: pairWithThesis("Together, these points reveal that wealth and happiness are linked through security and memories.") }, 
+          { stem: "After all, ...", example: pairWithThesis("After all, a life without stress and full of good memories is exactly what most people define as happy.") }
+      ] }, { purpose: "Strategies to summarize", stems: conclusionSentenceSuggestions[1].stems }] },
+      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", revisionQuestions: ["Is your final thought memorable?", "Does it leave the reader with a lasting impression?", "Does it feel clearly connected to the topic of your essay?", "Do you think YOU would feel impressed if you read this last line? Would it make you think?", "Shorter can be stronger. Can you delete any words to tighten up the ending?"], acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer a question like: Why does this topic matter? Why does your argument matter? What will happen if people don't listen to you? What will happen if people DO listen to you? What larger issues does this topic connect to?", stems: [
+          { stem: "Placeholder_topic matters deeply because ___.", example: pairWithThesis("Money matters deeply because it determines if a person has access to the basic needs of a healthy life.") }, 
+          { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___.", example: pairWithThesis("The argument above, that money can buy happiness, is just a starting point: our society should also work to ensure everyone has enough to thrive.") }, 
+          { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result.", example: pairWithThesis("May this be a warning to us all: if we do not take financial stability seriously, it is likely that stress levels will continue to rise globally.") }, 
+          { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea.", example: pairWithThesis("Financial safety is so important to families because the debate does not end here in the battle for a better quality of life.") }, 
+          { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. ", example: pairWithThesis("Anyone who cares about well-being can see that our path to protecting it starts with ensuring basic physical needs are met.") }, 
+          { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone.", example: pairWithThesis("Unless society devotes attention to this issue, it is inevitable that poverty will continue to cause widespread unhappiness, hurting everyone.") }, 
+          { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___.", example: pairWithThesis("Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because it determines how we raise the next generation.") }, 
+          { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result.", example: pairWithThesis("What will be next, if we make the wrong choice here? Perhaps nothing, but I fear we will lose the chance to build a truly satisfied world.") }, 
+          { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all.", example: pairWithThesis("Solving this question will be the first step to securing life satisfaction once and for all.") }, 
+          { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere.", example: pairWithThesis("By accomplishing this, society takes a great leap toward improving the lives of citizens everywhere.") }, 
+          { stem: "I urge that we immediately placeholder_suggested~action so that ___.", example: pairWithThesis("I urge that we immediately value experiences over objects so that we can find true joy.") }, 
+          { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___.", example: pairWithThesis("The next steps are simple but not easy: everyone must focus on building stability to make sure that their families are safe.") }, 
+          { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead.", example: pairWithThesis("So the next time you think about a high-paying job, remember to value your free time instead.") }, 
+          { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea.", example: pairWithThesis("It is time for our community to take GDP growth seriously so that all may enjoy a high quality of life.") }, 
+          { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___.", example: pairWithThesis("Future happiness absolutely depends on this choice; after all, you only have one life to live.") }, 
+          { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___.", example: pairWithThesis("This is not an isolated debate. It is inextricably linked to conversations about the global economy, because wealth determines opportunities.") }
+      ] }] },
       ...checkingSequence
     ],
   },

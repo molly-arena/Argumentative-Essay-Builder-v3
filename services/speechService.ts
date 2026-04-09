@@ -1,20 +1,25 @@
+
 import { GoogleGenAI, Modality } from "@google/genai";
 
-// Cache for audio buffers to avoid repeated API calls for the same text
-const audioCache = new Map<string, AudioBuffer>();
-// Track in-flight requests to avoid duplicate API calls for the same text
-const pendingRequests = new Map<string, Promise<AudioBuffer | null>>();
+/**
+ * AUDIO ASSETS MAP
+ * This serves as your recording script. 
+ * 1. Record audio for these exact strings.
+ * 2. Save as .mp3 files in your /public/audio/ folder using the suggested filename.
+ * 3. Add the mapping below.
+ */
+const AUDIO_ASSETS: Record<string, string> = {
+  // Example recorded entries:
+  // "Do you want to hear the directions read out loud?": "directions_pref.mp3",
+  // "How will you write your paragraph?": "writing_mode_pref.mp3",
+};
 
-let currentSource: AudioBufferSourceNode | null = null;
-let audioContext: AudioContext | null = null;
-
-// State tracking
+let currentAudio: HTMLAudioElement | null = null;
 let currentText: string | null = null;
 let isPlaying = false;
-let isQuotaExhausted = false; // Circuit breaker for API limits
-
-// Playback ID to prevent zombie audio
-let currentPlaybackId = 0;
+let audioContext: AudioContext | null = null;
+let sourceNode: AudioBufferSourceNode | null = null;
+let currentSpeakId = 0;
 
 type Listener = (isPlaying: boolean, text: string | null) => void;
 const listeners = new Set<Listener>();
@@ -25,40 +30,32 @@ const notifyListeners = () => {
 
 export const subscribe = (listener: Listener) => {
     listeners.add(listener);
-    // Notify immediately
     listener(isPlaying, currentText);
     return () => {
         listeners.delete(listener);
     };
 };
 
-const getAudioContext = async () => {
-  if (!audioContext) {
-    audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
-  }
-  if (audioContext.state === 'suspended') {
-      try {
-          await audioContext.resume();
-      } catch (e) {
-          console.warn("Failed to resume audio context", e);
-      }
-  }
-  return audioContext;
+const processTextForSpeech = (text: string) => {
+    let processed = text.replace(/placeholder_/g, "");
+    processed = processed.replace(/_{2,}/g, " blank ");
+    processed = processed.replace(/\((pick one:\s*(.+?))\)/gi, (match, p1, p2) => {
+        return "pick one: " + p2.replace(/\//g, " or ");
+    });
+    processed = processed.replace(/➜/g, "");
+    processed = processed.replace(/\[bold\]|\[\/bold\]|\[italic\]|\[\/italic\]/gi, "");
+    return processed;
 };
 
-function decode(base64: string) {
-  try {
-    const binaryString = atob(base64);
-    const len = binaryString.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    return bytes;
-  } catch (e) {
-    console.error("Base64 decode failed", e);
-    return new Uint8Array(0);
+// PCM Decoding Helpers
+function decodeBase64(base64: string) {
+  const binaryString = atob(base64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
   }
+  return bytes;
 }
 
 async function decodeAudioData(
@@ -80,205 +77,166 @@ async function decodeAudioData(
   return buffer;
 }
 
-const playBuffer = async (buffer: AudioBuffer) => {
-    const ctx = await getAudioContext();
-    
-    if (currentSource) {
-        try { currentSource.stop(); } catch (e) {}
-        currentSource = null;
+// DO add comment above each fix.
+// Fixed: Added logic to stop browser speech synthesis when all speech is requested to stop and increment speakId to prevent late AI audio.
+export const stopSpeech = (notify: boolean = true) => {
+    const speakId = ++currentSpeakId;
+    if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
     }
-    
-    isPlaying = true;
-    notifyListeners();
+    if (sourceNode) {
+        try { sourceNode.stop(); } catch (e) {}
+        sourceNode = null;
+    }
+    if (window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+    }
+    isPlaying = false;
+    currentText = null;
+    if (notify) notifyListeners();
+};
 
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.start();
-    currentSource = source;
-    
-    source.onended = () => {
-        if (currentSource === source) {
-            currentSource = null;
+/**
+ * Fallback to Gemini AI Text-to-Speech
+ */
+const speakWithAI = async (text: string, speakId: number) => {
+    try {
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const response = await ai.models.generateContent({
+            model: "gemini-2.5-flash-preview-tts",
+            contents: [{ parts: [{ text: `Say clearly: ${processTextForSpeech(text)}` }] }],
+            config: {
+                responseModalities: [Modality.AUDIO],
+                speechConfig: {
+                    voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: 'Kore' },
+                    },
+                },
+            },
+        });
+
+        if (speakId !== currentSpeakId) return;
+
+        const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        if (!base64Audio) throw new Error("No audio data returned");
+
+        if (!audioContext) {
+            audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
+        }
+
+        const audioBuffer = await decodeAudioData(
+            decodeBase64(base64Audio),
+            audioContext,
+            24000,
+            1
+        );
+
+        if (speakId !== currentSpeakId) return;
+
+        isPlaying = true;
+        currentText = text;
+        notifyListeners();
+
+        sourceNode = audioContext.createBufferSource();
+        sourceNode.buffer = audioBuffer;
+        sourceNode.connect(audioContext.destination);
+        sourceNode.onended = () => {
+            if (speakId === currentSpeakId) {
+                isPlaying = false;
+                currentText = null;
+                notifyListeners();
+            }
+        };
+        sourceNode.start();
+    } catch (error) {
+        if (speakId === currentSpeakId) {
+            console.error("Gemini AI TTS failed:", error);
             isPlaying = false;
             currentText = null;
             notifyListeners();
         }
     }
-}
-
-const processTextForSpeech = (text: string) => {
-    let processed = text.replace(/placeholder_/g, "");
-    processed = processed.replace(/_{2,}/g, " blank ");
-    processed = processed.replace(/\((pick one:\s*(.+?))\)/gi, (match, p1, p2) => {
-        return "pick one: " + p2.replace(/\//g, " or ");
-    });
-    // Remove formatting symbols and arrows from student text if present
-    processed = processed.replace(/➜/g, "");
-    processed = processed.replace(/\[bold\]|\[\/bold\]|\[italic\]|\[\/italic\]/gi, "");
-    return processed;
 };
-
-const getAudioBuffer = async (text: string): Promise<AudioBuffer | null> => {
-    if (!text.trim()) return null;
-    if (isQuotaExhausted) return null;
-    if (audioCache.has(text)) return audioCache.get(text)!;
-    if (pendingRequests.has(text)) return pendingRequests.get(text)!;
-
-    const ctx = await getAudioContext();
-    const textToSpeak = processTextForSpeech(text);
-    
-    const requestPromise = (async () => {
-        try {
-            const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-            const promptText = `Say: "${textToSpeak}"`;
-
-            const response = await ai.models.generateContent({
-                model: "gemini-2.5-flash-preview-tts",
-                contents: [{ parts: [{ text: promptText }] }],
-                config: {
-                    responseModalities: [Modality.AUDIO],
-                    speechConfig: {
-                        voiceConfig: {
-                            prebuiltVoiceConfig: { voiceName: 'Kore' }, 
-                        },
-                    },
-                },
-            });
-
-            const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-            if (base64Audio) {
-                const audioBytes = decode(base64Audio);
-                if (audioBytes.length > 0) {
-                  const audioBuffer = await decodeAudioData(audioBytes, ctx, 24000, 1);
-                  audioCache.set(text, audioBuffer);
-                  return audioBuffer;
-                }
-            }
-        } catch (error: any) {
-            if (error?.status === 'RESOURCE_EXHAUSTED' || error?.code === 429) {
-                isQuotaExhausted = true;
-                setTimeout(() => { isQuotaExhausted = false; }, 60000); // Reset circuit breaker after 1 minute
-            }
-            console.warn("Gemini TTS Error. Falling back to browser synthesis.", error);
-        }
-        return null;
-    })();
-
-    pendingRequests.set(text, requestPromise);
-    try {
-        return await requestPromise;
-    } finally {
-        pendingRequests.delete(text);
-    }
-};
-
-export const prefetch = (text: string) => {
-    if (!isQuotaExhausted) {
-        getAudioBuffer(text).catch(() => {});
-    }
-};
-
-export const stopSpeech = (notify: boolean = true) => {
-    currentPlaybackId++;
-    if (currentSource) {
-        try { currentSource.stop(); } catch (e) {}
-        currentSource = null;
-    }
-    window.speechSynthesis.cancel();
-    isPlaying = false;
-    currentText = null;
-    if (notify) notifyListeners();
-}
 
 /**
- * Specifically for Student Writing. Uses ONLY the local browser voice 
- * to ensure privacy and avoid data mining concerns.
+ * Main speak function. 
+ * Checks for a pre-recorded file first. If missing, uses Gemini AI fallback.
  */
-export const speakBrowserOnly = (text: string, onEnd?: () => void) => {
-    stopSpeech(true);
-    const fallbackText = processTextForSpeech(text);
-    const utterance = new SpeechSynthesisUtterance(fallbackText);
-    
-    utterance.onstart = () => {
-        isPlaying = true;
-        currentText = text;
-        notifyListeners();
-    };
-
-    utterance.onend = () => {
-        isPlaying = false;
-        currentText = null;
-        notifyListeners();
-        if (onEnd) onEnd();
-    };
-
-    utterance.onerror = () => {
-        isPlaying = false;
-        currentText = null;
-        notifyListeners();
-    };
-
-    window.speechSynthesis.speak(utterance);
-};
-
-export const pauseBrowserSpeech = () => {
-    window.speechSynthesis.pause();
-    isPlaying = false;
-    notifyListeners();
-};
-
-export const resumeBrowserSpeech = () => {
-    window.speechSynthesis.resume();
-    isPlaying = true;
-    notifyListeners();
-};
-
 export const speak = async (text: string) => {
-   currentPlaybackId++;
-   const myPlaybackId = currentPlaybackId;
+   stopSpeech();
+   const speakId = ++currentSpeakId;
 
-   if (currentSource) {
-       try { currentSource.stop(); } catch(e) {}
-       currentSource = null;
-   }
-   window.speechSynthesis.cancel();
-
-   if (!text.trim()) {
-       isPlaying = false;
-       currentText = null;
+   if (!text || !text.trim()) {
        notifyListeners();
        return;
    }
 
-   currentText = text;
-   isPlaying = true;
-   notifyListeners();
+   const filename = AUDIO_ASSETS[text.trim()];
 
-   await getAudioContext();
-   const buffer = await getAudioBuffer(text);
-   
-   if (myPlaybackId !== currentPlaybackId) return;
+   if (filename) {
+       currentText = text;
+       isPlaying = true;
+       notifyListeners();
 
-   if (buffer) {
-       playBuffer(buffer);
-   } else {
-       const fallbackText = processTextForSpeech(text);
-       const utterance = new SpeechSynthesisUtterance(fallbackText);
-       utterance.onend = () => {
-           if (myPlaybackId === currentPlaybackId) {
+       currentAudio = new Audio(`/audio/${filename}`);
+       
+       currentAudio.onended = () => {
+           if (speakId === currentSpeakId) {
                isPlaying = false;
                currentText = null;
+               currentAudio = null;
                notifyListeners();
            }
        };
-       utterance.onerror = () => {
-           if (myPlaybackId === currentPlaybackId) {
-               isPlaying = false;
-               currentText = null;
-               notifyListeners();
+       
+       currentAudio.onerror = () => {
+           if (speakId === currentSpeakId) {
+               console.warn(`Local file "/audio/${filename}" failed. Falling back to Gemini AI.`);
+               speakWithAI(text, speakId);
+           }
+       };
+
+       try {
+           await currentAudio.play();
+       } catch (err) {
+           if (speakId === currentSpeakId) {
+               speakWithAI(text, speakId);
            }
        }
-       window.speechSynthesis.speak(utterance);
+   } else {
+       // NO RECORDING FOUND: FALLBACK TO GEMINI AI
+       speakWithAI(text, speakId);
    }
-}
+};
+
+// Prefetching is disabled for the AI fallback to avoid extra API hits
+export const prefetch = (text: string) => {};
+
+// Fixed: Added onEnded parameter to match usage in components/DraftPanel.tsx and implemented browser TTS with optional rate.
+export const speakBrowserOnly = (text: string, onEnded?: () => void, rate: number = 1.0) => {
+    if (!window.speechSynthesis) return;
+    
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(processTextForSpeech(text));
+    utterance.rate = rate;
+    if (onEnded) {
+        utterance.onend = () => onEnded();
+        utterance.onerror = () => onEnded();
+    }
+    window.speechSynthesis.speak(utterance);
+};
+
+// Fixed: Implemented pause logic for browser-native TTS.
+export const pauseBrowserSpeech = () => {
+    if (window.speechSynthesis) {
+        window.speechSynthesis.pause();
+    }
+};
+
+// Fixed: Implemented resume logic for browser-native TTS.
+export const resumeBrowserSpeech = () => {
+    if (window.speechSynthesis) {
+        window.speechSynthesis.resume();
+    }
+};

@@ -2,12 +2,15 @@ import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 're
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 import { SpeakerWaveIcon } from './icons';
 import { glossary } from '../services/contentService';
+import { ExamplePair } from '../types';
 
 interface TextAsImageProps {
   text: string;
+  example?: string | ExamplePair;
   hideAudioIcon?: boolean;
   fontSize?: 'sm' | 'base' | 'lg' | 'xl';
   isNested?: boolean;
+  hideReference?: boolean;
 }
 
 const SmartPopup: React.FC<{ 
@@ -70,7 +73,7 @@ const SmartPopup: React.FC<{
     );
 };
 
-const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, fontSize = 'base', isNested = false }) => {
+const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon = false, fontSize = 'base', isNested = false, hideReference = false }) => {
   const processedText = useMemo(() => {
       let t = text;
       // Normalize various formats to a consistent placeholder_ prefix
@@ -88,28 +91,37 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
       return t;
   }, [text]);
 
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [playingText, setPlayingText] = useState<string | null>(null);
   const [activeWordIndex, setActiveWordIndex] = useState<number | null>(null);
   const [activePickOneIndex, setActivePickOneIndex] = useState<number | null>(null);
+  const [showExample, setShowExample] = useState(false);
 
+  // Track global playing state to highlight the correct audio button
   useEffect(() => {
     const unsubscribe = subscribe((playing, currentText) => {
-        if (playing && currentText && (currentText === text || currentText.includes(text.substring(0, 20)))) {
-            setIsPlaying(true);
-        } else {
-            setIsPlaying(false);
-        }
+        setPlayingText(playing ? currentText : null);
     });
     return unsubscribe;
-  }, [text]);
+  }, []);
+
+  // Check if main text or part of it is playing
+  const isPlaying = useMemo(() => {
+      if (!playingText || !text) return false;
+      return playingText === text || playingText.includes(text.substring(0, 20));
+  }, [playingText, text]);
+
+  // Defined handleAudioToggle to fix the reference error and support toggling playback
+  const handleAudioToggle = (textToPlay: string) => {
+    if (playingText === textToPlay) {
+      stopSpeech();
+    } else {
+      speak(textToPlay);
+    }
+  };
 
   const toggleAudio = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isPlaying) {
-      stopSpeech();
-    } else {
-        speak(text); 
-    }
+    handleAudioToggle(text);
   };
 
   const toggleDefinition = (index: number, e: React.MouseEvent) => {
@@ -131,11 +143,11 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
 
   const getFontSizeClass = (size: string) => {
       switch(size) {
-          case 'sm': return 'text-base';
-          case 'base': return 'text-lg';
-          case 'lg': return 'text-xl';
-          case 'xl': return 'text-2xl';
-          default: return 'text-lg';
+          case 'sm': return 'text-lg'; // Was base
+          case 'base': return 'text-xl'; // Was lg
+          case 'lg': return 'text-2xl'; // Was xl
+          case 'xl': return 'text-3xl'; // New Top
+          default: return 'text-xl';
       }
   };
 
@@ -319,6 +331,43 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
     });
   }
 
+  const renderExampleBox = () => {
+    if (!example) return null;
+    const isObject = typeof example === 'object';
+    const reference = isObject ? (example as ExamplePair).reference : null;
+    const referenceLabel = isObject ? (example as ExamplePair).referenceLabel : "Reference Reference";
+    const usage = isObject ? (example as ExamplePair).usage : (example as string);
+
+    return (
+        <div className="mt-3 p-5 bg-indigo-50/50 border-l-4 border-indigo-400 rounded-r-xl animate-slideDown shadow-inner overflow-hidden flex flex-col gap-4">
+            <div className="relative">
+                <div className="flex justify-between items-start gap-4">
+                    <div className="flex-grow">
+                        <div className="text-[10px] font-black text-indigo-600 uppercase tracking-widest mb-1">Example Usage</div>
+                        <p className={`text-indigo-900 leading-relaxed font-bold ${getFontSizeClass(fontSize)}`}>
+                            {usage}
+                        </p>
+                    </div>
+                    <button 
+                        onClick={() => handleAudioToggle(usage)}
+                        className={`p-2 rounded-full transition-colors flex-shrink-0 ${playingText === usage ? 'bg-indigo-200 text-indigo-800 ring-2 ring-indigo-300' : 'text-indigo-400 hover:text-indigo-600 hover:bg-indigo-100'}`}
+                    >
+                        <SpeakerWaveIcon className="w-5 h-5" />
+                    </button>
+                </div>
+            </div>
+            {reference && !hideReference && (
+                <div className="pt-3 border-t border-indigo-100/50">
+                    <div className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">{referenceLabel}</div>
+                    <p className={`text-slate-500 italic leading-relaxed font-medium ${referenceLabel === 'Thesis Statement' ? 'text-sm sm:text-base' : getFontSizeClass(fontSize)}`}>
+                        {reference}
+                    </p>
+                </div>
+            )}
+        </div>
+    );
+  };
+
   return (
     <div className={`relative ${isNested ? 'inline' : 'block'}`}>
       <div 
@@ -327,6 +376,21 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, hideAudioIcon = false, 
       >
         {renderContent(processedText)}
       </div>
+
+      {!isNested && example && (
+          <div className="mt-4 animate-fadeIn">
+              <button 
+                onClick={() => setShowExample(!showExample)}
+                className={`text-[10px] sm:text-xs font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border-2 transition-all flex items-center gap-2 ${showExample ? 'bg-indigo-600 text-white border-indigo-700 shadow-md' : 'bg-indigo-50 text-indigo-500 border-indigo-100 hover:bg-indigo-100'}`}
+              >
+                  {showExample ? 'Hide Example' : 'See Example'}
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className={`w-3 h-3 transition-transform ${showExample ? 'rotate-180' : ''}`}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                  </svg>
+              </button>
+              {showExample && renderExampleBox()}
+          </div>
+      )}
       
       {!hideAudioIcon && !isNested && (
         <div className="absolute top-0 right-0">

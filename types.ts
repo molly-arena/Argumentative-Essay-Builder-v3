@@ -1,8 +1,14 @@
+export interface ExamplePair {
+  reference: string;
+  referenceLabel: string;
+  usage: string;
+}
+
 export interface Suggestion {
   purpose: string;
   stems: {
     stem: string;
-    example?: string;
+    example?: string | ExamplePair;
     note?: string;
   }[];
 }
@@ -10,7 +16,10 @@ export interface Suggestion {
 export interface AnalysisSubStrategy {
   name: string;
   description?: string;
-  stems: string[];
+  stems: {
+    stem: string;
+    example: string | ExamplePair;
+  }[];
   isEvidenceTypePicker?: boolean;
 }
 
@@ -42,6 +51,7 @@ export interface ParagraphContent {
     options: { key: string; label: string }[];
   };
   steps: Step[];
+  revisionSteps?: Step[];
 }
 
 export type ParagraphType = 'introduction' | 'body1' | 'body2' | 'body3' | 'conclusion';
@@ -52,6 +62,10 @@ export interface EssayDraft {
   lastModified: string;
   fullText?: string;
   parts: {
+    [key in ParagraphType]?: string;
+  };
+  // Store base64 images of stats for each paragraph type
+  statsImages?: {
     [key in ParagraphType]?: string;
   };
 }

@@ -1,14 +1,22 @@
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { OutlineDraft } from '../types';
+import { speak } from '../services/speechService';
 
 interface OutlineHistoryModalProps {
     isOpen: boolean;
     onClose: () => void;
     outlines: OutlineDraft[];
+    autoAudio: boolean;
 }
 
-const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClose, outlines }) => {
+const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClose, outlines, autoAudio }) => {
+    useEffect(() => {
+        if (isOpen && autoAudio) {
+            speak("Saved Outlines. Use these to help you draft your essay.");
+        }
+    }, [isOpen, autoAudio]);
+
     if (!isOpen) return null;
 
     return (

@@ -5,6 +5,7 @@ import { speak, stopSpeech, subscribe } from '../services/speechService';
 interface HelpPopupProps {
     isOpen: boolean;
     onClose: () => void;
+    autoAudio: boolean;
 }
 
 const helpSteps = [
@@ -40,9 +41,18 @@ const helpSteps = [
     }
 ];
 
-const HelpPopup: React.FC<HelpPopupProps> = ({ isOpen, onClose }) => {
+const HelpPopup: React.FC<HelpPopupProps> = ({ isOpen, onClose, autoAudio }) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
+
+    useEffect(() => {
+        if (isOpen && autoAudio) {
+            const step = helpSteps[currentIndex];
+            if (step) {
+                speak(`${step.question}. ${step.answer}`);
+            }
+        }
+    }, [isOpen, currentIndex, autoAudio]);
 
     // Reset index when opening
     useEffect(() => {

@@ -25,6 +25,12 @@ interface DraftPanelProps {
   isRevisionMode?: boolean;
   onFontSizeChange?: (size: 'sm' | 'base' | 'lg' | 'xl') => void;
   showFlowBlankIndex?: number | null;
+  currentStepIndex?: number;
+  sentenceLabels?: Record<string, number[]>;
+  activeLabelingPart?: string | null;
+  onSentenceClick?: (index: number) => void;
+  stepIdToMnemonic?: Record<string, string>;
+  showPartLabels?: boolean;
 }
 
 const DraftPanel: React.FC<DraftPanelProps> = ({ 
@@ -39,10 +45,17 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   writingMode,
   isRevisionMode,
   onFontSizeChange,
+  currentStepIndex,
+  sentenceLabels,
+  activeLabelingPart,
+  onSentenceClick,
+  stepIdToMnemonic,
+  showPartLabels
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const focusParaRef = useRef<HTMLDivElement>(null);
 
   const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
   const [fontFamily, setFontFamily] = useState<'sans' | 'serif'>('sans');
@@ -69,18 +82,38 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
   const updateBackdropSize = () => {
       if (textareaRef.current && backdropRef.current) {
-          backdropRef.current.style.width = `${textareaRef.current.clientWidth}px`;
-          backdropRef.current.style.height = `${textareaRef.current.clientHeight}px`;
+          // Use clientWidth/Height to match the content area exactly (excluding scrollbars)
+          const width = textareaRef.current.clientWidth;
+          const height = textareaRef.current.clientHeight;
+          
+          backdropRef.current.style.width = `${width}px`;
+          backdropRef.current.style.height = `${height}px`;
+          
+          // Sync scroll positions
           backdropRef.current.scrollTop = textareaRef.current.scrollTop;
           backdropRef.current.scrollLeft = textareaRef.current.scrollLeft;
       }
   };
 
+  // Sync backdrop whenever relevant state changes
   useEffect(() => {
-      if (!containerRef.current || !textareaRef.current || !backdropRef.current) return;
-      const observer = new ResizeObserver(updateBackdropSize);
+      updateBackdropSize();
+  }, [draftText, fontSize, fontFamily, highlightedRanges, highlightedSentenceIndexes]);
+
+  useEffect(() => {
+      if (!textareaRef.current) return;
+      const observer = new ResizeObserver(() => {
+          updateBackdropSize();
+      });
       observer.observe(textareaRef.current);
-      return () => observer.disconnect();
+      
+      // Also listen to window resize as a fallback
+      window.addEventListener('resize', updateBackdropSize);
+      
+      return () => {
+          observer.disconnect();
+          window.removeEventListener('resize', updateBackdropSize);
+      };
   }, []);
 
   const handleScroll = () => {
@@ -123,6 +156,14 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
               textToRead = textarea.value.substring(selectionStart, selectionEnd);
           }
       }
+      if (isRevisionMode) {
+          const paragraphs = draftText.split('\n\n');
+          const focusPara = paragraphs.find(p => p.includes('➜'));
+          if (focusPara) {
+              textToRead = cleanArrows(focusPara);
+          }
+      }
+      
       if (!textToRead) {
           if (isRevisionMode && highlightedSentenceIndexes !== null && highlightedSentenceIndexes !== undefined) {
               const sentences = getSentences(draftText);
@@ -142,7 +183,9 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
               setSpeechStatus('idle');
           } else {
               setSpeechStatus('speaking');
-              speakBrowserOnly(textToRead, () => setSpeechStatus('idle'));
+              // Slow down the voice for revision mode as requested
+              const rate = isRevisionMode ? 0.85 : 1.0;
+              speakBrowserOnly(textToRead, () => setSpeechStatus('idle'), rate);
           }
       }
   };
@@ -157,8 +200,25 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       setSpeechStatus('idle');
   };
 
-  const getRenderedContent = () => {
-    if (highlightedRanges && highlightedRanges.length > 0) {
+  useEffect(() => {
+    if (isRevisionMode && focusParaRef.current && textareaRef.current) {
+      // Use a small timeout to ensure the DOM has updated and offsetTop is accurate
+      const timeoutId = setTimeout(() => {
+        if (!focusParaRef.current || !textareaRef.current) return;
+        
+        const offsetTop = focusParaRef.current.offsetTop;
+        
+        textareaRef.current.scrollTo({
+          top: Math.max(0, offsetTop - 100),
+          behavior: 'smooth'
+        });
+      }, 100);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [isRevisionMode, currentStepIndex, draftText]);
+
+  const renderedContent = React.useMemo(() => {
+    if (highlightedRanges && highlightedRanges.length > 0 && !isRevisionMode) {
         const sortedRanges = [...highlightedRanges].sort((a, b) => a.start - b.start);
         const elements: React.ReactNode[] = [];
         let lastIndex = 0;
@@ -169,14 +229,14 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                 elements.push(<span key={`text-${i}`}>{draftText.slice(lastIndex, start)}</span>);
             }
             if (end > start) {
-                let className = "bg-yellow-200 font-semibold rounded";
-                if (range.type === 'red-highlight') className = "bg-red-200 rounded font-bold shadow-sm";
-                if (range.type === 'blue-highlight') className = "bg-blue-200 rounded font-bold shadow-sm";
-                if (range.type === 'yellow-highlight') className = "bg-yellow-200 rounded font-bold shadow-sm";
+                let className = "bg-yellow-200 rounded";
+                if (range.type === 'red-highlight') className = "bg-red-200 rounded";
+                if (range.type === 'blue-highlight') className = "bg-blue-200 rounded";
+                if (range.type === 'yellow-highlight') className = "bg-yellow-200 rounded";
                 elements.push(
                     <span 
                         key={`highlight-${i}`} 
-                        className={`${className} transition-all`}
+                        className={className}
                     >
                         {draftText.slice(start, end)}
                     </span>
@@ -190,61 +250,193 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
         return <>{elements}</>;
     }
     
-    if (highlightedSentenceIndexes === undefined || highlightedSentenceIndexes === null) {
+    if ((highlightedSentenceIndexes === undefined || highlightedSentenceIndexes === null) && !isRevisionMode) {
       return <span>{draftText}</span>;
     }
-    const sentences = getSentences(draftText);
+
+    // Split by \n\n but keep the original paragraph structure
+    const paragraphs = draftText.split('\n\n');
+    let sentenceCounter = 0;
+    let charCounter = 0;
+
     let yellowIndices: number[] = [];
     let blueIndices: number[] = [];
-    if (Array.isArray(highlightedSentenceIndexes)) yellowIndices = highlightedSentenceIndexes;
-    else if (typeof highlightedSentenceIndexes === 'number') yellowIndices = [highlightedSentenceIndexes];
-    else {
-        yellowIndices = highlightedSentenceIndexes.yellow || [];
-        blueIndices = highlightedSentenceIndexes.blue || [];
+    if (highlightedSentenceIndexes) {
+        if (Array.isArray(highlightedSentenceIndexes)) yellowIndices = highlightedSentenceIndexes;
+        else if (typeof highlightedSentenceIndexes === 'number') yellowIndices = [highlightedSentenceIndexes];
+        else {
+            yellowIndices = highlightedSentenceIndexes.yellow || [];
+            blueIndices = highlightedSentenceIndexes.blue || [];
+        }
     }
-    if (sentences.length === 0) {
-        const isSelected = yellowIndices.includes(0) || blueIndices.includes(0);
-        return <span className={isSelected ? "bg-yellow-200 inline-block min-w-[10px] h-[1.2em] opacity-50" : ""}>&nbsp;</span>;
-    }
+
     return (
       <>
-        {sentences.map((sent, i) => {
-          const isYellow = yellowIndices.includes(i);
-          const isBlue = blueIndices.includes(i);
-          const arrowMatch = sent.match(/^(➜\s?)/);
-          const arrowPart = arrowMatch ? arrowMatch[1] : '';
-          const restOfSent = sent.slice(arrowPart.length);
-          let bgColor = "";
-          if (isYellow) bgColor = "bg-yellow-200";
-          else if (isBlue) bgColor = "bg-blue-100";
-          return (
-            <React.Fragment key={i}>
-              {arrowPart && <span className="font-black text-indigo-600 animate-pulse select-none inline-block">{arrowPart}</span>}
-              <span className={bgColor}>{restOfSent}</span>
+        {paragraphs.map((para, pIdx) => {
+          const isFocus = para.includes('➜');
+          const sentences = getSentences(para);
+          const paraStart = charCounter;
+          
+          const renderedPara = (
+            <React.Fragment key={pIdx}>
+              <div 
+                ref={isFocus ? focusParaRef : null}
+                className={`transition-all duration-500 w-full m-0 p-0 ${isFocus ? 'bg-indigo-100/40 shadow-[0_0_0_2px_rgba(30,27,75,1)] rounded-xl' : ''}`}
+                style={{ display: 'block', position: 'relative' }}
+              >
+                {sentences.map((sent, sIdx) => {
+                  const globalIdx = sentenceCounter++;
+                  const sentStart = charCounter;
+                  charCounter += sent.length;
+
+                  const isYellow = yellowIndices.includes(globalIdx);
+                  const isBlue = blueIndices.includes(globalIdx);
+                  
+                  // Labeling logic
+                  let labelMnemonic = "";
+                  let isLabeledForCurrent = false;
+                  let isLabeledForAny = false;
+                  let currentPartId = "";
+                  if (sentenceLabels) {
+                      isLabeledForAny = Object.values(sentenceLabels).some(indices => indices.includes(globalIdx));
+                      isLabeledForCurrent = activeLabelingPart ? (sentenceLabels[activeLabelingPart]?.includes(globalIdx) || false) : false;
+                      
+                      if (isLabeledForAny) {
+                          // Find which part it belongs to
+                          for (const [partId, indices] of Object.entries(sentenceLabels)) {
+                              if (indices.includes(globalIdx)) {
+                                  currentPartId = partId;
+                                  labelMnemonic = stepIdToMnemonic?.[partId] || "✓";
+                                  break;
+                              }
+                          }
+
+                          // If a part is spread over more than one sentence, just put the mnemonic label once at the beginning of it.
+                          if (globalIdx > 0 && currentPartId) {
+                              const isPrevInSamePart = sentenceLabels[currentPartId]?.includes(globalIdx - 1);
+                              if (isPrevInSamePart) {
+                                  labelMnemonic = "";
+                              }
+                          }
+                      }
+                  }
+
+                  const arrowMatch = sent.match(/^(➜\s?)/);
+                  const arrowPart = arrowMatch ? arrowMatch[1] : '';
+                  const restOfSent = sent.slice(arrowPart.length);
+                  let bgColor = "";
+                  if (isYellow) bgColor = "bg-yellow-200";
+                  else if (isBlue) bgColor = "bg-blue-200";
+                  else if (isFocus) bgColor = "bg-indigo-100/20";
+                  else if (arrowPart) bgColor = "";
+                  
+                  // Handle character-level highlights within the sentence
+                  let content: React.ReactNode = restOfSent;
+                  if (highlightedRanges && highlightedRanges.length > 0) {
+                      const offset = sentStart + arrowPart.length;
+                      const relevantRanges = highlightedRanges.filter(r => r.start < offset + restOfSent.length && r.end > offset);
+                      
+                      if (relevantRanges.length > 0) {
+                          const elements: React.ReactNode[] = [];
+                          let lastIndex = 0;
+                          const sortedRanges = [...relevantRanges].sort((a, b) => a.start - b.start);
+
+                          sortedRanges.forEach((range, i) => {
+                              const start = Math.max(0, range.start - offset);
+                              const end = Math.min(restOfSent.length, range.end - offset);
+
+                              if (start > lastIndex) {
+                                  elements.push(<span key={`text-${i}`}>{restOfSent.slice(lastIndex, start)}</span>);
+                              }
+                              if (end > start) {
+                                  let className = "bg-yellow-200 rounded";
+                                  if (range.type === 'red-highlight') className = "bg-red-200 rounded";
+                                  if (range.type === 'blue-highlight') className = "bg-blue-200 rounded";
+                                  if (range.type === 'yellow-highlight') className = "bg-yellow-200 rounded";
+                                  elements.push(
+                                      <span key={`highlight-${i}`} className={className}>
+                                          {restOfSent.slice(start, end)}
+                                      </span>
+                                  );
+                              }
+                              lastIndex = end;
+                          });
+                          if (lastIndex < restOfSent.length) {
+                              elements.push(<span key="text-end">{restOfSent.slice(lastIndex)}</span>);
+                          }
+                          content = <>{elements}</>;
+                      }
+                  }
+
+                  const isFirstInPart = !sentenceLabels?.[currentPartId]?.includes(globalIdx - 1);
+                  const isLastInPart = !sentenceLabels?.[currentPartId]?.includes(globalIdx + 1);
+                  const isEndingPart = currentPartId.includes('conclusion') || currentPartId.includes('zinger') || currentPartId.includes('restate') || currentPartId.includes('bang');
+                  const isOrangePart = (currentPartId.includes('topic') || (currentPartId.includes('counter') && !currentPartId.includes('rebuttal'))) && !isEndingPart;
+                  const partColor = isOrangePart ? 'border-orange-500' : 'border-indigo-600';
+                  const partBg = isOrangePart ? 'bg-orange-50' : 'bg-indigo-50';
+                  const labelBg = isOrangePart ? 'bg-orange-600' : 'bg-indigo-700';
+
+                  return (
+                    <React.Fragment key={sIdx}>
+                      {arrowPart && <span className="text-indigo-600 select-none">➜</span>}
+                      <span 
+                        className={`
+                            ${bgColor} transition-all duration-200 relative
+                            ${activeLabelingPart ? 'cursor-pointer hover:bg-indigo-100' : ''}
+                            ${isLabeledForCurrent ? `${partBg} shadow-sm z-10 border-t-2 border-b-2 ${partColor}` : ''}
+                            ${isLabeledForCurrent && isFirstInPart ? `border-l-2 rounded-l-sm ml-0.5 pl-0.5` : ''}
+                            ${isLabeledForCurrent && isLastInPart ? `border-r-2 rounded-r-sm mr-0.5 pr-0.5` : ''}
+                            ${isLabeledForAny && !isLabeledForCurrent ? 'opacity-60' : ''}
+                        `}
+                        onClick={(e) => {
+                            if (activeLabelingPart) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onSentenceClick?.(globalIdx);
+                            }
+                        }}
+                      >
+                        {showPartLabels && labelMnemonic && (
+                            <span className={`absolute -top-6 left-0 ${labelBg} text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow-md z-20 animate-fadeIn border border-white/20`}>
+                                {labelMnemonic}
+                            </span>
+                        )}
+                        {content}
+                      </span>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+              {/* Use \n to match the textarea's \n\n. 
+                  The block-level div end provides the first \n, and this explicit \n provides the second. */}
+              {pIdx < paragraphs.length - 1 && "\n"}
             </React.Fragment>
           );
+
+          charCounter += 2; // Account for \n\n
+          return renderedPara;
         })}
       </>
     );
-  };
+  }, [draftText, highlightedRanges, highlightedSentenceIndexes, isRevisionMode, sentenceLabels, activeLabelingPart]);
 
   const getFontSizeValue = (size: string) => {
       switch(size) {
-          case 'sm': return '1.125rem'; 
-          case 'base': return '1.25rem'; 
-          case 'lg': return '1.5rem'; 
-          case 'xl': return '1.875rem'; 
-          default: return '1.25rem';
+          case 'sm': return '1rem';
+          case 'base': return '1.125rem';
+          case 'lg': return '1.25rem';
+          case 'xl': return '1.5rem';
+          default: return '1.125rem';
       }
   }
 
   const getLineHeightValue = (size: string) => {
     switch(size) {
-        case 'sm': return '1.75rem';
-        case 'base': return '2rem';
-        case 'lg': return '2.25rem';
-        case 'xl': return '2.5rem';
-        default: return '2rem';
+        case 'sm': return '1.5rem';
+        case 'base': return '1.75rem';
+        case 'lg': return '2rem';
+        case 'xl': return '2.25rem';
+        default: return '1.75rem';
     }
   }
 
@@ -254,7 +446,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       fontFamily: getFontFamilyValue(fontFamily),
       fontSize: getFontSizeValue(fontSize),
       lineHeight: getLineHeightValue(fontSize),
-      padding: '1.5rem', 
+      padding: '1.5rem 1.5rem 12rem 1.5rem', 
       letterSpacing: '0px', 
       wordWrap: 'break-word',
       overflowWrap: 'break-word',
@@ -262,6 +454,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       overflowY: 'scroll', 
       scrollbarGutter: 'stable', 
       border: 'none',
+      margin: 0,
       boxSizing: 'border-box',
       textAlign: 'left',
       textRendering: 'optimizeLegibility',
@@ -336,18 +529,23 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
             <div className="relative flex-grow">
               <div 
                 ref={backdropRef}
-                className="absolute inset-0 pointer-events-none text-transparent"
-                style={{ ...commonStyles, position: 'absolute', zIndex: 1 }}
+                className={`absolute top-0 left-0 hide-scrollbar ${activeLabelingPart ? 'z-30 pointer-events-auto text-slate-800' : 'z-10 pointer-events-none text-transparent'}`}
+                style={{ 
+                    ...commonStyles, 
+                    position: 'absolute', 
+                    overflowY: 'scroll', 
+                    scrollbarGutter: 'stable'
+                }}
               >
-                {getRenderedContent()}
+                {renderedContent}
               </div>
               <textarea
                 ref={textareaRef}
                 spellCheck="true"
-                className="absolute inset-0 w-full h-full bg-transparent resize-none outline-none border-none focus:ring-0"
-                style={{ ...commonStyles, color: 'rgb(31, 41, 55)', caretColor: 'rgb(79, 70, 229)', position: 'absolute', zIndex: 2 }}
+                className={`absolute inset-0 w-full h-full bg-transparent resize-none outline-none border-none focus:ring-0 z-20 ${activeLabelingPart ? 'opacity-0' : 'opacity-100'}`}
+                style={{ ...commonStyles, color: 'rgb(31, 41, 55)', caretColor: 'rgb(79, 70, 229)', position: 'absolute' }}
                 value={draftText}
-                onChange={(e) => { onDraftChange(e.target.value); updateBackdropSize(); }}
+                onChange={(e) => { onDraftChange(e.target.value); }}
                 onScroll={handleScroll}
                 placeholder="Start typing your paragraph here..."
               />
