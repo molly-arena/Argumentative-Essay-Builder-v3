@@ -47,6 +47,11 @@ interface GuidancePanelProps {
   showPartLabels?: boolean;
   onShowPartLabelsChange?: (show: boolean) => void;
   onDraftChange?: (text: string) => void;
+  onLabelSentence?: (partId: string, sentenceIndex: number, shift?: boolean) => void;
+  bodyParaRevisionType?: 'standard' | 'mixed' | null;
+  onBodyParaRevisionTypeChange?: (type: 'standard' | 'mixed' | null) => void;
+  bp3RevisionType?: 'counter' | 'reason' | null;
+  onBp3RevisionTypeChange?: (type: 'counter' | 'reason' | null) => void;
 }
 
 const VAGUE_WORDS = ['thing', 'things', 'stuff', 'person', 'people', 'get', 'do'];
@@ -141,7 +146,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   onActiveLabelingPartChange,
   showPartLabels,
   onShowPartLabelsChange,
-  onDraftChange
+  onDraftChange,
+  onLabelSentence,
+  bodyParaRevisionType,
+  onBodyParaRevisionTypeChange,
+  bp3RevisionType,
+  onBp3RevisionTypeChange,
 }) => {
   const [playingText, setPlayingText] = useState<string | null>(null);
   const [suggestionMode, setSuggestionMode] = useState<'ask' | 'show' | 'hide'>('ask');
@@ -181,7 +191,51 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [argSubStepIndex, setArgSubStepIndex] = useState(0);
   const [showArgSkipConfirm, setShowArgSkipConfirm] = useState(false);
 
-  const [argFocusParaRange, setArgFocusParaRange] = useState<{ start: number; end: number } | null>(null);
+  const [showChecklistHint, setShowChecklistHint] = useState(false);
+  const [checklistHintContent, setChecklistHintContent] = useState<{ title: string; content: string; example?: string } | null>(null);
+
+  const checklistHints: Record<string, { title: string; content: string; example?: string }> = {
+    "Check that you have quotation marks before AND after every quote you used": {
+        title: "Quotation Marks",
+        content: "Every time you use someone else's exact words, you must enclose them in quotation marks.",
+        example: '"The rise in life satisfaction was clear," says the author (Text 1).'
+    },
+    "Check that you cited where each quote came from": {
+        title: "Citations",
+        content: "A citation tells the reader where you found the information. It usually goes in parentheses after the quote.",
+        example: '"...rise in life satisfaction" (Text 1, line 23).'
+    },
+    "Check your citation punctuation": {
+        title: "Citation Punctuation",
+        content: "When a sentence ends with a citation, the period goes AFTER the parentheses, not inside the quotes.",
+        example: 'Correct: ...quote” (Text 1).\nIncorrect: ...quote.” (Text 1)'
+    },
+    "Check that your counterargument transition is clear": {
+        title: "Counterargument Transitions",
+        content: "Use a transition to show you are introducing an opposing view.",
+        example: "On the other hand, some people believe that..."
+    },
+    "Check that your rebuttal transition is clear": {
+        title: "Rebuttal Transitions",
+        content: "Use a transition to show you are returning to your own argument.",
+        example: "However, this argument fails to consider..."
+    },
+    "Check that your topic sentence is clear": {
+        title: "Topic Sentences",
+        content: "The topic sentence should clearly state the main point of the paragraph.",
+        example: "One reason money buys happiness is that it provides security."
+    }
+  };
+
+  const handleShowChecklistHint = (question: string) => {
+    const hint = checklistHints[question] || {
+        title: "Revision Help",
+        content: "Check this part of your paragraph carefully to make sure it meets the requirements.",
+        example: "Refer to your outline or the source texts if you're unsure."
+    };
+    setChecklistHintContent(hint);
+    setShowChecklistHint(true);
+  };
   const [argHelpFlowActive, setArgHelpFlowActive] = useState(false);
   const [argHelpFlowStep, setArgHelpFlowStep] = useState(0);
   const [argHelpFlowShowExplanation, setArgHelpFlowShowExplanation] = useState(false);
@@ -206,10 +260,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [checkedStructureIndices, setCheckedStructureIndices] = useState<Set<number>>(new Set());
   const [writingForced, setWritingForced] = useState(false);
   const [writingChoiceItem, setWritingChoiceItem] = useState<{ item: any; idx: number } | null>(null);
+  const [argFocusParaRange, setArgFocusParaRange] = useState<{ start: number; end: number } | null>(null);
 
-  // New state for revision path selection
-  const [bodyParaRevisionType, setBodyParaRevisionType] = useState<'standard' | 'mixed' | null>(null);
-  const [bp3RevisionType, setBp3RevisionType] = useState<'counter' | 'reason' | null>(null);
+  const isCounterPara = bp3RevisionType === 'counter' || bodyParaRevisionType === 'mixed';
+  const isBP3 = paragraphTitle.includes('Body Paragraph 3') || paragraphTitle.includes('Third Reason') || paragraphTitle.includes('Counterargument');
 
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
@@ -218,8 +272,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [revisionBatchStart, setRevisionBatchStart] = useState(0);
 
   useEffect(() => {
-      setBodyParaRevisionType(null);
-      setBp3RevisionType(null);
+      onBodyParaRevisionTypeChange?.(null);
+      onBp3RevisionTypeChange?.(null);
   }, [paragraphTitle]);
 
   const randomizedQuestions = useMemo(() => {
@@ -531,8 +585,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               const isBody12 = paragraphTitle.includes('Body Paragraph 1') || paragraphTitle.includes('Body Paragraph 2');
               const isBP3 = paragraphTitle.includes('Body Paragraph 3') || paragraphTitle.includes('Third Reason') || paragraphTitle.includes('Counterargument');
               if (isBody12 && !bodyParaRevisionType) {
-                  // Auto-set to mixed to show the optional items
-                  setBodyParaRevisionType('mixed');
+                  // Auto-set to standard to show the standard items by default
+                  onBodyParaRevisionTypeChange?.('standard');
                   return "Label each of the parts that you have written, or write any required parts that you skipped.";
               }
               if (isBP3 && !bp3RevisionType) return "Did you write a counterargument paragraph or did you write about a third reason?";
@@ -648,10 +702,24 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   const handleBackAction = () => {
     if (writingForced) { setWritingForced(false); onBackToRevisionMenu?.(); return; }
+    if (activeLabelingPart) {
+        onActiveLabelingPartChange?.(null);
+        return;
+    }
     if (isRevisionMode && !step && !isStructurePhase) {
         setIsStructurePhase(true);
         onShowPartLabelsChange?.(true);
         return;
+    }
+    if (isRevisionMode && isStructurePhase) {
+        if (bp3RevisionType) {
+            onBp3RevisionTypeChange?.(null);
+            return;
+        }
+        if (bodyParaRevisionType) {
+            onBodyParaRevisionTypeChange?.(null);
+            return;
+        }
     }
     if (argWarningType !== null) { setArgWarningType(null); setArgIsCheckingCurrentSentence(false); return; }
     if (showArgAnalysisPrompt) { setShowArgAnalysisPrompt(false); return; }
@@ -705,12 +773,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       const isIntro = paragraphTitle.toLowerCase().includes('introduction');
       const isConclusion = paragraphTitle.toLowerCase().includes('conclusion');
       const isBody12 = paragraphTitle.includes('Body Paragraph 1') || paragraphTitle.includes('Body Paragraph 2');
-      const isBP3 = paragraphTitle.includes('Body Paragraph 3') || paragraphTitle.includes('Third Reason') || paragraphTitle.includes('Counterargument');
 
       // Prerequisite questions for Body Paragraphs in Revision Mode
       if (isBody12 && !bodyParaRevisionType) {
           // Skip question and go straight to labeling
-          setBodyParaRevisionType('mixed');
+          onBodyParaRevisionTypeChange?.('mixed');
           return null;
       }
 
@@ -718,10 +785,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           return (
               <div className="space-y-4 animate-fadeIn">
                   <p className={`font-bold text-slate-800 ${getFontSizeClass(fontSize)}`}>Did you write a counterargument paragraph or did you write about a third reason?</p>
-                  <button onClick={() => setBp3RevisionType('counter')} className={`w-full bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 transition-all font-bold text-indigo-700 text-left ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>
+                  <button onClick={() => onBp3RevisionTypeChange?.('counter')} className={`w-full bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 transition-all font-bold text-indigo-700 text-left ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>
                       I wrote a counterargument paragraph
                   </button>
-                  <button onClick={() => setBp3RevisionType('reason')} className={`w-full bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 transition-all font-bold text-indigo-700 text-left ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>
+                  <button onClick={() => onBp3RevisionTypeChange?.('reason')} className={`w-full bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 transition-all font-bold text-indigo-700 text-left ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>
                       I wrote about a third reason
                   </button>
               </div>
@@ -821,21 +888,26 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                       }
                   }
 
-                  const placeholder = `➜ [Write the ${writingChoiceItem.item.label.toLowerCase()} here]`;
+                  let cleanLabel = writingChoiceItem.item.label;
+                  if (cleanLabel.toLowerCase().startsWith('write the ')) cleanLabel = cleanLabel.slice(10);
+                  else if (cleanLabel.toLowerCase().startsWith('write ')) cleanLabel = cleanLabel.slice(6);
+                  
+                  const placeholder = `[${cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1)}${cleanLabel.toLowerCase().includes('here') ? '' : ' here'}]`;
                   let newText = "";
                   let targetIdx = 0;
                   if (insertionSentIdx === -1) {
-                      newText = placeholder + (draftText ? "\n\n" + draftText : "");
+                      const cleanDraft = draftText.replace(/^➜\s*/, '');
+                      newText = "➜ " + placeholder + (cleanDraft ? " " + cleanDraft : "");
                       targetIdx = 0;
                   } else {
                       const before = sentences.slice(0, insertionSentIdx + 1).join("");
                       const after = sentences.slice(insertionSentIdx + 1).join("");
-                      newText = before.trimEnd() + "\n\n" + placeholder + (after ? "\n\n" + after.trimStart() : "");
+                      newText = before.trimEnd() + " " + placeholder + (after ? " " + after.trimStart() : "");
                       targetIdx = insertionSentIdx + 1;
                   }
-                  
                   onDraftChange?.(newText);
                   onHighlightSentence?.(targetIdx);
+                  onLabelSentence?.(writingChoiceItem.item.stepId, targetIdx, true);
                   setWritingChoiceItem(null);
                 }}
                 className="w-full bg-white border-2 border-indigo-100 text-indigo-700 py-4 rounded-2xl font-black text-lg hover:bg-indigo-50 transition-all active:scale-[0.98]"
@@ -861,7 +933,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                       <div className="flex justify-between items-center">
                           <div>
                               <p className="text-xs font-black uppercase tracking-widest opacity-80">Labeling Mode</p>
-                              <p className="font-bold">Click the sentence(s) where you wrote this part.</p>
+                              <p className="font-bold">Click on the sentence(s) that are part of the {items.find(it => it.stepId === activeLabelingPart)?.label || 'this part'}.</p>
                           </div>
                           <button 
                             onClick={() => onActiveLabelingPartChange?.(null)}
@@ -879,8 +951,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                           const isLabeled = sentenceLabels && sentenceLabels[item.stepId]?.length > 0;
                           const isSkipped = checkedStructureIndices.has(idx);
                           const isChecked = isSkipped || isLabeled;
-                          const isCounterPara = bp3RevisionType === 'counter';
-                          const isOrange = item.mnemonic === 'T' || (isCounterPara && item.mnemonic === 'I') || (!isCounterPara && item.stepId.includes('counter') && !item.stepId.includes('rebuttal'));
+                          const isOrange = (isCounterPara && item.mnemonic === 'T') || (isCounterPara && item.mnemonic === 'I') || (isBP3 && isCounterPara && item.stepId.includes('counter') && !item.stepId.includes('rebuttal'));
                           
                           let bgColorClass = 'bg-indigo-600';
                           if (isOrange) bgColorClass = 'bg-orange-500';
@@ -976,7 +1047,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               {allChecked ? (
                   <button onClick={() => { stopSpeech(); setIsStructurePhase(false); onShowPartLabelsChange?.(false); }} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-xl hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Go to Revision Menu</button>
               ) : (
-                  <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 text-center"><p className="text-amber-800 text-sm font-bold">Please label each part of the paragraph before you start revising, or write any parts that you missed or did not finish.</p></div>
+                  <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 text-center"><p className="text-amber-800 text-sm font-bold">Label each of the parts that you have written, or write any required parts that you skipped.</p></div>
               )}
           </div>
       );
@@ -1067,7 +1138,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 {groups.map((group) => {
                     const isExpanded = expandedGroup === group.id;
                     const hasMultiple = group.subParts.length > 1;
-                    const isOrangeGroup = group.id === 'topic' || (isBP3 && bp3RevisionType === 'counter' && group.id === 'evidence');
+                    const isOrangeGroup = (group.id === 'topic' && isCounterPara) || (isBP3 && isCounterPara && group.id === 'evidence');
                     
                     if (!hasMultiple) {
                         const mnemonic = getMnemonicForStep(group.id);
@@ -1133,6 +1204,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                                 }} className="w-5 h-5 rounded border-amber-300 text-amber-600 mt-1 cursor-pointer" />
                                 <button onClick={() => handleAudioToggle(q)} className="mt-1 p-1 rounded-full text-amber-400 hover:text-amber-600 flex-shrink-0"><SpeakerWaveIcon className="w-4 h-4" /></button>
                                 <span className={`text-amber-900 font-bold leading-tight ${getFontSizeClass(fontSize)} ${checkedRevisionIndices.has(globalIdx) ? 'opacity-40 line-through' : ''}`}>{q}</span>
+                                <button 
+                                    onClick={() => handleShowChecklistHint(q)}
+                                    className="ml-auto text-[10px] font-black uppercase text-amber-600 hover:text-amber-800 bg-amber-100 px-2 py-1 rounded transition-colors whitespace-nowrap"
+                                >
+                                    I need help
+                                </button>
                             </li>
                         );
                     })}
@@ -1294,15 +1371,30 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
     useEffect(() => {
         if (argHelpFlowActive) {
+            // Priority 1: If there's a quote error and we're past the quote steps, or on a later step, 
+            // we should stay on or go back to the quote step if it's not "fixed"
+            const firstErrorIdx = allSteps.findIndex(s => (s.isQuote && hasQuotationErrors) || (s.isCitation && hasCitationErrors));
+            
+            if (firstErrorIdx !== -1 && firstErrorIdx < argHelpFlowStep) {
+                // If we introduced an error in an earlier category, go back to it
+                setArgHelpFlowStep(firstErrorIdx);
+                setArgHelpFlowShowExplanation(false);
+                return;
+            }
+
             const currentStep = allSteps[argHelpFlowStep];
             if (currentStep) {
                 const shouldSkip = (currentStep.isQuote && !hasQuotationErrors) || (currentStep.isCitation && !hasCitationErrors);
                 if (shouldSkip) {
                     if (argHelpFlowStep < allSteps.length - 1) {
                         setArgHelpFlowStep(prev => prev + 1);
+                        setArgHelpFlowShowExplanation(false);
                     } else {
-                        setArgHelpFlowActive(false);
-                        setArgHelpFlowStep(0);
+                        // Only finish if NO errors remain at all
+                        if (!hasQuotationErrors && !hasCitationErrors) {
+                            setArgHelpFlowActive(false);
+                            setArgHelpFlowStep(0);
+                        }
                     }
                 }
             }
@@ -1595,8 +1687,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   return (
     <div className="flex flex-col h-full bg-white rounded-lg shadow-sm border border-slate-200 relative overflow-hidden">
       <div className="flex-shrink-0 p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-         <h2 className={`font-black text-slate-800 pr-2 ${getTitleSizeClass(fontSize)}`}>{step?.title || paragraphTitle}</h2>
-         {isRevisionMode && (
+         <h2 className={`font-black text-slate-800 pr-2 ${getTitleSizeClass(fontSize)}`}>{step?.title || (bp3RevisionType === 'reason' ? "Third Reason Paragraph" : (bp3RevisionType === 'counter' ? "Counterargument Paragraph" : paragraphTitle))}</h2>
+         {isRevisionMode && hasCompletedPreRevisionChecks && (
               <div className="flex items-center gap-2">
                   <span className="text-[10px] font-black uppercase text-slate-400">Show/hide part labels</span>
                   <button 
@@ -1649,6 +1741,33 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       )}
       <HelpPopup isOpen={showHelpPopup} onClose={() => setShowHelpPopup(false)} autoAudio={autoAudio} />
       <ArgCheckHelpPopup isOpen={showArgHelpPopup} onClose={() => setShowArgHelpPopup(false)} autoAudio={autoAudio} />
+      {showChecklistHint && checklistHintContent && (
+          <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-[500] p-4 backdrop-blur-sm">
+              <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn">
+                  <div className="bg-amber-500 p-6 text-white flex justify-between items-center">
+                      <h3 className="font-black text-xl uppercase tracking-tight">{checklistHintContent.title}</h3>
+                      <button onClick={() => setShowChecklistHint(false)} className="text-white hover:scale-110 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>
+                  </div>
+                  <div className="p-8 space-y-6">
+                      <p className="text-slate-600 font-bold text-lg leading-relaxed">{checklistHintContent.content}</p>
+                      {checklistHintContent.example && (
+                          <div className="bg-slate-50 p-6 rounded-2xl border-2 border-slate-100">
+                              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">Example:</p>
+                              <p className="text-indigo-900 font-mono text-lg italic leading-relaxed">
+                                  {checklistHintContent.example}
+                              </p>
+                          </div>
+                      )}
+                      <button 
+                          onClick={() => setShowChecklistHint(false)} 
+                          className="w-full bg-indigo-600 text-white py-4 rounded-2xl font-black text-lg hover:bg-indigo-700 shadow-xl shadow-indigo-100 transition-all active:scale-95"
+                      >
+                          Got it, thanks!
+                      </button>
+                  </div>
+              </div>
+          </div>
+      )}
     </div>
   );
 };

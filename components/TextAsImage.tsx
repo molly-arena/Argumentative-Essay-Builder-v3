@@ -345,7 +345,16 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
                     <div className="flex-grow">
                         <div className="text-[10px] font-black text-indigo-600 uppercase tracking-widest mb-1">Example Usage</div>
                         <p className={`text-indigo-900 leading-relaxed font-bold ${getFontSizeClass(fontSize)}`}>
-                            {usage}
+                            {(() => {
+                                if (typeof usage === 'string' && usage.startsWith('"') && usage.endsWith('"')) {
+                                    // If it has a citation like (Text 1, line 3), keep the quotes
+                                    const hasCitation = /\(Text\s+\d+.*line.*\)/i.test(usage) || /\(Source\s+\d+.*line.*\)/i.test(usage);
+                                    if (!hasCitation) {
+                                        return usage.slice(1, -1);
+                                    }
+                                }
+                                return usage;
+                            })()}
                         </p>
                     </div>
                     <button 
@@ -359,7 +368,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
             {reference && !hideReference && (
                 <div className="pt-3 border-t border-indigo-100/50">
                     <div className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">{referenceLabel}</div>
-                    <p className={`text-slate-500 italic leading-relaxed font-medium ${referenceLabel === 'Thesis Statement' ? 'text-sm sm:text-base' : getFontSizeClass(fontSize)}`}>
+                    <p className={`text-slate-500 italic leading-relaxed font-medium ${referenceLabel.includes('Thesis Statement') ? 'text-xs sm:text-sm' : getFontSizeClass(fontSize)}`}>
                         {reference}
                     </p>
                 </div>

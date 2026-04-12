@@ -294,12 +294,16 @@ export const findCapitalizationIndices = (text: string): { start: number; end: n
  */
 export const findCitationPunctuationErrors = (sentences: string[]): number[] => {
     const results: number[] = [];
-    // Pattern: period or comma, then closing double quote, then space, then opening paren, then anything, then closing paren, then period.
-    // Normalized quotes: [.,]”\s*\(.*\)\.
-    const pattern = /[.,]”\s*\(.*\)\./;
+    // Pattern 1: period or comma, then closing double quote, then space, then opening paren, then anything, then closing paren, then period.
+    const pattern1 = /[.,]”\s*\(.*?\)\./;
+    
+    // Pattern 2: period or comma, then space, then opening paren, then anything, then closing paren, then period.
+    // This catches cases where the closing quote is missing but a period is still inside.
+    const pattern2 = /[.,]\s*\(.*?\)\./;
     
     sentences.forEach((sentence, index) => {
-        if (pattern.test(normalizeQuotes(sentence))) {
+        const normalized = normalizeQuotes(sentence);
+        if (pattern1.test(normalized) || pattern2.test(normalized)) {
             results.push(index);
         }
     });

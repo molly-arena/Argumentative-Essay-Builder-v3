@@ -11,6 +11,7 @@ interface WelcomeScreenProps {
     onStartRevision: (type: ParagraphType, text: string) => void;
     onStartFullRevision: (parts: Partial<Record<ParagraphType, string>>) => void;
     onStartReviseFlow: () => void;
+    onBackToTimerConfig: () => void;
     onShowHelp: () => void;
     initialStep?: 'entry' | 'initial' | 'offer_help' | 'revise_select' | 'revise_paste' | 'revise_source' | 'revise_parts_selection' | 'revise_paste_full' | 'revise_label_paragraphs';
     initialSelectedType?: ParagraphType | null;
@@ -25,6 +26,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     onStartRevision,
     onStartFullRevision,
     onStartReviseFlow,
+    onBackToTimerConfig,
     onShowHelp,
     initialStep = 'entry',
     initialSelectedType = null,

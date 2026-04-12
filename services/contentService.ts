@@ -307,31 +307,31 @@ const counterQuoteStems = [
     { stem: 'Critics of this view often claim that "______________" (Text #, line #).', example: pairWithThesis('Critics of this view often claim that "money is not everything" (Text 2, line 15).') }
 ];
 
-const preRevisionCheckStep: Step = {
+export const preRevisionCheckStep: Step = {
   id: 'pre_revision_check',
   title: 'Pre-Revision Check',
   instruction: "Let's check a few things before you start revising. That will help make sure the app can support you correctly, and it builds good habits for you."
 };
 
-const spacesCheckStep: Step = { 
+export const spacesCheckStep: Step = { 
   id: 'spaces_check', 
   title: 'Spaces', 
   instruction: 'Check the highlighted parts. The punctuation marks may have an incorrect space BEFORE a punctuation mark or a missing space AFTER them.' 
 };
 
-const capitalizationCheckStep: Step = { 
+export const capitalizationCheckStep: Step = { 
   id: 'capitalization_check', 
   title: 'Capitalization', 
   instruction: 'All complete sentences start with a capital letter. Check whether you need to capitalize any of these letters.\n\nIf you skip this step, the other checking steps may not work correctly.' 
 };
 
-const flowCheckStep: Step = { 
+export const flowCheckStep: Step = { 
   id: 'flow_check', 
   title: 'Check the Flow', 
   instruction: 'Look for the arrow. Do you need to add a transition after the arrow to help the yellow sentence connect to the sentence before it?' 
 };
-const repetitionCheckStep: Step = { id: 'repetition_check', title: 'Check for Repetitiveness', instruction: 'Let\'s check your draft for words that are repeated too often.' };
-const argumentativeCheckStep: Step = { id: 'argumentative_check', title: 'Check Quotation Marks and Citations', instruction: 'Check that you have quotation marks before AND after every quote you used, and check that you cited where each quote came from.' };
+export const repetitionCheckStep: Step = { id: 'repetition_check', title: 'Check for Repetitiveness', instruction: 'Let\'s check your draft for words that are repeated too often.' };
+export const argumentativeCheckStep: Step = { id: 'argumentative_check', title: 'Check Quotation Marks and Citations', instruction: 'Check that you have quotation marks before AND after every quote you used, and check that you cited where each quote came from.' };
 
 export const initialCheckingSequence: Step[] = [preRevisionCheckStep, spacesCheckStep, capitalizationCheckStep, argumentativeCheckStep];
 export const finalCheckingSequence: Step[] = [flowCheckStep, repetitionCheckStep];
@@ -739,7 +739,7 @@ export const glossary: Record<string, string> = {
     "anecdotal": "based on one person or a few people's experiences, and possibly not true for all people",
     "credible": "trustworthy, believable",
     "in contrast to": "different from, not like",
-    "did something": "Replace with an action related to your topic. Examples: 'became more fair', 'ended the cycle of ___', 'took ___ seriously', 'stopped ___ing', 'focused on ___' ",
+    "did something": "Replace with an action related to your topic. Examples: became more fair, ended the cycle of ___, took ___ seriously, stopped ___ing, focused on ___ ",
     "ellipsis": "the official name for what we often call 'dot, dot, dot': ...",
     "valuable": "helpful, important",
     "big important idea": "Replace with a big idea that matters to most people, like the environment, education, health, justice, safety, the future, the economy, social relationships, or equality.",

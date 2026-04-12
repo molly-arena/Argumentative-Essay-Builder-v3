@@ -23,7 +23,12 @@ import {
     mixedCounterEvidence2,
     mixedForceCounterSteps,
     initialCheckingSequence,
-    finalCheckingSequence
+    finalCheckingSequence,
+    preRevisionCheckStep,
+    spacesCheckStep,
+    capitalizationCheckStep,
+    argumentativeCheckStep,
+    flowCheckStep
 } from './services/contentService';
 import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
@@ -138,8 +143,10 @@ const TideBanner: React.FC<{
         limitSeconds: number,
         isCollapsed: boolean,
         onToggleCollapse: () => void
-    }
-}> = ({ steps, currentStepIndex, currentParagraphType, isRevisionMode, hasCompletedPreRevisionChecks, timerProps }) => {
+    },
+    bodyParaRevisionType?: 'standard' | 'mixed' | null,
+    bp3RevisionType?: 'counter' | 'reason' | null
+}> = ({ steps, currentStepIndex, currentParagraphType, isRevisionMode, hasCompletedPreRevisionChecks, timerProps, bodyParaRevisionType, bp3RevisionType }) => {
     const [activeMnemonic, setActiveMnemonic] = useState<string | null>(null);
     const currentStep = steps[currentStepIndex];
     
@@ -202,7 +209,8 @@ const TideBanner: React.FC<{
             }
             sequence.push({ letter: 'E', index: eStepIdx >= 0 ? eStepIdx : 99, id: 'E', tooltip: 'End of paragraph' });
 
-            const isCounterPara = currentParagraphType === 'body3' && steps?.some(s => s.id.includes('counter') || s.stepType === 'rebuttal');
+            const isCounterPara = (currentParagraphType === 'body3' && bp3RevisionType === 'counter') || 
+                                 ((currentParagraphType === 'body1' || currentParagraphType === 'body2') && bodyParaRevisionType === 'mixed');
 
             return sequence.map((item, idx) => {
                 let isActive = !isPreCheck && item.index === currentStepIndex;
@@ -383,6 +391,10 @@ const App: React.FC = () => {
     const [activeLabelingPart, setActiveLabelingPart] = useState<string | null>(null);
     const [showPartLabels, setShowPartLabels] = useState(true);
 
+    // Revision path states
+    const [bodyParaRevisionType, setBodyParaRevisionType] = useState<'standard' | 'mixed' | null>(null);
+    const [bp3RevisionType, setBp3RevisionType] = useState<'counter' | 'reason' | null>(null);
+
     // Body 3 Specific states
     const [showBody3ReasonWarning, setShowBody3ReasonWarning] = useState(false);
     const [showBody3MixChoice, setShowBody3MixChoice] = useState(false);
@@ -402,7 +414,7 @@ const App: React.FC = () => {
     const lastActivityRef = useRef<number>(Date.now());
     const timerIntervalRef = useRef<number | null>(null);
     const statsContainerRef = useRef<HTMLDivElement>(null);
-    const [revisionPhase, setRevisionPhase] = useState<'checking' | 'menu' | 'audio_prompt' | 'audio_playing' | 'another_para_prompt' | null>(null);
+    const [revisionPhase, setRevisionPhase] = useState<'checking' | 'menu' | 'audio_prompt' | 'audio_playing' | 'another_para_prompt' | 'post_checks' | null>(null);
     const [essayDraft, setEssayDraft] = useState<EssayDraft | null>(null);
     
     // Quiz state
@@ -457,21 +469,36 @@ const App: React.FC = () => {
 
                 for (const partId in next) {
                     let indices = [...next[partId]];
+                    if (indices.length === 0) continue;
+
                     if (diff > 0) {
                         const isCurrentPart = isRevisionMode && currentStepIndex >= 0 && paragraphContent && paragraphContent[currentStepIndex]?.id === partId;
+                        
+                        // Find the original range
+                        const originalMin = Math.min(...next[partId]);
+                        const originalMax = Math.max(...next[partId]);
+
+                        // Shift existing indices
                         indices = indices.map(idx => idx >= firstDiffIdx ? idx + diff : idx);
-                        if (isCurrentPart && firstDiffIdx > 0 && next[partId].includes(firstDiffIdx - 1)) {
-                            for (let i = 0; i < diff; i++) {
-                                if (!indices.includes(firstDiffIdx + i)) {
-                                    indices.push(firstDiffIdx + i);
+                        
+                        // If the change happened adjacent to or inside the part, extend it
+                        if (isCurrentPart) {
+                            // If the change is at the start, end, or inside the original range
+                            // We use originalMax + 1 because firstDiffIdx is the index of the first NEW sentence
+                            if (firstDiffIdx >= originalMin && firstDiffIdx <= originalMax + 1) {
+                                for (let i = 0; i < diff; i++) {
+                                    if (!indices.includes(firstDiffIdx + i)) {
+                                        indices.push(firstDiffIdx + i);
+                                    }
                                 }
                             }
                         }
                     } else {
+                        // Deletion logic
                         indices = indices.filter(idx => idx < firstDiffIdx || idx >= firstDiffIdx - diff);
                         indices = indices.map(idx => idx >= firstDiffIdx ? idx + diff : idx);
                     }
-                    next[partId] = indices.sort((a, b) => a - b);
+                    next[partId] = [...new Set(indices)].sort((a, b) => a - b);
                 }
                 return next;
             });
@@ -843,6 +870,12 @@ const App: React.FC = () => {
         setCurrentView('essay');
     };
 
+    const handleBackToTimerConfig = () => {
+        setCurrentView('essay');
+        setShowTimerConfig(true);
+        setInInitialReviseFlow(true);
+    };
+
     const handleStartRevision = (type: ParagraphType, text: string) => {
         setIsRevisionMode(true);
         setHasCompletedPreRevisionChecks(false);
@@ -1010,16 +1043,15 @@ const App: React.FC = () => {
 
     const getDynamicParagraphTitle = () => {
         if (!currentParagraphType) return "";
-        if (currentParagraphType === 'body3' && paragraphContent) {
-            const isCounter = paragraphContent.some(s => s.id.includes('counter') || s.stepType === 'rebuttal');
-            return isCounter ? "Counterargument Paragraph" : "Third Reason Paragraph";
+        if (currentParagraphType === 'body3') {
+            return "Body Paragraph 3";
         }
         return content[currentParagraphType].title;
     };
 
     const NavigationFooter = () => (
         <div className="mt-12 pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-4 w-full max-w-4xl px-4">
-            <button onClick={resetState} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Back to Menu</button>
+            <button onClick={handleGuidancePrevious} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Back</button>
             <button onClick={() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
             <button onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Outlines</button>
             <button onClick={() => setShowHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Drafts</button>
@@ -1215,6 +1247,23 @@ const App: React.FC = () => {
                 if (hasIssues) break;
                 nextIdx++;
             }
+        } else if (currentParagraphType === 'body3' && isRevisionMode && nextIdx < totalSteps) {
+            // Skip irrelevant steps for Body Paragraph 3
+            while (nextIdx < totalSteps) {
+                const nextStep = paragraphContent![nextIdx];
+                const isCounterStep = nextStep.id.includes('counter') || nextStep.stepType === 'rebuttal' || nextStep.id === 'conclusion_sentence_counter';
+                const isStandardStep = nextStep.id === 'evidence1' || nextStep.id === 'analyze1' || nextStep.id === 'evidence2' || nextStep.id === 'analyze2' || nextStep.id === 'conclusion_sentence';
+                
+                if (bp3RevisionType === 'counter' && isStandardStep) {
+                    nextIdx++;
+                    continue;
+                }
+                if (bp3RevisionType === 'reason' && isCounterStep) {
+                    nextIdx++;
+                    continue;
+                }
+                break;
+            }
         }
 
         if (nextIdx >= totalSteps) {
@@ -1227,6 +1276,22 @@ const App: React.FC = () => {
                     if (currentParagraphType && content[currentParagraphType]) {
                         setParagraphContent(content[currentParagraphType].revisionSteps || content[currentParagraphType].steps);
                     }
+                } else if (revisionPhase === 'menu' || currentStepIndex >= 0) {
+                    // Finished revising parts, now do post-checks
+                    setRevisionPhase('post_checks');
+                    // Post checks include flow check and re-running pre-checks if new errors exist
+                    const postSteps: Step[] = [flowCheckStep];
+                    
+                    // Check if pre-checks have new issues
+                    const sentences = getSentences(draftText);
+                    if (findMissingSpaceIndices(draftText).length > 0) postSteps.push(spacesCheckStep);
+                    if (findCapitalizationIndices(draftText).length > 0) postSteps.push(capitalizationCheckStep);
+                    if (findBrokenQuoteIndices(sentences).length > 0 || findNestedDoubleQuoteIndices(sentences).length > 0 || findCitationPunctuationErrors(sentences).length > 0) {
+                        postSteps.push(argumentativeCheckStep);
+                    }
+                    
+                    setParagraphContent(postSteps);
+                    setCurrentStepIndex(0);
                 } else {
                     setRevisionPhase('audio_prompt');
                 }
@@ -1239,6 +1304,24 @@ const App: React.FC = () => {
     };
 
     const handleGuidancePrevious = () => {
+        if (showWritingModeScreen) {
+            setShowWritingModeScreen(false);
+            setShowTimerConfig(true);
+            return;
+        }
+        if (showTimerConfig) {
+            setShowTimerConfig(false);
+            setShowAudioPreference(true);
+            return;
+        }
+
+        if (showAudioPreference) {
+            setShowAudioPreference(false);
+            setCurrentView('welcome');
+            setWelcomeInitialStep('entry');
+            return;
+        }
+
         if (isRevisionMode && !hasCompletedPreRevisionChecks) {
             if (currentStepIndex === 0) {
                 // Return to paragraph selection screen instead of paste screen to avoid gray screen
@@ -1269,6 +1352,20 @@ const App: React.FC = () => {
                 ? current.filter(i => i !== sentenceIndex)
                 : [...current, sentenceIndex];
             return { ...prev, [activeLabelingPart]: newLabels };
+        });
+    };
+
+    const handleLabelSentence = (partId: string, sentenceIndex: number, shift: boolean = false) => {
+        setSentenceLabels(prev => {
+            const next = { ...prev };
+            if (shift) {
+                Object.keys(next).forEach(key => {
+                    next[key] = next[key].map(idx => idx >= sentenceIndex ? idx + 1 : idx);
+                });
+            }
+            const current = next[partId] || [];
+            if (current.includes(sentenceIndex)) return next;
+            return { ...next, [partId]: [...current, sentenceIndex] };
         });
     };
 
@@ -1313,6 +1410,7 @@ const App: React.FC = () => {
                     onStartRevision={handleStartRevision} 
                     onStartFullRevision={handleStartFullRevision}
                     onStartReviseFlow={handleStartReviseFlow}
+                    onBackToTimerConfig={handleBackToTimerConfig}
                     onShowHelp={() => setShowHelpPopup(true)} 
                     initialStep={welcomeInitialStep} 
                     initialSelectedType={pendingParagraphType} 
@@ -1455,6 +1553,8 @@ const App: React.FC = () => {
                                     currentParagraphType={currentParagraphType} 
                                     isRevisionMode={isRevisionMode}
                                     hasCompletedPreRevisionChecks={hasCompletedPreRevisionChecks}
+                                    bodyParaRevisionType={bodyParaRevisionType}
+                                    bp3RevisionType={bp3RevisionType}
                                     timerProps={{ seconds: timerSeconds, isRunning: isTimerRunning, onTogglePause: () => setIsTimerRunning(!isTimerRunning), isVisible: timerVisible, mode: timerMode, limitSeconds: timerLimitSeconds, isCollapsed: timerCollapsed, onToggleCollapse: () => setTimerCollapsed(!timerCollapsed) }} 
                                 />
                                 <div className="flex-grow flex flex-col md:flex-row h-full overflow-hidden relative">
@@ -1464,8 +1564,8 @@ const App: React.FC = () => {
                                                 <h3 className="text-3xl font-black text-indigo-900 mb-6">Almost Finished!</h3>
                                                 <p className="text-slate-600 font-bold mb-10 text-xl leading-relaxed">Do you want to hear the paragraph out loud to check it one last time?</p>
                                                 <div className="flex flex-col gap-4">
-                                                    <button onClick={() => { setRevisionPhase('audio_playing'); speak(cleanArrows(draftText)); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95">Yes, let's hear it</button>
-                                                    <button onClick={() => { stopSpeech(); handleSaveAndMenu(); }} className="w-full bg-slate-100 text-slate-500 py-4 rounded-2xl font-black text-lg hover:bg-slate-200 transition-all">No, I'm finished</button>
+                                                    <button onClick={() => { stopSpeech(); handleSaveAndMenu(); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95">Yes, let's hear it</button>
+                                                    <button onClick={() => { stopSpeech(); setRevisionPhase('another_para_prompt'); }} className="w-full bg-slate-100 text-slate-500 py-4 rounded-2xl font-black text-lg hover:bg-slate-200 transition-all">No, I'm finished</button>
                                                 </div>
                                             </div>
                                         </div>
@@ -1480,7 +1580,7 @@ const App: React.FC = () => {
                                                 </div>
                                                 <h3 className="text-3xl font-black text-indigo-900 mb-4">Listening...</h3>
                                                 <p className="text-slate-600 font-bold mb-10 text-lg">Listen carefully for any mistakes or things that sound "off". You can still edit the text while listening!</p>
-                                                <button onClick={() => { stopSpeech(); handleSaveAndMenu(); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95">Finished Listening</button>
+                                                <button onClick={() => { stopSpeech(); setRevisionPhase('another_para_prompt'); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95">Finished Listening</button>
                                             </div>
                                         </div>
                                     )}
@@ -1561,9 +1661,14 @@ const App: React.FC = () => {
                                             sentenceLabels={sentenceLabels}
                                             activeLabelingPart={activeLabelingPart}
                                             onActiveLabelingPartChange={setActiveLabelingPart}
-                                             onDraftChange={setDraftText}
+                                            onDraftChange={setDraftText}
+                                            onLabelSentence={handleLabelSentence}
                                             showPartLabels={showPartLabels}
                                             onShowPartLabelsChange={setShowPartLabels}
+                                            bodyParaRevisionType={bodyParaRevisionType}
+                                            onBodyParaRevisionTypeChange={setBodyParaRevisionType}
+                                            bp3RevisionType={bp3RevisionType}
+                                            onBp3RevisionTypeChange={setBp3RevisionType}
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full">
@@ -1587,6 +1692,9 @@ const App: React.FC = () => {
                                             activeLabelingPart={activeLabelingPart}
                                             onSentenceClick={handleSentenceLabelToggle}
                                             stepIdToMnemonic={stepIdToMnemonic}
+                                            currentParagraphType={currentParagraphType}
+                                            bodyParaRevisionType={bodyParaRevisionType}
+                                            bp3RevisionType={bp3RevisionType}
                                         />
                                     </div>
                                 </div>

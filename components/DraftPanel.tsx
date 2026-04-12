@@ -31,6 +31,9 @@ interface DraftPanelProps {
   onSentenceClick?: (index: number) => void;
   stepIdToMnemonic?: Record<string, string>;
   showPartLabels?: boolean;
+  currentParagraphType?: string | null;
+  bodyParaRevisionType?: 'standard' | 'mixed' | null;
+  bp3RevisionType?: 'counter' | 'reason' | null;
 }
 
 const DraftPanel: React.FC<DraftPanelProps> = ({ 
@@ -50,7 +53,10 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   activeLabelingPart,
   onSentenceClick,
   stepIdToMnemonic,
-  showPartLabels
+  showPartLabels,
+  currentParagraphType,
+  bodyParaRevisionType,
+  bp3RevisionType
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -271,7 +277,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
     }
 
     return (
-      <>
+      <div className="max-w-3xl mx-auto w-full">
         {paragraphs.map((para, pIdx) => {
           const isFocus = para.includes('➜');
           const sentences = getSentences(para);
@@ -371,7 +377,13 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   const isFirstInPart = !sentenceLabels?.[currentPartId]?.includes(globalIdx - 1);
                   const isLastInPart = !sentenceLabels?.[currentPartId]?.includes(globalIdx + 1);
                   const isEndingPart = currentPartId.includes('conclusion') || currentPartId.includes('zinger') || currentPartId.includes('restate') || currentPartId.includes('bang');
-                  const isOrangePart = (currentPartId.includes('topic') || (currentPartId.includes('counter') && !currentPartId.includes('rebuttal'))) && !isEndingPart;
+                  
+                  // Topic sentence is orange only in counterargument paragraphs
+                  const isCounterPara = currentParagraphType === 'body3' ? bp3RevisionType === 'counter' : (currentParagraphType === 'body1' || currentParagraphType === 'body2' ? bodyParaRevisionType === 'mixed' : false);
+                  const isThesis = currentPartId === 'thesis';
+                  const isTopicSentence = currentPartId === 'topic_sentence';
+                  const isOrangePart = ((isTopicSentence && isCounterPara) || (currentPartId.includes('counter') && !currentPartId.includes('rebuttal'))) && !isEndingPart;
+                  
                   const partColor = isOrangePart ? 'border-orange-500' : 'border-indigo-600';
                   const partBg = isOrangePart ? 'bg-orange-50' : 'bg-indigo-50';
                   const labelBg = isOrangePart ? 'bg-orange-600' : 'bg-indigo-700';
@@ -387,6 +399,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                             ${isLabeledForCurrent && isFirstInPart ? `border-l-2 rounded-l-sm ml-0.5 pl-0.5` : ''}
                             ${isLabeledForCurrent && isLastInPart ? `border-r-2 rounded-r-sm mr-0.5 pr-0.5` : ''}
                             ${isLabeledForAny && !isLabeledForCurrent ? 'opacity-60' : ''}
+                            ${isThesis && isLabeledForCurrent ? 'text-sm' : ''}
                         `}
                         onClick={(e) => {
                             if (activeLabelingPart) {
@@ -416,9 +429,9 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
           charCounter += 2; // Account for \n\n
           return renderedPara;
         })}
-      </>
+      </div>
     );
-  }, [draftText, highlightedRanges, highlightedSentenceIndexes, isRevisionMode, sentenceLabels, activeLabelingPart]);
+  }, [draftText, highlightedRanges, highlightedSentenceIndexes, isRevisionMode, sentenceLabels, activeLabelingPart, showPartLabels, stepIdToMnemonic, currentParagraphType, bodyParaRevisionType, bp3RevisionType]);
 
   const getFontSizeValue = (size: string) => {
       switch(size) {
