@@ -1020,7 +1020,7 @@ const App: React.FC = () => {
                 return null; 
             }
 
-            // Consistent Highlighting: Highlight only new or modified sentences
+            const labeledIndices = sentenceLabels[step.id] || [];
             const currentSentences = getSentences(cleanArrows(draftText));
             const originalSentences = getSentences(cleanArrows(originalTextForRevision));
             const originalSet = new Set(originalSentences.map(s => s.trim()));
@@ -1031,11 +1031,31 @@ const App: React.FC = () => {
                     newIndices.push(i);
                 }
             });
+
+            // If we have labeled indices for this part, extend them with adjacent new sentences
+            if (labeledIndices.length > 0) {
+                const resultIndices = new Set(labeledIndices);
+                let changed = true;
+                while (changed) {
+                    changed = false;
+                    newIndices.forEach(idx => {
+                        if (!resultIndices.has(idx)) {
+                            // Check if adjacent to any current result index
+                            if (resultIndices.has(idx - 1) || resultIndices.has(idx + 1)) {
+                                resultIndices.add(idx);
+                                changed = true;
+                            }
+                        }
+                    });
+                }
+                return Array.from(resultIndices).sort((a, b) => a - b);
+            }
             
+            // Fallback: just highlight all new sentences if no labels exist for this part
             return newIndices.length > 0 ? newIndices : null;
         }
         return null;
-    }, [manualHighlightIndex, isRevisionMode, currentStepIndex, paragraphContent, draftText, originalTextForRevision]);
+    }, [manualHighlightIndex, isRevisionMode, currentStepIndex, paragraphContent, draftText, originalTextForRevision, sentenceLabels]);
 
     const getHighlightIndicesBySentence = () => {
         return getHighlightIndices;

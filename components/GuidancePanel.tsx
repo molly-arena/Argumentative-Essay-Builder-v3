@@ -540,7 +540,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         const broken = findBrokenQuoteIndices(sentencesToCheck);
         const mappedBroken = broken.map(b => ({
             index: b.index + globalOffset,
-            context: b.context.map(c => c + globalOffset)
+            context: [] // Removed context highlighting as requested
         }));
         setArgBrokenQuoteResults(mappedBroken);
 
@@ -945,13 +945,29 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                   </div>
               )}
               <div className="bg-indigo-50 p-6 rounded-2xl border-2 border-indigo-100 shadow-sm">
-                  <h4 className="text-indigo-900 font-black text-xs uppercase tracking-[0.2em] mb-6">Paragraph Parts</h4>
+                  <div className="flex justify-between items-center mb-6">
+                      <h4 className="text-indigo-900 font-black text-xs uppercase tracking-[0.2em]">Paragraph Parts</h4>
+                      {sentenceLabels && Object.values(sentenceLabels).some(indices => indices.length > 0) && (
+                          <button 
+                              onClick={() => {
+                                  if (window.confirm("Are you sure you want to remove all labels?")) {
+                                      Object.keys(sentenceLabels).forEach(partId => {
+                                          sentenceLabels[partId].forEach(idx => onLabelSentence?.(partId, idx, false));
+                                      });
+                                  }
+                              }}
+                              className="text-red-500 text-[10px] font-black uppercase tracking-wider hover:text-red-700 transition-colors"
+                          >
+                              Remove all labels
+                          </button>
+                      )}
+                  </div>
                   <div className="space-y-4">
                       {items.map((item, idx) => {
                           const isLabeled = sentenceLabels && sentenceLabels[item.stepId]?.length > 0;
                           const isSkipped = checkedStructureIndices.has(idx);
                           const isChecked = isSkipped || isLabeled;
-                          const isOrange = (isCounterPara && item.mnemonic === 'T') || (isCounterPara && item.mnemonic === 'I') || (isBP3 && isCounterPara && item.stepId.includes('counter') && !item.stepId.includes('rebuttal'));
+                          const isOrange = (isCounterPara && item.mnemonic === 'T') || (isCounterPara && item.mnemonic === 'I') || (isBP3 && bp3RevisionType === 'counter' && item.stepId.includes('counter') && !item.stepId.includes('rebuttal'));
                           
                           let bgColorClass = 'bg-indigo-600';
                           if (isOrange) bgColorClass = 'bg-orange-500';
@@ -1130,7 +1146,35 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
         groups = groups.map(g => ({
             ...g,
-            subParts: g.subParts.filter(sp => isLabeled(sp.index))
+            subParts: g.subParts.filter(sp => {
+                const step = revisionSteps?.[sp.index];
+                if (!step) return false;
+                
+                // Always show evidence3 if it exists in revisionSteps
+                if (step.id === 'evidence3') return true;
+                
+                // Show analyze3 only if evidence3 is labeled
+                if (step.id === 'analyze3') {
+                    const ev3Idx = (revisionSteps || []).findIndex(s => s.id === 'evidence3');
+                    return ev3Idx !== -1 && isLabeled(ev3Idx);
+                }
+
+                // Show rebuttals only if their corresponding evidence is labeled
+                if (step.id === 'rebuttal_mixed') {
+                    const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_mixed');
+                    return evIdx !== -1 && isLabeled(evIdx);
+                }
+                if (step.id === 'rebuttal_1') {
+                    const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_1');
+                    return evIdx !== -1 && isLabeled(evIdx);
+                }
+                if (step.id === 'rebuttal_2') {
+                    const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_2');
+                    return evIdx !== -1 && isLabeled(evIdx);
+                }
+                
+                return isLabeled(sp.index);
+            })
         })).filter(g => g.subParts.length > 0);
 
         return (
@@ -1204,12 +1248,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                                 }} className="w-5 h-5 rounded border-amber-300 text-amber-600 mt-1 cursor-pointer" />
                                 <button onClick={() => handleAudioToggle(q)} className="mt-1 p-1 rounded-full text-amber-400 hover:text-amber-600 flex-shrink-0"><SpeakerWaveIcon className="w-4 h-4" /></button>
                                 <span className={`text-amber-900 font-bold leading-tight ${getFontSizeClass(fontSize)} ${checkedRevisionIndices.has(globalIdx) ? 'opacity-40 line-through' : ''}`}>{q}</span>
-                                <button 
-                                    onClick={() => handleShowChecklistHint(q)}
-                                    className="ml-auto text-[10px] font-black uppercase text-amber-600 hover:text-amber-800 bg-amber-100 px-2 py-1 rounded transition-colors whitespace-nowrap"
-                                >
-                                    I need help
-                                </button>
                             </li>
                         );
                     })}
@@ -1226,10 +1264,9 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             </div>
             <div className="pt-4 flex flex-col gap-3">
                 <button onClick={() => setSuggestionMode(suggestionMode === 'show' ? 'hide' : 'show')} className={`w-full rounded-xl font-black transition-all flex items-center justify-center gap-2 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)} ${suggestionMode === 'show' ? 'bg-indigo-100 text-indigo-800' : 'bg-white text-indigo-600 border border-indigo-100'}`}>
-                    {suggestionMode === 'show' ? "Close Ideas" : "Show Sentence Starters"}
+                    {suggestionMode === 'show' ? "Close Ideas" : "Show me ideas"}
                     <ChevronDownIcon className={`w-5 h-5 transition-transform ${suggestionMode === 'show' ? 'rotate-180' : ''}`} />
                 </button>
-                {onBackToRevisionMenu && <button onClick={() => { stopSpeech(); onBackToRevisionMenu(); }} className={`w-full bg-white border border-slate-200 text-slate-500 rounded-xl font-bold ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Revise a different part</button>}
             </div>
             {suggestionMode === 'show' && <div className="animate-fadeIn mt-4">{renderStemsOrStrategies()}</div>}
         </div>
