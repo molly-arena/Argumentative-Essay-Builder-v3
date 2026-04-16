@@ -1085,8 +1085,10 @@ const App: React.FC = () => {
     );
 
     const TimerConfigScreen = () => {
-        const [tempLimit, setTempLimit] = useState(5);
-        const limitOptions = Array.from({ length: 25 }, (_, i) => 3 + i * 0.5);
+        const presets = [5, 8, 12];
+        const [tempLimit, setTempLimit] = useState<number>(8);
+        const [isCustom, setIsCustom] = useState(false);
+        const clampedLimit = Math.min(15, Math.max(3, tempLimit));
         return (
             <div className="flex-grow flex flex-col items-center justify-center animate-fadeIn">
                 <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
@@ -1094,11 +1096,42 @@ const App: React.FC = () => {
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 leading-tight">Paragraph Goal Time</h2>
                     <div className="space-y-4">
                         <button onClick={() => handleTimerSetupChoice('up')} className="w-full bg-white border-2 border-slate-200 p-4 rounded-xl font-bold text-lg text-slate-700 hover:border-indigo-600 hover:bg-indigo-50 transition-all">Show the clock so I can track my time.</button>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                             <button onClick={() => handleTimerSetupChoice('down', tempLimit * 60)} className="flex-grow bg-indigo-600 text-white p-4 rounded-xl font-bold text-lg hover:bg-indigo-700 transition-all shadow-md">Count down for a challenge</button>
-                            <select value={tempLimit} onChange={(e) => setTempLimit(parseFloat(e.target.value))} className="bg-indigo-50 border-2 border-indigo-200 rounded-xl px-4 py-2 font-black text-indigo-700 outline-none">
-                                {limitOptions.map(opt => <option key={opt} value={opt}>{opt} minutes</option>)}
-                            </select>
+                        <div className="bg-indigo-50 border-2 border-indigo-100 rounded-xl p-4 space-y-3">
+                            <div className="text-sm font-bold text-indigo-700 uppercase tracking-wide">Count down for a challenge</div>
+                            <div className="grid grid-cols-4 gap-2">
+                                {presets.map(p => (
+                                    <button
+                                        key={p}
+                                        onClick={() => { setTempLimit(p); setIsCustom(false); }}
+                                        className={`py-3 rounded-lg font-black transition-all border-2 ${!isCustom && tempLimit === p ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200 hover:border-indigo-400'}`}
+                                    >
+                                        {p} min
+                                    </button>
+                                ))}
+                                <button
+                                    onClick={() => setIsCustom(true)}
+                                    className={`py-3 rounded-lg font-black transition-all border-2 ${isCustom ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200 hover:border-indigo-400'}`}
+                                >
+                                    Custom
+                                </button>
+                            </div>
+                            {isCustom && (
+                                <div className="flex items-center gap-3 pt-2">
+                                    <input
+                                        type="range"
+                                        min={3}
+                                        max={15}
+                                        step={0.5}
+                                        value={clampedLimit}
+                                        onChange={(e) => setTempLimit(parseFloat(e.target.value))}
+                                        className="flex-grow accent-indigo-600"
+                                    />
+                                    <span className="font-black text-indigo-700 w-24 text-right">{clampedLimit} min</span>
+                                </div>
+                            )}
+                            <button onClick={() => handleTimerSetupChoice('down', clampedLimit * 60)} className="w-full bg-indigo-600 text-white p-3 rounded-lg font-bold text-lg hover:bg-indigo-700 transition-all shadow-md">
+                                Start {clampedLimit}-minute countdown
+                            </button>
                         </div>
                         <button onClick={() => handleTimerSetupChoice('hide')} className="w-full bg-white border-2 border-slate-200 p-4 rounded-xl font-bold text-lg text-slate-500 hover:bg-slate-50 transition-all">Hide the clock.</button>
                     </div>
