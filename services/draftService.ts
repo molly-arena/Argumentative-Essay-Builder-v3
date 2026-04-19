@@ -119,8 +119,6 @@ export const renameDraft = (draftId: number, newName: string): EssayDraft[] => {
 }
 
 export const formatEssayForExport = (draft: EssayDraft): string => {
-    if (draft.fullText) return `${draft.name}\n\n${draft.fullText}`;
-
     const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
     const labels: Record<ParagraphType, string> = {
         introduction: 'Introduction',
@@ -130,13 +128,24 @@ export const formatEssayForExport = (draft: EssayDraft): string => {
         conclusion: 'Conclusion'
     };
 
-    let text = `${draft.name}\n\n`;
-    order.forEach(type => {
-        if (draft.parts[type]) {
-            text += `[${labels[type]}]\n${draft.parts[type]}\n\n`;
-        }
-    });
-    return text;
+    // Check if we have any valid parts. If so, prioritize them to ensure correct sequence and no duplication.
+    const hasAnyParts = order.some(type => draft.parts[type] && draft.parts[type].trim().length > 0);
+
+    if (hasAnyParts) {
+        let text = `${draft.name}\n\n`;
+        order.forEach(type => {
+            const partContent = draft.parts[type]?.trim();
+            if (partContent) {
+                text += `[${labels[type]}]\n${partContent}\n\n`;
+            }
+        });
+        return text.trim();
+    }
+
+    // Fallback if no specific parts are found (e.g. legacy drafts or single-pasted essays)
+    if (draft.fullText) return `${draft.name}\n\n${draft.fullText}`;
+
+    return `${draft.name}\n\n(No content found)`;
 };
 
 // --- Outlines ---

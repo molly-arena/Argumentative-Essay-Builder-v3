@@ -661,11 +661,46 @@ const App: React.FC = () => {
         const cleaned = cleanArrows(draftText);
         
         let textToSave = cleaned;
-        if (essayDraft) {
-            const parts = draftText.split('\n\n');
-            const activePart = parts.find(p => p.startsWith('➜ '));
-            if (activePart) {
-                textToSave = cleanArrows(activePart);
+        if (essayDraft && currentParagraphType) {
+            // Split by double-newlines (allowing for spaces in between) to find individual paragraphs
+            const paragraphs = draftText.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+            
+            // Find the paragraph marked with the active arrow
+            const activeParaWithArrow = paragraphs.find(p => p.trim().startsWith('➜'));
+            
+            if (activeParaWithArrow) {
+                textToSave = cleanArrows(activeParaWithArrow).trim();
+            } else if (paragraphs.length === 1) {
+                // If there's only one paragraph in the editor, it must be the current part
+                textToSave = cleaned.trim();
+            } else {
+                // This is a safety fallback: if no arrow is found and there are multiple paragraphs,
+                // we should NOT save the entire draftText as a single paragraph part,
+                // as this causes duplication in the final essay export.
+                
+                // We try to find the one that doesn't match the existing parts in essayDraft.
+                const existingParts = Object.values(essayDraft.parts).filter(p => p && p.trim().length > 0);
+                const candidates = paragraphs.filter(p => !existingParts.includes(p.trim()));
+                
+                if (candidates.length === 1) {
+                    textToSave = cleanArrows(candidates[0]).trim();
+                } else if (candidates.length === 0) {
+                    // No changes detected? Just save the "active" one by index if we can determine it
+                    const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+                    const activeIndex = order.indexOf(currentParagraphType);
+                    // Find which physical paragraph in the list corresponds to this type
+                    let physicalIdx = 0;
+                    for (let i = 0; i < activeIndex; i++) {
+                        if (essayDraft.parts[order[i]]) physicalIdx++;
+                    }
+                    if (paragraphs[physicalIdx]) {
+                        textToSave = cleanArrows(paragraphs[physicalIdx]).trim();
+                    }
+                } else {
+                    // If multiple candidates or other ambiguity, we take the last one as a last resort
+                    // (common when writing a new paragraph at the bottom)
+                    textToSave = cleanArrows(candidates[candidates.length - 1]).trim();
+                }
             }
         }
 
@@ -1378,6 +1413,10 @@ const App: React.FC = () => {
     const handleLabelSentence = (partId: string, sentenceIndex: number, shift: boolean = false) => {
         setSentenceLabels(prev => {
             const next = { ...prev };
+            if (sentenceIndex === -1) {
+                delete next[partId];
+                return next;
+            }
             if (shift) {
                 Object.keys(next).forEach(key => {
                     next[key] = next[key].map(idx => idx >= sentenceIndex ? idx + 1 : idx);

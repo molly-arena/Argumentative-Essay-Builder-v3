@@ -255,6 +255,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [flowTransitionPageIndex, setFlowTransitionPageIndex] = useState(0);
 
   const [showPunctuationMessage, setShowPunctuationMessage] = useState(false);
+  
+  const [showAnalyzeEvidenceCheck, setShowAnalyzeEvidenceCheck] = useState(false);
+  const [showAnalyzeEvidenceStarters, setShowAnalyzeEvidenceStarters] = useState(false);
+  const [textAtStartersStart, setTextAtStartersStart] = useState("");
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const [isStructurePhase, setIsStructurePhase] = useState(true);
   const [checkedStructureIndices, setCheckedStructureIndices] = useState<Set<number>>(new Set());
@@ -262,7 +266,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [writingChoiceItem, setWritingChoiceItem] = useState<{ item: any; idx: number } | null>(null);
   const [argFocusParaRange, setArgFocusParaRange] = useState<{ start: number; end: number } | null>(null);
 
-  const isCounterPara = bp3RevisionType === 'counter' || bodyParaRevisionType === 'mixed';
   const isBP3 = paragraphTitle.includes('Body Paragraph 3') || paragraphTitle.includes('Third Reason') || paragraphTitle.includes('Counterargument');
 
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -279,6 +282,15 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const randomizedQuestions = useMemo(() => {
     return shuffle(step?.revisionQuestions || []);
   }, [step?.id, step?.revisionQuestions]);
+
+  useEffect(() => {
+    setShowAnalyzeEvidenceCheck(false);
+    setShowAnalyzeEvidenceStarters(false);
+    setShowPunctuationMessage(false);
+    setSuggestionMode('ask');
+    setCurrentSuggestionIndex(0);
+    setAnalysisMode('select');
+  }, [step?.id]);
 
   const getFontSizeClass = (size: string) => {
     switch(size) {
@@ -684,11 +696,61 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   const isPunctuationMissing = useMemo(() => writingMode === 'type' && isWritingStep && didTextChangeInThisStep && !checkPunctuation(draftText), [writingMode, isWritingStep, didTextChangeInThisStep, draftText]);
 
+  useEffect(() => {
+    if (!isPunctuationMissing) setShowPunctuationMessage(false);
+  }, [isPunctuationMissing]);
+
+  useEffect(() => {
+    if (showAnalyzeEvidenceCheck) {
+        const currentSents = getSentences(draftText);
+        const startSents = getSentences(textAtStepStart);
+        const newIndices = currentSents
+            .map((sent, idx) => ({ sent, idx }))
+            .filter(({ sent, idx }) => idx >= startSents.length || (startSents[idx] !== sent))
+            .map(item => item.idx);
+        
+        if (newIndices.length > 0) {
+            onHighlightSentence(newIndices);
+        }
+    }
+  }, [showAnalyzeEvidenceCheck, draftText, textAtStepStart, onHighlightSentence]);
+
   const handleNextClick = () => {
-    if (isPunctuationMissing) { setShowPunctuationMessage(!showPunctuationMessage); return; }
+    if (isPunctuationMissing) { 
+        setShowPunctuationMessage(true); 
+        return; 
+    }
+    setShowPunctuationMessage(false);
+
+    // Analyze Evidence Screening Flow
+    if (writingMode === 'type' && isWritingStep && !isRevisionMode && step?.stepType === 'analysis') {
+        if (!showAnalyzeEvidenceCheck && !showAnalyzeEvidenceStarters) {
+            if (!didTextChangeInThisStep) {
+                setShowSkipWarning(true);
+                return;
+            } else {
+                setShowAnalyzeEvidenceCheck(true);
+                return;
+            }
+        }
+    }
+
+    if (showAnalyzeEvidenceStarters) {
+        const currentClean = draftText.replace(/➜\s?/g, '').trim();
+        const startersStartClean = textAtStartersStart.replace(/➜\s?/g, '').trim();
+        if (currentClean === startersStartClean) {
+            setShowSkipWarning(true);
+            return;
+        }
+    }
+
     if (writingMode === 'type' && isWritingStep && !isRevisionMode && !didTextChangeInThisStep) { setShowSkipWarning(true); return; }
     
     if (isRevisionMode && step?.id && onRevisionsChecked) onRevisionsChecked();
+    
+    // reset analysis flow states for next step
+    setShowAnalyzeEvidenceCheck(false);
+    setShowAnalyzeEvidenceStarters(false);
     
     // If we are in revision mode and haven't finished pre-checks, 
     // we should always call onNextStep to let App.tsx handle the transition to the menu.
@@ -738,6 +800,15 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         return;
     }
     if (step?.stepType === 'analysis') {
+        if (showAnalyzeEvidenceCheck) {
+            setShowAnalyzeEvidenceCheck(false);
+            return;
+        }
+        if (showAnalyzeEvidenceStarters) {
+            setShowAnalyzeEvidenceStarters(false);
+            setShowAnalyzeEvidenceCheck(true);
+            return;
+        }
         if (selectedEvidenceType) { setSelectedEvidenceType(null); setAnalysisMode('evidence_type_pick'); return; }
         if (analysisMode !== 'select') { setAnalysisMode('select'); return; }
     }
@@ -818,10 +889,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               { mnemonic: 'T', label: 'Topic sentence', stepId: 'topic_sentence' },
               { mnemonic: 'I', label: 'Introduce important evidence 1', stepId: 'evidence1' },
               { mnemonic: 'D', label: 'Detailed analysis 1', stepId: 'analyze1' },
-              { mnemonic: 'I', label: 'Introduce important evidence 2', stepId: 'evidence2' },
-              { mnemonic: 'D', label: 'Detailed analysis 2', stepId: 'analyze2' },
-              { mnemonic: 'I', label: 'Introduce important evidence 3', stepId: 'evidence3', isOptional: true },
-              { mnemonic: 'D', label: 'Detailed analysis 3', stepId: 'analyze3', isOptional: true },
+              { mnemonic: 'I', label: 'important evidence', stepId: 'evidence2' },
+              { mnemonic: 'D', label: 'detailed explanation', stepId: 'analyze2' },
+              { mnemonic: 'I', label: 'important evidence', stepId: 'evidence3', isOptional: true },
+              { mnemonic: 'D', label: 'detailed explanation', stepId: 'analyze3', isOptional: true },
               { mnemonic: 'I', label: 'Introduce related counterargument', stepId: 'evidence_counter_mixed', isOptional: true },
               { mnemonic: 'D', label: 'Detailed rebuttal', stepId: 'rebuttal_mixed', isOptional: true },
               { mnemonic: 'E', label: 'Ending/conclusion sentence', stepId: 'conclusion_sentence' }
@@ -832,8 +903,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                   { mnemonic: 'T', label: 'Topic sentence', stepId: 'topic_sentence' },
                   { mnemonic: 'I', label: 'Introduce important evidence from the other side', stepId: 'evidence_counter_1' },
                   { mnemonic: 'D', label: 'Detailed rebuttal', stepId: 'rebuttal_1' },
-                  { mnemonic: 'I', label: 'Introduce more evidence from the other side', stepId: 'evidence_counter_2' },
-                  { mnemonic: 'D', label: 'Detailed rebuttal', stepId: 'rebuttal_2' },
+                  { mnemonic: 'I', label: 'important evidence', stepId: 'evidence_counter_2' },
+                  { mnemonic: 'D', label: 'detailed explanation', stepId: 'rebuttal_2' },
                   { mnemonic: 'E', label: 'Ending/conclusion sentence', stepId: 'conclusion_sentence_counter' }
               ];
           } else {
@@ -841,8 +912,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                   { mnemonic: 'T', label: 'Topic sentence', stepId: 'topic_sentence' },
                   { mnemonic: 'I', label: 'Introduce important evidence 1', stepId: 'evidence1' },
                   { mnemonic: 'D', label: 'Detailed analysis/rebuttal 1', stepId: 'analyze1' },
-                  { mnemonic: 'I', label: 'Introduce important evidence 2', stepId: 'evidence2' },
-                  { mnemonic: 'D', label: 'Detailed analysis/rebuttal 2', stepId: 'analyze2' },
+                  { mnemonic: 'I', label: 'important evidence', stepId: 'evidence2' },
+                  { mnemonic: 'D', label: 'detailed explanation', stepId: 'analyze2' },
                   { mnemonic: 'E', label: 'Ending/conclusion sentence', stepId: 'conclusion_sentence' }
               ];
           }
@@ -952,7 +1023,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                               onClick={() => {
                                   if (window.confirm("Are you sure you want to remove all labels?")) {
                                       Object.keys(sentenceLabels).forEach(partId => {
-                                          sentenceLabels[partId].forEach(idx => onLabelSentence?.(partId, idx, false));
+                                          onLabelSentence?.(partId, -1, false);
                                       });
                                   }
                               }}
@@ -964,10 +1035,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                   </div>
                   <div className="space-y-4">
                       {items.map((item, idx) => {
+                          const pTitleLower = paragraphTitle.toLowerCase();
+                          const isCounterMode = pTitleLower.includes('counterargument') || (isBP3 && bp3RevisionType === 'counter');
+
                           const isLabeled = sentenceLabels && sentenceLabels[item.stepId]?.length > 0;
                           const isSkipped = checkedStructureIndices.has(idx);
                           const isChecked = isSkipped || isLabeled;
-                          const isOrange = (isCounterPara && item.mnemonic === 'T') || (isCounterPara && item.mnemonic === 'I') || (isBP3 && bp3RevisionType === 'counter' && item.stepId.includes('counter') && !item.stepId.includes('rebuttal'));
+                          const isOrange = (isCounterMode && (item.mnemonic === 'T' || item.stepId.includes('evidence'))) || item.stepId.includes('evidence_counter') || item.stepId.includes('counter');
                           
                           let bgColorClass = 'bg-indigo-600';
                           if (isOrange) bgColorClass = 'bg-orange-500';
@@ -991,7 +1065,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                             <div key={idx} className="flex flex-col gap-2">
                               <div className={`flex gap-4 items-center group ${item.isHeader ? 'mt-4' : ''} ${item.isSubItem ? 'ml-12' : ''}`}>
                                   {item.mnemonic !== '' ? (
-                                      <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-black text-xs shadow-sm ${bgColorClass} text-white ${!item.isHeader && isChecked ? 'opacity-40' : ''}`}>
+                                      <div 
+                                        className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-black text-xs shadow-sm ${bgColorClass} text-white ${!item.isHeader && isChecked ? 'opacity-40' : ''}`}
+                                        title={item.label}
+                                      >
                                           {item.mnemonic}
                                       </div>
                                   ) : !item.isHeader && (
@@ -1005,7 +1082,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                                   ) : (
                                       <>
                                           <div className={`flex-grow flex items-center gap-3`}>
-                                              <span className={`font-bold ${item.isOptional ? getSmallerFontSizeClass(fontSize) : getFontSizeClass(fontSize)} ${textColorClass} ${isChecked ? 'opacity-40 line-through' : ''}`}>
+                                              <span className={`font-bold ${item.isOptional || item.stepId === 'thesis' ? getSmallerFontSizeClass(fontSize) : getFontSizeClass(fontSize)} ${textColorClass} ${isChecked ? 'opacity-40 line-through' : ''}`}>
                                                   {(item.mnemonic !== '' && item.mnemonic !== '•') ? `${item.mnemonic}: ` : ''}{item.label}
                                                   {item.isOptional && " [OPTIONAL]"}
                                               </span>
@@ -1051,6 +1128,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                                               >
                                                   {isLabeled ? `Labeled (${sentenceLabels[item.stepId].length})` : 'Label'}
                                               </button>
+                                              {isLabeled && (
+                                                  <button 
+                                                      onClick={() => onLabelSentence?.(item.stepId, -1, false)}
+                                                      className="text-red-500 text-[10px] font-black uppercase tracking-wider hover:text-red-700 transition-colors"
+                                                  >
+                                                      Remove label
+                                                  </button>
+                                              )}
                                           </div>
                                       </>
                                   )}
@@ -1182,7 +1267,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 {groups.map((group) => {
                     const isExpanded = expandedGroup === group.id;
                     const hasMultiple = group.subParts.length > 1;
-                    const isOrangeGroup = (group.id === 'topic' && isCounterPara) || (isBP3 && isCounterPara && group.id === 'evidence');
+                    
+                    const pTitleLower = paragraphTitle.toLowerCase();
+                    const isCounterMode = pTitleLower.includes('counterargument') || (isBP3 && bp3RevisionType === 'counter');
+                    const isOrangeGroup = isCounterMode && (group.id === 'topic' || group.id === 'evidence');
                     
                     if (!hasMultiple) {
                         const mnemonic = getMnemonicForStep(group.id);
@@ -1208,12 +1296,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                             </button>
                             {isExpanded && (
                                 <div className="bg-white p-2 flex flex-col gap-1 animate-fadeIn">
-                                    {group.subParts.map((sub, sIdx) => (
-                                        <button key={sIdx} onClick={() => onRevisionStepSelect?.(sub.index)} className={`w-full text-left p-3 rounded-lg text-slate-600 font-bold ${isOrangeGroup ? 'hover:bg-orange-50 hover:text-orange-800' : 'hover:bg-indigo-50 hover:text-indigo-800'} transition-colors flex items-center justify-between`}>
-                                            <span className={getFontSizeClass(fontSize)}>{sub.label}</span>
-                                            <ChevronDownIcon className="w-4 h-4 -rotate-90 opacity-40" />
-                                        </button>
-                                    ))}
+                                    {group.subParts.map((sub, sIdx) => {
+                                        const step = revisionSteps?.[sub.index];
+                                        const isSubOrange = step?.id.includes('counter');
+                                        return (
+                                            <button key={sIdx} onClick={() => onRevisionStepSelect?.(sub.index)} className={`w-full text-left p-3 rounded-lg font-bold ${isOrangeGroup || isSubOrange ? 'text-orange-700 hover:bg-orange-50 hover:text-orange-800' : 'text-slate-600 hover:bg-indigo-50 hover:text-indigo-800'} transition-colors flex items-center justify-between`}>
+                                                <span className={getFontSizeClass(fontSize)}>{sub.label}</span>
+                                                <ChevronDownIcon className="w-4 h-4 -rotate-90 opacity-40" />
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
@@ -1654,7 +1746,100 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     );
   };
 
+  const renderAnalyzeEvidenceFlow = () => {
+    if (showAnalyzeEvidenceCheck) {
+      return (
+        <div className="space-y-6 animate-fadeIn">
+          <div className="bg-indigo-50 p-6 rounded-2xl border-2 border-indigo-100 shadow-sm transition-all duration-500 scale-105 ring-4 ring-indigo-200">
+            <h3 className="font-black text-indigo-900 mb-2 uppercase tracking-tighter">Wait!</h3>
+            <p className={`text-indigo-800 font-bold leading-relaxed ${getFontSizeClass(fontSize)}`}>Did you write why THIS specific evidence SUPPORTS the CLAIM your essay is making?</p>
+            <p className="text-indigo-600/70 text-xs mt-3 font-bold">(I've highlighted your analysis in the draft area to help you check.)</p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <button 
+                onClick={() => { setShowAnalyzeEvidenceCheck(false); if (isLastStep) onFinish(); else onNextStep(); }} 
+                className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md transform active:scale-95 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+            >
+                Yes
+            </button>
+            <button 
+                onClick={() => { setShowAnalyzeEvidenceCheck(false); setShowAnalyzeEvidenceStarters(true); setTextAtStartersStart(draftText); }} 
+                className={`w-full bg-indigo-50 text-indigo-700 rounded-xl font-bold hover:bg-indigo-100 shadow-sm transform active:scale-95 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+            >
+                No
+            </button>
+          </div>
+        </div>
+      );
+    }
+    
+    if (showAnalyzeEvidenceStarters) {
+      // Index 1, sub-strategy 2 (index 2): show how relates to reason
+      // Index 2, sub-strategy 4 (index 4): draw a conclusion
+      let strategies = step?.analysisStrategies;
+      if (!strategies && revisionSteps) {
+          const anaStep = revisionSteps.find(s => s.stepType === 'analysis' || s.id.includes('analyze'));
+          strategies = anaStep?.analysisStrategies;
+      }
+
+      const relatesToReason = strategies?.[1]?.subStrategies?.[2];
+      const drawConclusion = strategies?.[2]?.subStrategies?.[4];
+      
+      const combinedStems = [
+          ...(relatesToReason?.stems || []),
+          ...(drawConclusion?.stems || [])
+      ];
+
+      const hasMultiple = combinedStems.length > 1;
+      const currentStemObj = combinedStems[currentSuggestionIndex % combinedStems.length];
+
+      return (
+        <div className="space-y-6 animate-fadeIn">
+          <div className="bg-indigo-50 p-6 rounded-2xl border-2 border-indigo-100 shadow-sm">
+             <p className={`text-indigo-800 font-bold leading-relaxed ${getFontSizeClass(fontSize)}`}>Try these sentence starters once you have explained your quote to show the link between the evidence and your claim/reason:</p>
+          </div>
+          <div className="space-y-4">
+             {currentStemObj && (
+                <div className="w-full text-left bg-white p-6 rounded-2xl border-2 border-indigo-100 shadow-sm relative animate-fadeIn">
+                  <button onClick={() => setShowHelpPopup(true)} className="absolute -top-4 -left-4 text-indigo-600 bg-white rounded-full w-10 h-10 flex items-center justify-center border-2 border-indigo-100 shadow-md font-black text-xl z-20">?</button>
+                  <TextAsImage text={currentStemObj.stem} fontSize={fontSize} />
+                </div>
+             )}
+             
+             <div className="flex gap-2">
+                {hasMultiple && (
+                    <button 
+                        onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % combinedStems.length)} 
+                        className={`flex-1 bg-indigo-50 text-indigo-700 rounded-xl font-black border-2 border-indigo-200 transition-all active:scale-95 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+                    >
+                        New Idea
+                    </button>
+                )}
+                <button 
+                    onClick={() => { setShowAnalyzeEvidenceStarters(false); setShowAnalyzeEvidenceCheck(true); }} 
+                    className={`flex-1 bg-white border-2 border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-all active:scale-95 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+                >
+                    Back
+                </button>
+             </div>
+          </div>
+          <button 
+            onClick={handleNextClick} 
+            className={`w-full bg-indigo-600 text-white p-5 rounded-2xl font-black shadow-xl shadow-indigo-100 hover:bg-indigo-700 transform transition-all active:scale-95 ${getFontSizeClass(fontSize)}`}
+          >
+            I've added analysis, next!
+          </button>
+        </div>
+      );
+    }
+    return null;
+  };
+
   const renderStepContent = () => {
+    const analyzeEvidenceUI = renderAnalyzeEvidenceFlow();
+    if (analyzeEvidenceUI) return analyzeEvidenceUI;
+
     if (!step && isRevisionMode) {
         if (isStructurePhase) return renderStructureCheck();
         return renderRevisionMenu();
@@ -1722,7 +1907,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-white rounded-lg shadow-sm border border-slate-200 relative overflow-hidden">
+    <div className="flex flex-col h-full bg-white rounded-lg shadow-sm border border-slate-200 relative z-20">
       <div className="flex-shrink-0 p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
          <h2 className={`font-black text-slate-800 pr-2 ${getTitleSizeClass(fontSize)}`}>{step?.title || (bp3RevisionType === 'reason' ? "Third Reason Paragraph" : (bp3RevisionType === 'counter' ? "Counterargument Paragraph" : paragraphTitle))}</h2>
          {isRevisionMode && hasCompletedPreRevisionChecks && (
@@ -1748,9 +1933,29 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       </div>
       <div className="flex-shrink-0 p-4 border-t border-slate-200 bg-slate-50 flex justify-between items-center gap-2">
           <button onClick={handleBackAction} className={`text-slate-500 font-bold px-4 py-2 rounded hover:bg-slate-200 ${getFontSizeClass(fontSize)}`}>Back</button>
-          {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && (
-              <button onClick={handleNextClick} className={`bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold shadow-md hover:brightness-110 ${getFontSizeClass(fontSize)}`}>{isLastStep ? 'Finish & Save' : 'Next'}</button>
-          )}
+          
+          <div className="relative">
+            {showPunctuationMessage && (
+                <div className="absolute bottom-full right-0 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
+                    <div className="text-xs font-black mb-1 uppercase tracking-widest">End punctuation needed: . ! ?</div>
+                    <div className="flex justify-center gap-4 text-2xl font-bold">
+                        <span>.</span>
+                        <span>!</span>
+                        <span>?</span>
+                    </div>
+                    <div className="absolute top-full right-6 border-[12px] border-transparent border-t-amber-500" />
+                </div>
+            )}
+            {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && (
+              <button 
+                onClick={handleNextClick} 
+                className={`px-6 py-3 rounded-lg font-bold shadow-md transition-all ${showPunctuationMessage ? 'bg-amber-500 text-white animate-pulse ring-4 ring-amber-200' : 'bg-indigo-600 text-white hover:brightness-110'} ${getFontSizeClass(fontSize)}`}
+              >
+                {isLastStep ? 'Finish & Save' : 'Next'}
+              </button>
+            )}
+          </div>
+
           {isRevisionMode && step && !writingForced && (
               <div className="flex gap-2">
                    <button onClick={() => { stopSpeech(); onBackToRevisionMenu?.(); }} className={`bg-white border-2 border-indigo-100 text-indigo-600 px-4 py-3 rounded-lg font-black shadow-sm ${getFontSizeClass(fontSize)}`}>Go to Menu</button>

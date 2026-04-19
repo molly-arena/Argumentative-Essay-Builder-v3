@@ -379,10 +379,10 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   const isEndingPart = currentPartId.includes('conclusion') || currentPartId.includes('zinger') || currentPartId.includes('restate') || currentPartId.includes('bang');
                   
                   // Topic sentence is orange only in counterargument paragraphs
-                  const isCounterPara = currentParagraphType === 'body3' ? bp3RevisionType === 'counter' : (currentParagraphType === 'body1' || currentParagraphType === 'body2' ? bodyParaRevisionType === 'mixed' : false);
+                  const isCounterPara = currentParagraphType === 'body3' && bp3RevisionType === 'counter';
                   const isThesis = currentPartId === 'thesis';
                   const isTopicSentence = currentPartId === 'topic_sentence';
-                  const isOrangePart = ((isTopicSentence && isCounterPara) || (currentPartId.includes('counter') && !currentPartId.includes('rebuttal'))) && !isEndingPart;
+                  const isOrangePart = (isTopicSentence && isCounterPara) || currentPartId.includes('evidence_counter');
                   
                   const partColor = isOrangePart ? 'border-orange-500' : 'border-indigo-600';
                   const partBg = isOrangePart ? 'bg-orange-50' : 'bg-indigo-50';

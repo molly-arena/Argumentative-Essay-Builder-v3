@@ -78,6 +78,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
       let t = text;
       // Normalize various formats to a consistent placeholder_ prefix
       t = t.replace(/(_{2,}\s*)\(?(topic|claim|reasons?|thesis)\)?/gi, "placeholder_$2");
+      t = t.replace(/\(placeholder_([^\)]+)\)/gi, "placeholder_$1");
       t = t.replace(/\((topic|claim|reasons?|thesis)\)/gi, "placeholder_$1");
       
       // Ensure multi-word glossary terms are connected by ~ to prevent splitting
@@ -192,7 +193,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
   };
 
   const renderContent = (content: string) => {
-    const parts = content.split(/(\[grid\].*?\[\/grid\]|\[item\].*?\[\/item\]|\[bold\].*?\[\/bold\]|\[italic\].*?\[\/italic\]|\[color:(?:blue|green|red)\].*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9~]+|[a-zA-Z0-9'-~%]+)/is); 
+    const parts = content.split(/(\[grid\].*?\[\/grid\]|\[item\].*?\[\/item\]|\[bold\].*?\[\/bold\]|\[italic\].*?\[\/italic\]|\[color:(?:blue|green|red)\].*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9\s~._]+|[a-zA-Z0-9'-~%]+)/is); 
     let firstWordFound = false;
     
     return parts.map((part, index) => {
@@ -293,10 +294,10 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
         // INTERACTIVITY DISABLED inside popups to prevent height issues
         const shouldInteractive = !isNested && !!definition && (!essayComps.includes(lower) || isPlaceholder || descriptivePlaceholders.includes(lower));
 
-        if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) { 
+        if ((shouldInteractive || descriptivePlaceholders.includes(lower)) && /^[a-zA-Z0-9]/.test(displayWord)) { 
              const isActive = activeWordIndex === index;
-             // ONLY pulse and italicize if it was explicitly marked as a placeholder in the source text
-             const isStyleablePlaceholder = isPlaceholder;
+             // ONLY pulse and italicize if it was explicitly marked as a placeholder OR it's a known descriptive placeholder
+             const isStyleablePlaceholder = isPlaceholder || descriptivePlaceholders.includes(lower);
              
              return (
                  <span key={index} className="relative inline-block">
