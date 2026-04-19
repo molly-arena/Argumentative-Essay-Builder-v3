@@ -1937,7 +1937,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           <div className="relative">
             {showPunctuationMessage && (
                 <div className="absolute bottom-full right-0 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
-                    <div className="text-xs font-black mb-1 uppercase tracking-widest">End punctuation needed: . ! ?</div>
+                    <div className="text-xs font-black mb-1 uppercase tracking-widest">End punctuation needed</div>
                     <div className="flex justify-center gap-4 text-2xl font-bold">
                         <span>.</span>
                         <span>!</span>
