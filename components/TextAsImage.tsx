@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 import { SpeakerWaveIcon } from './icons';
-import { glossary } from '../services/contentService';
+import { glossary, placeholderGlossary } from '../services/contentService';
 import { ExamplePair } from '../types';
 
 interface TextAsImageProps {
@@ -28,7 +28,7 @@ const SmartPopup: React.FC<{
             const rect = ref.current.getBoundingClientRect();
             const viewportWidth = window.innerWidth;
             const viewportHeight = window.innerHeight;
-            const margin = 16;
+            const margin = 12;
             
             // Horizontal adjustment to keep it in viewport
             let delta = 0;
@@ -37,16 +37,27 @@ const SmartPopup: React.FC<{
             if (delta !== 0) setAdjustX(delta);
             
             // Vertical flip logic: If top is cut off by viewport OR trigger is in the upper half of screen
+            // We use a more aggressive flip for taller popups
             const triggerRect = ref.current.parentElement?.getBoundingClientRect();
-            if (rect.top < margin || (triggerRect && triggerRect.top < viewportHeight / 2.5)) {
-                setIsFlipped(true);
+            if (triggerRect) {
+                // If the popup is above (default) and hits top, flip down.
+                // We calculate if there's enough space above.
+                const spaceAbove = triggerRect.top;
+                const popupHeight = rect.height;
+                
+                if (spaceAbove < popupHeight + margin || rect.top < margin) {
+                    setIsFlipped(true);
+                }
             }
         }
-    }, []); 
+    }, [children]); 
 
     const getContainerClass = () => {
-        if (!isFlipped) return className;
-        return className.replace('bottom-full', 'top-full').replace('mb-2', 'mt-2').replace('mb-1', 'mt-1');
+        let base = className;
+        if (isFlipped) {
+            base = base.replace('bottom-full', 'top-full').replace('mb-2', 'mt-2').replace('mb-1', 'mt-1');
+        }
+        return base;
     };
 
     const getArrowClass = () => {
@@ -57,16 +68,30 @@ const SmartPopup: React.FC<{
     return (
         <div 
             ref={ref} 
-            className={`${getContainerClass()} max-h-[45vh] overflow-y-auto`} 
-            style={{ transform: `translateX(calc(-50% + ${adjustX}px))` }}
+            className={getContainerClass()} 
+            style={{ 
+                transform: `translateX(calc(-50% + ${adjustX}px))`,
+                padding: 0,
+                overflow: 'visible',
+                display: 'flex',
+                flexDirection: 'column',
+                maxHeight: 'none' // We set maxHeight on the inner div
+            }}
             onMouseLeave={onMouseLeave}
+            onClick={(e) => e.stopPropagation()}
         >
-            {children}
+            <div 
+                className="overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-transparent" 
+                style={{ maxHeight: 'calc(min(70vh, 500px))' }}
+            >
+                {children}
+            </div>
             <div 
                 className={getArrowClass()}
                 style={{ 
                     left: '50%',
-                    transform: `translateX(calc(-50% - ${adjustX}px))` 
+                    transform: `translateX(calc(-50% - ${adjustX}px))`,
+                    zIndex: 10
                 }}
             />
         </div>
@@ -75,14 +100,11 @@ const SmartPopup: React.FC<{
 
 const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon = false, fontSize = 'base', isNested = false, hideReference = false }) => {
   const processedText = useMemo(() => {
+      if (!text) return "";
       let t = text;
-      // Normalize various formats to a consistent placeholder_ prefix
-      t = t.replace(/(_{2,}\s*)\(?(topic|claim|reasons?|thesis)\)?/gi, "placeholder_$2");
-      t = t.replace(/\(placeholder_([^\)]+)\)/gi, "placeholder_$1");
-      t = t.replace(/\((topic|claim|reasons?|thesis)\)/gi, "placeholder_$1");
       
       // Ensure multi-word glossary terms are connected by ~ to prevent splitting
-      const phraseKeys = Object.keys(glossary).filter(k => k.includes(' '));
+      const phraseKeys = [...Object.keys(glossary), ...Object.keys(placeholderGlossary)].filter(k => k.includes(' '));
       phraseKeys.sort((a, b) => b.length - a.length);
       phraseKeys.forEach(phrase => {
           const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -104,6 +126,19 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
     });
     return unsubscribe;
   }, []);
+
+  // Close popups on click outside
+  useEffect(() => {
+    if (activeWordIndex === null && activePickOneIndex === null) return;
+
+    const handleWindowClick = () => {
+      setActiveWordIndex(null);
+      setActivePickOneIndex(null);
+    };
+
+    window.addEventListener('click', handleWindowClick);
+    return () => window.removeEventListener('click', handleWindowClick);
+  }, [activeWordIndex, activePickOneIndex]);
 
   // Check if main text or part of it is playing
   const isPlaying = useMemo(() => {
@@ -157,7 +192,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
       const useGrid = options.length > 4;
       return (
          <SmartPopup 
-            className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${useGrid ? 'w-80 sm:w-96' : 'w-64'} bg-white border border-slate-200 text-slate-800 text-sm p-4 rounded-lg shadow-xl z-50 animate-fadeIn pointer-events-auto text-left`}
+            className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${useGrid ? 'w-80 sm:w-96' : 'w-64'} bg-white border border-slate-200 text-slate-800 text-base p-4 rounded-lg shadow-xl z-[9999] animate-fadeIn pointer-events-auto text-left`}
             arrowClassName="absolute top-full border-4 border-transparent border-t-white drop-shadow-sm"
             onMouseLeave={() => setActivePickOneIndex(null)}
          >
@@ -193,41 +228,59 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
   };
 
   const renderContent = (content: string) => {
-    const parts = content.split(/(\[grid\].*?\[\/grid\]|\[item\].*?\[\/item\]|\[bold\].*?\[\/bold\]|\[italic\].*?\[\/italic\]|\[color:(?:blue|green|red)\].*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9\s~._]+|[a-zA-Z0-9'-~%]+)/is); 
+    // Standardized token matching for all tags and special patterns
+    const parts = content.split(/(\[grid\][\s\S]*?\[\/grid\]|\[item\][\s\S]*?\[\/item\]|\[bold\][\s\S]*?\[\/bold\]|\[b\][\s\S]*?\[\/b\]|\[italic\][\s\S]*?\[\/italic\]|\[i\][\s\S]*?\[\/i\]|\[list\][\s\S]*?\[\/list\]|\[ul\][\s\S]*?\[\/ul\]|\[li\][\s\S]*?\[\/li\]|\[color:(?:blue|green|red)\][\s\S]*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9~._]+|[a-zA-Z0-9'~%-]+)/i); 
     let firstWordFound = false;
     
     return parts.map((part, index) => {
         if (!part) return null;
 
         // Structured Grid Tag
-        if (part.startsWith('[grid]') && part.endsWith('[/grid]')) {
-            const inner = part.slice(6, -7);
-            return <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">{renderContent(inner)}</div>;
+        let match = part.match(/^\[grid\]([\s\S]*)\[\/grid\]$/i);
+        if (match) {
+            return <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">{renderContent(match[1])}</div>;
         }
 
         // Structured Item Tag
-        if (part.startsWith('[item]') && part.endsWith('[/item]')) {
-            const inner = part.slice(6, -7);
-            return <div key={index} className="bg-white/10 p-2 rounded border border-white/20 text-xs font-bold text-slate-100 lowercase">{renderContent(inner)}</div>;
+        match = part.match(/^\[item\]([\s\S]*)\[\/item\]$/i);
+        if (match) {
+            return <div key={index} className="bg-white/10 p-2 rounded border border-white/20 text-xs font-bold text-slate-100 lowercase">{renderContent(match[1])}</div>;
+        }
+
+        // Structured List Tag
+        match = part.match(/^\[(list|ul)\]([\s\S]*)\[\/(list|ul)\]$/i);
+        if (match) {
+            return <div key={index} className="flex flex-col gap-2.5 mt-3 mb-1">{renderContent(match[2])}</div>;
+        }
+
+        // Structured List Item Tag
+        match = part.match(/^\[li\]([\s\S]*)\[\/li\]$/i);
+        if (match) {
+            return (
+                <div key={index} className="flex items-start gap-2 text-[15px] leading-snug">
+                    <span className="text-indigo-400 mt-1 select-none font-black text-lg">•</span>
+                    <div className="flex-1 text-left">{renderContent(match[1])}</div>
+                </div>
+            );
         }
 
         // Custom Bold Tag
-        if (part.startsWith('[bold]') && part.endsWith('[/bold]')) {
-            const inner = part.slice(6, -7);
-            return <b key={index} className={isNested ? "font-black text-white" : "font-black text-indigo-950"}>{renderContent(inner)}</b>;
+        match = part.match(/^\[(bold|b)\]([\s\S]*)\[\/(bold|b)\]$/i);
+        if (match) {
+            return <b key={index} className={isNested ? "font-black text-white" : "font-black text-indigo-950"}>{renderContent(match[2])}</b>;
         }
 
         // Custom Italic Tag
-        if (part.startsWith('[italic]') && part.endsWith('[/italic]')) {
-            const inner = part.slice(8, -9);
-            return <i key={index} className="italic">{renderContent(inner)}</i>;
+        match = part.match(/^\[(italic|i)\]([\s\S]*)\[\/(italic|i)\]$/i);
+        if (match) {
+            return <i key={index} className="italic">{renderContent(match[2])}</i>;
         }
 
         // Custom Color Tag
-        const colorMatch = part.match(/^\[color:(blue|green|red)\](.*?)\[\/color\]$/i);
-        if (colorMatch) {
-            const color = colorMatch[1].toLowerCase();
-            const inner = colorMatch[2];
+        match = part.match(/^\[color:(blue|green|red)\]([\s\S]*?)\[\/color\]$/i);
+        if (match) {
+            const color = match[1].toLowerCase();
+            const inner = match[2];
             let colorClass = color === 'blue' ? 'text-blue-600' : color === 'green' ? 'text-green-600' : 'text-red-600';
             if (isNested) {
                 colorClass = color === 'blue' ? 'text-blue-300' : color === 'green' ? 'text-green-300' : 'text-red-300';
@@ -270,9 +323,9 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
             );
         }
 
-        let isPlaceholder = false;
         let displayWord = part.replace(/~/g, ' ');
-        
+        let isPlaceholder = false;
+
         if (part.toLowerCase().startsWith('placeholder_')) {
             isPlaceholder = true;
             displayWord = part.substring(12).replace(/~/g, ' ');
@@ -286,33 +339,34 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
 
         let lower = displayWord.toLowerCase().replace(/[^a-z0-9\s]/g, '');
         if (lower === 'reasons') lower = 'reason';
-        const definition = glossary[lower];
-
-        const essayComps = ['topic', 'claim', 'reason', 'thesis', 'someone', 'word', 'number'];
-        const descriptivePlaceholders = ['idea', 'detail', 'similar idea', 'flaw', 'restate key point from quote'];
+        if (lower === 'claims') lower = 'claim';
+        if (lower === 'topics') lower = 'topic';
         
-        // INTERACTIVITY DISABLED inside popups to prevent height issues
-        const shouldInteractive = !isNested && !!definition && (!essayComps.includes(lower) || isPlaceholder || descriptivePlaceholders.includes(lower));
+        const definition = isPlaceholder ? placeholderGlossary[lower] : glossary[lower];
 
-        if ((shouldInteractive || descriptivePlaceholders.includes(lower)) && /^[a-zA-Z0-9]/.test(displayWord)) { 
+        const isStyleablePlaceholder = isPlaceholder;
+
+        // INTERACTIVITY DISABLED inside popups to prevent height issues
+        // Ensure styleable placeholders are ALWAYS interactive/button-ized even if no definition (though most have them)
+        const shouldInteractive = !isNested && (!!definition || isPlaceholder);
+
+        if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) { 
              const isActive = activeWordIndex === index;
-             // ONLY pulse and italicize if it was explicitly marked as a placeholder OR it's a known descriptive placeholder
-             const isStyleablePlaceholder = isPlaceholder || descriptivePlaceholders.includes(lower);
              
              return (
                  <span key={index} className="relative inline-block">
                      <button
                         type="button"
                         onClick={(e) => toggleDefinition(index, e)}
-                        className={`mx-0.5 px-0.5 rounded font-semibold transition-colors border-b-2 ${isStyleablePlaceholder ? 'animate-pulse' : ''} ${isActive ? `bg-indigo-100 text-indigo-800 border-indigo-500` : `text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400`} ${isStyleablePlaceholder ? 'italic' : ''}`}
+                        className={`mx-0.5 px-0.5 rounded transition-colors border-b-2 ${isStyleablePlaceholder ? 'animate-pulse font-black italic' : 'font-semibold'} ${isActive ? `bg-indigo-100 text-indigo-800 border-indigo-500` : `text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400`}`}
                         aria-label={`Define ${displayWord}`}
-                        title="Click for definition"
+                        title={definition ? "Click for definition" : undefined}
                      >
                         {displayWord}
                      </button>
-                     {isActive && (
+                     {isActive && definition && (
                          <SmartPopup
-                             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${lower === 'evidence type' ? 'w-[calc(100vw-48px)] max-w-lg' : 'w-64'} bg-slate-800 text-white text-sm p-4 rounded-lg shadow-2xl z-[100] animate-fadeIn pointer-events-auto text-center`}
+                             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${lower === 'evidence type' || lower.startsWith('name strengths of') ? 'w-[calc(100vw-48px)] max-w-lg' : 'w-64'} bg-slate-800 text-white text-base p-4 rounded-lg shadow-2xl z-[9999] animate-fadeIn pointer-events-auto text-center`}
                              arrowClassName="absolute top-full border-4 border-transparent border-t-slate-800"
                              onMouseLeave={() => setActiveWordIndex(null)}
                          >

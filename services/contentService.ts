@@ -38,11 +38,11 @@ const pairWithQuote3 = (usage: string): ExamplePair => ({
 
 const analysisStrategies: AnalysisStrategy[] = [
   {
-    purpose: "Could you define or explain something about the evidence? Then CLARIFY.",
+    purpose: "CLARIFY (define or explain something about the evidence)",
     description: "Make clear what something means in the quote.",
     subStrategies: [
       {
-        name: "explain a process (the steps or parts of doing something that was mentioned in the quote or that helps to understand the quote)",
+        name: "explain a process",
         description: "",
         stems: [
           { stem: "placeholder_topic involves the following steps: ____.", example: pairWithQuote("Measuring a country's GDP involves the following steps: totaling the value of all goods and services produced.") },
@@ -51,7 +51,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         ]
       },
       {
-        name: "provide context (background information) for something in the quote",
+        name: "provide context for something in the quote",
         description: "",
         stems: [
           { stem: "To understand the importance of this, it is necessary to note that _____.", example: pairWithQuote("To understand the importance of this, it is necessary to note that a higher GDP usually means a country has better schools and hospitals.") },
@@ -70,7 +70,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         ]
       },
       {
-        name: "provide an analogy (compare something in the quote to something else)",
+        name: "provide an analogy",
         description: "",
         stems: [
           { stem: "placeholder_detail would be like ___, because ___.", example: pairWithQuote("A high salary without any free time would be like owning a car with no gasoline, because you have something valuable but can't use it to go anywhere.") },
@@ -94,7 +94,7 @@ const analysisStrategies: AnalysisStrategy[] = [
     ]
   },
   {
-    purpose: "Could you tie the evidence to something else, like other evidence, your reason, or your claim? Then CONNECT.",
+    purpose: "CONNECT (tie the evidence to something else, like other evidence, your reason, or your claim)",
     description: "Connect the quote to another quote, to your reason, and/or to your claim.",
     subStrategies: [
       {
@@ -122,19 +122,19 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "show how the evidence relates to the reason your paragraph is discussing",
         description: "",
         stems: [
-          { stem: "Evidently, placeholder_reason is true due to ____ placeholder_restate_key_point_from_quote.", example: pairWithQuote("Evidently, money buys happiness is true due to the way it provides for a better life (income ensures we can afford safety and health.).") },
-          { stem: "Is it clear now why placeholder_reason? placeholder_restate_key_point_from_quote.", example: pairWithQuote("Is it clear now why money is helpful? It gives people the chance to make positive memories.") },
+          { stem: "Evidently, placeholder_reason is true due to ____ placeholder_restate~key~point~from_quote.", example: pairWithQuote("Evidently, money buys happiness is true due to the way it provides for a better life (income ensures we can afford safety and health.).") },
+          { stem: "Is it clear now why placeholder_reason? placeholder_restate~key~point~from~quote.", example: pairWithQuote("Is it clear now why money is helpful? It gives people the chance to make positive memories.") },
           { stem: "Because of this, we can see that placeholder_reason must be taken seriously.", example: pairWithQuote("Because of this, we can see that the argument for experiences must be taken seriously.") }
         ]
       }
     ]
   },
   {
-    purpose: "Could you share your opinion or feelings about the evidence? Then COMMENT.",
+    purpose: "COMMENT (share your opinion or feelings about the evidence)",
     description: "Give your opinion/review of some part of the quote—say a feeling it should create, etc.",
     subStrategies: [
       {
-        name: "point out strengths (and possibly weaknesses) of the source: who said/wrote this?",
+        name: "point out strengths and weaknesses of the source",
         description: "",
         stems: [
           { stem: "Because the writer, placeholder_someone, has deep knowledge about ___, this idea that placeholder_idea~from~quote is especially convincing.", example: pairWithQuote("Because the writer has deep knowledge about GDP, this idea that satisfaction rises with wealth is especially convincing.") },
@@ -144,7 +144,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         ]
       },
       {
-        name: "point out strengths (and possibly weaknesses) of the type of evidence",
+        name: "point out strengths and weaknesses of the type of evidence",
         description: "",
         isEvidenceTypePicker: true,
         stems: [] 
@@ -212,7 +212,7 @@ const rebuttalSuggestions = [
         { stem: "While this position is popular, it is not supported by facts such as ___.", example: pairWithCounter("While this position is popular, it is not supported by facts such as the rise in life satisfaction seen in Text 1.") },
         { stem: "At first glance, this view seems convincing, but ___.", example: pairWithCounter("At first glance, this view seems convincing, but it ignores the fact that being poor causes much more stress than being 'stereotyped.'") },
         { stem: "Placeholder_idea~from~quote is simply not the case, because ___.", example: pairWithCounter("The idea that happiness stops at $75,000 is simply not the case, because newer research in Text 1 shows that life ratings keep going up.") },
-        { stem: "If that idea feels placeholder_pick~a_flaw, that is because _____.", example: pairWithCounter("If that idea feels weak, that is because it only focuses on a small group of people instead of the whole world.") }
+        { stem: "If that idea feels placeholder_flaw, that is because _____.", example: pairWithCounter("If that idea feels weak, that is because it only focuses on a small group of people instead of the whole world.") }
     ]},
     { purpose: "Partly wrong / missing something", stems: [
         { stem: "What placeholder_someone's argument overlooks is that ___.", example: pairWithCounter("What the other side's argument overlooks is that money can be used to buy travel, which creates memories.") },
@@ -632,7 +632,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
           { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead.", example: pairWithThesis("So the next time you think about a high-paying job, remember to value your free time instead.") }, 
           { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea.", example: pairWithThesis("It is time for our community to take GDP growth seriously so that all may enjoy a high quality of life.") }, 
           { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___.", example: pairWithThesis("Future happiness absolutely depends on this choice; after all, you only have one life to live.") }, 
-          { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~topic, because ___.", example: pairWithThesis("This is not an isolated debate. It is inextricably linked to conversations about the global economy, because wealth determines opportunities.") }
+          { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~idea, because ___.", example: pairWithThesis("This is not an isolated debate. It is inextricably linked to conversations about the global economy, because wealth determines opportunities.") }
       ] }] },
       ...checkingSequence
     ],
@@ -648,16 +648,49 @@ export const flowCheckQuestions = [
   { question: "Does the yellow sentence show a sequence in time?", transitions: ["First,", "Next,", "Then,", "Finally,", "Afterwards,", "Meanwhile,"] }
 ];
 
-export const glossary: Record<string, string> = {
+export const placeholderGlossary: Record<string, string> = {
     "topic": "Replace with the general subject of the essay (e.g., 'school uniforms' or 'climate change').",
     "claim": "Replace with your opinion that you are trying to prove (e.g., 'schools should require uniforms' or 'AI cannot solve climate change').",
     "counterclaim": "Replace with the other side's opinion (e.g., if your side is 'schools should require uniforms,' the counterclaim is 'schools should not require uniforms.')",
-    "thesis": "a sentence or two that states your claim and main reasons",
     "thesis statement": "Replace with a sentence or two that states your side and the reasons you'll focus on.",
     "reason": "Replace with a reason your claim is true. A reason is a main point that is based on more than 1 piece of evidence.",
+    "counterargument": "Replace with an argument that disagrees with your claim (what the other side says).",
+    "flaw": "Replace with a mistake, weak spot, or problem that you noticed in the counterargument.",
+    "other idea": "Replace with an idea from an earlier quote.",
+    "idea from quote": "Replace with an idea from the quote.",
+    "other detail": "Replace with an idea, fact, or statement in an earlier quote.",
+    "detail": "Replace with an idea, fact, or statement in the quote.",
+    "similar idea": "Replace with a similar idea from this quote you just added.",
+    "number": "Replace with a number.",
+    "word": "Replace with a word from the quote.",
+    "consequence or result": "Replace with something that happens BECAUSE of the quoted detail. What did/can it cause or lead to?",
+    "why it matters": "Replace with an explanation of why this is a big deal.",
+    "group of people": "Replace with a specific group of people (for example, children, veterans, the middle class).",
+    "evidence type": "Replace with the type of evidence:\n\n[grid][item]• studies[/item][item]• statistics[/item][item]• history[/item][item]• public opinion[/item][item]• polls[/item][item]• photographs[/item][item]• expert testimony[/item][item]• anecdote[/item][item]• prediction[/item][item]• hypothetical situation[/item][/grid]",
+    "restate the question": "Replace with the essay question you were given. If you want, change words to make it interesting or make it fit the sentence.", 
+    "did something": "Replace with an action related to your topic. Examples: became more fair, ended the cycle of ___, took ___ seriously, stopped ___ing, focused on ___ ",
+    "big important idea": "Replace with a big idea that matters to most people, like the environment, education, health, justice, safety, the future, the economy, social relationships, freedom, equality, etc.",
+    "suggested action": "Replace with something you believe should be done. (For example, start something, end something, change something, say yes or no to something, focus on something.)",
+    "emotion being caused": "Pick one: worrying, upsetting, frustrating, inspiring, comforting, scary, annoying, convincing, unconvincing, etc.",
+    "emotion": "Pick one: happy, sad, angry, worried, uncomfortable, confident, convinced, doubtful, etc.",
+    "restate key point from quote": "Replace this with the main idea of the quote you just used, but in your own words.",
+    "name strengths of research": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]researchers try to control variables to be sure what thing causes the result[/li][li]a study can be double-checked by doing it again (reproducing it)[/li][li]researchers share their data publicly[/li][li]research predicts how things are in general or average, not just how one example is[/li][li]it is not opinion-based[/li][li]studies may be 'peer reviewed,' meaning other scientists gave feedback and approved it[/li][/list]",
+    "name strengths of statistics": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they summarize large amounts of data into simple numbers[/li][li]they help us see trends or patterns over time[/li][li]they make it easy to compare different groups of people or situations[/li][li]they can prove how common or rare something actually is[/li][/list]",
+    "name strengths of facts": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they are definitely true and cannot be argued with[/li][li]they provide a solid foundation for an argument[/li][li]they are not based on anyone's bias or feelings[/li][li]they can be verified by anyone who checks the records[/li][/list]",
+    "name strengths of experts": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]the person has spent years studying this exact topic[/li][li]they have likely seen many different examples of this situation[/li][li]they know about the latest research and developments in the field[/li][li]they are considered highly trustworthy by other professionals[/li][/list]",
+    "name strengths of history": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they show us what has actually happened in the past, not just what might happen[/li][li]they help us learn from previous mistakes or successes[/li][li]they provide a long-term view of how things change over time[/li][li]they are based on documented evidence from that time period[/li][/list]",
+    "name strengths of anecdote": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]it shows the real human impact of an issue on one person or family[/li][li]it is emotionally powerful and easy for readers to relate to[/li][li]it can provide a detailed, 'inside' look at a situation[/li][li]it helps put a human face on abstract numbers or facts[/li][/list]",
+    "name strengths of opinion": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]it shows what the majority of people in a community actually want or believe[/li][li]it is vital for making fair decisions in a democracy[/li][li]it reflects the current 'vibe' or mood of society on an issue[/li][li]it helps leaders understand how people will react to a new policy[/li][/list]",
+    "name strengths of photos": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]it provides a visual 'proof' that is hard to deny[/li][li]it captures a specific moment in time exactly as it was[/li][li]it can reveal details that might be missed in a written description[/li][li]it makes the evidence feel more real and 'present' to the reader[/li][/list]",
+    "name strengths of predictions": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they help us plan for what is likely to happen next[/li][li]they are based on current trends and logical patterns[/li][li]they allow us to try to prevent problems before they occur[/li][li]they show that the author is thinking about the long-term impact[/li][/list]",
+    "name strengths of hypothetical": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they help us think through 'what if' scenarios to test our ideas[/li][li]they can make complex arguments easier to understand by using a simple story[/li][li]they force the reader to consider the logical consequences of their beliefs[/li][li]they allow us to explore ideas that might be hard to find real examples for yet[/li][/list]",
+    "someone": "Replace with the author of a text or the speaker of the quote you chose.",
+    "thesis": "Replace with a sentence or two that states your side and the reasons you'll focus on."
+};
+
+export const glossary: Record<string, string> = {
     "evidence": "facts, quotes, or details from a text that support your reason",
     "analysis": "your explanation of how the evidence supports your reason",
-    "counterargument": "Replace with an argument that disagrees with your claim (what the other side says).",
     "rebuttal": "your response to the counterargument, explaining why it is wrong or weak",
     "transition": "a word or phrase that connects ideas smoothly",
     "controversy": "a public disagreement or heated discussion",
@@ -673,15 +706,8 @@ export const glossary: Record<string, string> = {
     "acronym": "a shortened version of a phrase that uses the first letter of each word, like NYC (New York City), DOE (Department of Education), etc.",
     "accuracy": "truth; correctness",
     "sprung up": "appeared or developed suddenly",
-    "someone": "the author of a text or the speaker of the quote you chose",
     "advocates": "publicly recommends or supports",
     "plausible": "likely or probably true, but not definitely true",
-    "flaw": "a mistake, weak spot, or problem in an argument",
-    "other idea": "Replace with an idea from an earlier quote.",
-    "idea from quote": "Replace with an idea from the quote.",
-    "other detail": "Replace with an idea, fact, or statement in an earlier quote.",
-    "detail": "Replace with an idea, fact, or statement in the quote.",
-    "similar idea": "Replace with a similar idea from this quote you just added.",
     "relevant": "appropriate or connected to the topic",
     "compelling": "convincing or powerful",
     "instance": "example, or a time something happened",
@@ -691,13 +717,8 @@ export const glossary: Record<string, string> = {
     "evident": "plain or obvious; clearly seen or understood",
     "apparent": "clear, easy to see",
     "signifies": "means",
-     "number": "Replace with a number.",
-     "word": "Replace with a word from the quote.",
      "evidently": "clearly, obviously",
-     "consequence or result": "Replace with something that happens BECAUSE of the quoted detail. What did/can it cause or lead to?",
      "implicitly": "suggested but not directly stated",
-     "why it matters": "Replace with an explanation of why this is a big deal.",
-     "group of people": "Replace with a specific group of people (for example, children, veterans, the middle class).",
     "appreciated": "understood, seen for how important it is", 
     "previously": "before, earlier",
     "plainly": "clearly, obviously",
@@ -727,13 +748,11 @@ export const glossary: Record<string, string> = {
     "indicate": "show",
     "citation": "statement of where evidence came from. Check these examples: The author of Text 2 declares, 'Quote' (line 50). For example, 'Quote' (Text 2, line 50).",
     "rests on": "is based on",
-    "evidence type": "Replace with the type of evidence:\n\n[grid][item]• studies[/item][item]• statistics[/item][item]• history[/item][item]• public opinion[/item][item]• polls[/item][item]• photographs[/item][item]• expert testimony[/item][item]• anecdote[/item][item]• prediction[/item][item]• hypothetical situation[/item][/grid]",
     "expert testimony": "Information from a professional with special knowledge, like a doctor explaining an illness or a lawyer explaining a law.",
     "anecdote": "A personal story or example that might only be true for one person or a small group.",
     "hypothetical situation": "An imagined situation used to show what might happen in the future or in a different world.",
     "in the final analysis": "in the end, after thinking through everything",
     "ultimately": "finally, in the end",
-    "restate the question": "Replace with the essay question you were given. If you want, change words to make it interesting or make it fit the sentence.", 
     "valid": "true",
     "swayed": "convinced",
     "confirmation": "proof that something is true",
@@ -741,12 +760,14 @@ export const glossary: Record<string, string> = {
     "anecdotal": "based on one person or a few people's experiences, and possibly not true for all people",
     "credible": "trustworthy, believable",
     "in contrast to": "different from, not like",
-    "did something": "Replace with an action related to your topic. Examples: became more fair, ended the cycle of ___, took ___ seriously, stopped ___ing, focused on ___ ",
     "ellipsis": "the official name for what we often call 'dot, dot, dot': ...",
     "valuable": "helpful, important",
-    "big important idea": "Replace with a big idea that matters to most people, like the environment, education, health, justice, safety, the future, the economy, social relationships, or equality.",
-    "suggested action": "Replace with something you believe should be done. (For example, start something, end something, change something, say yes or no to something, focus on something.)",
-    "emotion being caused": "Pick one: worrying, upsetting, frustrating, inspiring, comforting, scary, annoying, convincing, unconvincing, etc.",
-    "emotion": "Pick one: happy, sad, angry, worried, uncomfortable, confident, convinced, doubtful, etc.",
-    "restate key point from quote": "Replace this with the main idea of the quote you just used, but in your own words."
+    "clarify": "define or explain something about the evidence",
+    "context": "background information",
+    "process": "the steps or parts of doing something",
+    "analogy": "something that compares one thing to another",
+    "connect": "tie the evidence to something else, like other evidence, your reason, or your claim",
+    "comment": "share your opinion or feelings about the evidence",
+    "strengths": "good parts of something",
+    "weaknesses": "mistakes, weak spots, or problems in an argument"
 };

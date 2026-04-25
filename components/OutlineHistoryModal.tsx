@@ -1,7 +1,8 @@
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { OutlineDraft } from '../types';
-import { speak } from '../services/speechService';
+import { speak, stopSpeech, subscribe } from '../services/speechService';
+import { SpeakerWaveIcon } from './icons';
 
 interface OutlineHistoryModalProps {
     isOpen: boolean;
@@ -11,23 +12,43 @@ interface OutlineHistoryModalProps {
 }
 
 const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClose, outlines, autoAudio }) => {
+    const [isPlaying, setIsPlaying] = useState(false);
+
     useEffect(() => {
         if (isOpen && autoAudio) {
             speak("Saved Outlines. Use these to help you draft your essay.");
         }
     }, [isOpen, autoAudio]);
 
+    useEffect(() => {
+        const unsubscribe = subscribe((playing) => setIsPlaying(playing));
+        return unsubscribe;
+    }, []);
+
     if (!isOpen) return null;
 
+    const handleAudio = () => {
+        if (isPlaying) stopSpeech();
+        else speak("Saved Outlines. Use these to help you draft your essay.");
+    };
+
     return (
-        <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 p-4" onClick={onClose}>
+        <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 p-4" onClick={() => { stopSpeech(); onClose(); }}>
             <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b flex justify-between items-center">
-                    <div>
-                        <h2 className="text-2xl font-bold text-slate-800">Saved Outlines</h2>
-                        <p className="text-slate-500 text-sm">Use these to help you draft your essay.</p>
+                    <div className="flex items-center gap-4">
+                        <div>
+                            <h2 className="text-2xl font-bold text-slate-800">Saved Outlines</h2>
+                            <p className="text-slate-500 text-sm">Use these to help you draft your essay.</p>
+                        </div>
+                        <button 
+                            onClick={handleAudio}
+                            className={`p-2 rounded-full transition-colors ${isPlaying ? 'bg-indigo-100 text-indigo-600' : 'text-indigo-300 hover:text-indigo-600 hover:bg-slate-50'}`}
+                        >
+                            <SpeakerWaveIcon className="w-6 h-6" />
+                        </button>
                     </div>
-                    <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-2xl font-bold">&times;</button>
+                    <button onClick={() => { stopSpeech(); onClose(); }} className="text-slate-400 hover:text-slate-600 text-2xl font-bold">&times;</button>
                 </div>
 
                 <div className="flex-grow overflow-y-auto p-6 bg-slate-50 space-y-6">

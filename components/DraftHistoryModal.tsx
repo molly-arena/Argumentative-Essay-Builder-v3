@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { EssayDraft, ParagraphType } from '../types';
-import { ClipboardIcon, CheckIcon, ChevronDownIcon, GoogleDocsIcon } from './icons';
+import { ClipboardIcon, CheckIcon, ChevronDownIcon, GoogleDocsIcon, SpeakerWaveIcon } from './icons';
 import { formatEssayForExport } from '../services/draftService';
 import { exportToGoogleDocs } from '../services/googleDocsService';
-import { speak } from '../services/speechService';
+import { speak, stopSpeech, subscribe } from '../services/speechService';
 
 interface DraftHistoryModalProps {
   isOpen: boolean;
@@ -30,6 +30,7 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   useEffect(() => {
     if (isOpen && autoAudio) {
@@ -37,7 +38,17 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
     }
   }, [isOpen, autoAudio]);
 
+  useEffect(() => {
+    const unsubscribe = subscribe((playing) => setIsPlaying(playing));
+    return unsubscribe;
+  }, []);
+
   if (!isOpen) return null;
+
+  const handleAudio = () => {
+    if (isPlaying) stopSpeech();
+    else speak("Saved Essays. Choose an existing draft or create a new one.");
+  };
 
   const toggleExpand = (id: number) => {
       setExpandedDraftId(expandedDraftId === id ? null : id);
@@ -91,11 +102,19 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
              🎉 Success! Download or transfer your work so you don't lose it.
         </div>
         <div className="p-6 border-b flex justify-between items-center">
-          <div>
-            <h2 className="text-2xl font-bold text-slate-800">Saved Essays</h2>
-            <p className="text-slate-500 mt-1">The app has tried to save your progress, but to be safe, download it or export it to Google Drive!</p>
+          <div className="flex items-center gap-4">
+            <div>
+              <h2 className="text-2xl font-bold text-slate-800">Saved Essays</h2>
+              <p className="text-slate-500 mt-1">The app has tried to save your progress, but to be safe, download it or export it to Google Drive!</p>
+            </div>
+            <button 
+                onClick={handleAudio}
+                className={`p-2 rounded-full transition-colors flex-shrink-0 ${isPlaying ? 'bg-indigo-100 text-indigo-600' : 'text-indigo-300 hover:text-indigo-600 hover:bg-slate-50'}`}
+            >
+                <SpeakerWaveIcon className="w-6 h-6" />
+            </button>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+          <button onClick={() => { stopSpeech(); onClose(); }} className="text-slate-400 hover:text-slate-600">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-8 h-8">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>

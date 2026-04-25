@@ -3,7 +3,7 @@ import { Step, WritingMode, ParagraphType } from '../types';
 import { ChevronDownIcon, SpeakerWaveIcon } from './icons';
 import TextAsImage from './TextAsImage';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
-import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, findMissingSpaceIndices, STOP_WORDS, isProperNoun, isEvidenceSentence, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, BrokenQuoteResult } from '../services/textUtils';
+import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, findMissingSpaceIndices, STOP_WORDS, isProperNoun, isEvidenceSentence, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, BrokenQuoteResult, findPunctuationIndices } from '../services/textUtils';
 import HelpPopup from './HelpPopup';
 import ArgCheckHelpPopup from './ArgCheckHelpPopup';
 import { flowCheckQuestions, SAMPLE_QUOTE } from '../services/contentService';
@@ -378,10 +378,33 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.stepType !== 'analysis' && !showArgAnalysisIdeas) return [];
     if (selectedEvidenceType) {
         const type = selectedEvidenceType;
+        const pluralMap: Record<string, string> = {
+            "statistic": "statistics",
+            "fact": "facts",
+            "expert opinion": "expert opinions",
+            "prediction": "predictions",
+            "hypothetical situation": "hypothetical situations",
+            "historical record": "historical records"
+        };
+        const aliasMap: Record<string, string> = {
+            "scientific research": "research",
+            "statistic": "statistics",
+            "historical record": "history",
+            "public opinion": "opinion",
+            "photographic evidence": "photos",
+            "expert opinion": "experts",
+            "anecdotal evidence": "anecdote",
+            "prediction": "predictions",
+            "hypothetical situation": "hypothetical",
+            "fact": "facts"
+        };
+        const pluralType = pluralMap[type] || type;
+        const typeAlias = aliasMap[type] || "evidence";
+
         const dynamicStems = [
-            { stem: `This ${type} is especially valuable evidence because ___..`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `This statistic is especially valuable evidence because it shows exactly how much money is needed for stability.` } },
-            { stem: `Trustworthy evidence like ${type} backs up the claim that placeholder_claim, owing to ___..`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `Trustworthy evidence like scientific research backs up the claim that money can buy happiness, owing to the way GDP rises with satisfaction.` } },
-            { stem: `The strengths of ${type} are that ___. In this case, the evidence strongly supports the idea that ___..`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `The strengths of anecdotal evidence are that it shows real human emotions. In this case, the evidence strongly supports the idea that memories last longer than toys.` } }
+            { stem: `This ${type} is especially valuable evidence because ___..`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `This ${type === 'statistic' ? 'statistic' : (type === 'fact' ? 'fact' : type)} is especially valuable evidence because it shows exactly how much money is needed for stability.` } },
+            { stem: `Trustworthy evidence like ${pluralType} backs up the claim that placeholder_claim, owing to ___..`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `Trustworthy evidence like ${pluralType} backs up the claim that money can buy happiness, owing to the way GDP rises with satisfaction.` } },
+            { stem: `The strengths of ${pluralType} are that placeholder_name~strengths~of~${typeAlias}.`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `The strengths of ${pluralType} are that they provide objective data. In this case, the evidence strongly supports the idea that memories last longer than toys.` } }
         ];
         return shuffle(dynamicStems);
     }
@@ -419,6 +442,9 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       } else if (step?.id === 'capitalization_check' && writingMode === 'type') {
           const capIndices = findCapitalizationIndices(draftText);
           if (capIndices.length > 0) newHighlights = capIndices.map(i => ({...i, type: 'yellow-highlight'}));
+      } else if (showPunctuationMessage && writingMode === 'type') {
+          const punctIndices = findPunctuationIndices(draftText);
+          if (punctIndices.length > 0) newHighlights = punctIndices.map(i => ({...i, type: 'yellow-highlight'}));
       }
 
       const highlightsStr = JSON.stringify(newHighlights);
@@ -819,14 +845,27 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const renderButtonContent = (label: string, onClick: () => void, extraClasses: string = "", alwaysShowAudio: boolean = false) => {
       const isLong = label.split(/\s+/).length >= 2 || alwaysShowAudio;
       return (
-          <button onClick={onClick} className={`group relative flex items-center justify-between gap-3 text-left transition-all ${getButtonPaddingClass(fontSize)} ${extraClasses}`}>
-              <span className={`flex-grow ${getFontSizeClass(fontSize)}`}>{label}</span>
+          <div 
+            role="button"
+            tabIndex={0}
+            onClick={onClick} 
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
+            className={`group relative flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none ${getButtonPaddingClass(fontSize)} ${extraClasses}`}
+          >
+              <div className="flex-grow">
+                  <TextAsImage text={label} fontSize={fontSize} hideAudioIcon={true} />
+              </div>
               {isLong && (
-                  <button onClick={(e) => { e.stopPropagation(); handleAudioToggle(label); }} className={`p-1.5 rounded-full transition-colors flex-shrink-0 ${playingText === label ? 'bg-indigo-200 text-indigo-800' : 'text-indigo-400 group-hover:text-indigo-600 group-hover:bg-indigo-50'}`}>
+                  <button 
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleAudioToggle(label); }} 
+                    className={`p-1.5 rounded-full transition-colors flex-shrink-0 ${playingText === label ? 'bg-indigo-200 text-indigo-800' : 'text-indigo-400 group-hover:text-indigo-600 group-hover:bg-indigo-50'}`}
+                    aria-label="Play audio"
+                  >
                       <SpeakerWaveIcon className="w-4 h-4" />
                   </button>
               )}
-          </button>
+          </div>
       );
   };
 
@@ -834,6 +873,18 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (playingText === textToPlay) stopSpeech();
     else speak(textToPlay);
   };
+
+  useEffect(() => {
+    if (showSkipWarning && autoAudio) {
+        handleAudioToggle("Did you mean to skip this step? You haven't changed your paragraph for this part.");
+    }
+  }, [showSkipWarning, autoAudio]);
+
+  useEffect(() => {
+    if (showChecklistHint && checklistHintContent && autoAudio) {
+        handleAudioToggle(`${checklistHintContent.title}. ${checklistHintContent.content}. ${checklistHintContent.example || ""}`);
+    }
+  }, [showChecklistHint, checklistHintContent, autoAudio]);
 
   const handleEvidenceTypeSelect = (typeName: string) => {
       setSelectedEvidenceType(typeName);
@@ -1418,7 +1469,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         return (
             <div className="grid grid-cols-1 gap-3">
                 {(strategies || []).map(strat => (
-                    <div key={strat.purpose} className="flex">{renderButtonContent(strat.purpose.split(':')[0], () => { setSelectedAnalysisStrategy(strat.purpose); setAnalysisMode('sub_strategy_ask'); }, `flex-1 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm`)}</div>
+                    <div key={strat.purpose} className="flex">{renderButtonContent(strat.purpose.split('(')[0].trim(), () => { setSelectedAnalysisStrategy(strat.purpose); setAnalysisMode('sub_strategy_ask'); }, `flex-1 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm`)}</div>
                 ))}
             </div>
         );
@@ -1448,7 +1499,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 </div>
                 <div className="flex gap-2">
                     {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % shuffledAnalysisStems.length)} className={`flex-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold border border-indigo-200 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>New Idea</button>}
-                    <button onClick={() => setAnalysisMode('sub_strategy_ask')} className={`flex-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-600 shadow-sm ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Different Strategy</button>
+                    <button onClick={() => {
+                        if (selectedEvidenceType) {
+                            setSelectedEvidenceType(null);
+                            setAnalysisMode('evidence_type_pick');
+                        } else {
+                            setAnalysisMode('sub_strategy_ask');
+                        }
+                    }} className={`flex-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-600 shadow-sm ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>
+                        {selectedEvidenceType ? "Back to Types" : "Different Strategy"}
+                    </button>
                 </div>
             </div>
         );
@@ -1465,6 +1525,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         </button>
                     ))}
                 </div>
+                <button onClick={() => setAnalysisMode('sub_strategy_ask')} className="text-indigo-600 text-sm font-bold pt-2">← Back to Strategies</button>
             </div>
         );
     }
@@ -1970,13 +2031,21 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           )}
       </div>
       {showSkipWarning && (
-        <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-[200] p-4">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden p-6 text-center">
-                <h3 className={`font-bold mb-4 text-slate-800 ${getFontSizeClass(fontSize)}`}>Did you mean to skip this step?</h3>
-                <p className={`text-slate-600 mb-6 ${getLabelSizeClass(fontSize)}`}>You haven't changed your paragraph for this part.</p>
+        <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-[10000] p-4 backdrop-blur-sm animate-fadeIn pointer-events-auto">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden p-8 text-center ring-4 ring-black/5 animate-scaleIn relative z-[10001]">
+                <div className="flex items-center justify-center gap-3 mb-6">
+                    <h3 className={`font-black text-slate-800 leading-tight ${getFontSizeClass(fontSize)}`}>Did you mean to skip this step?</h3>
+                    <button 
+                        onClick={() => handleAudioToggle("Did you mean to skip this step? You haven't changed your paragraph for this part.")}
+                        className={`transition-colors p-2 rounded-full ${playingText === "Did you mean to skip this step? You haven't changed your paragraph for this part." ? 'bg-indigo-100 text-indigo-600' : 'text-indigo-300 hover:text-indigo-600 hover:bg-indigo-50'}`}
+                    >
+                        <SpeakerWaveIcon className="w-5 h-5" />
+                    </button>
+                </div>
+                <p className={`text-slate-600 mb-8 font-medium leading-relaxed ${getLabelSizeClass(fontSize)}`}>You haven't changed your paragraph for this part.</p>
                 <div className="flex flex-col gap-3">
-                    <button onClick={() => { setShowSkipWarning(false); if (isLastStep) onFinish(); else onNextStep(); }} className={`bg-slate-200 text-slate-700 py-3 rounded-lg font-bold shadow-sm ${getFontSizeClass(fontSize)}`}>Yes, skip it</button>
-                    <button onClick={() => setShowSkipWarning(false)} className={`bg-indigo-600 text-white py-3 rounded-lg font-bold shadow-md ${getFontSizeClass(fontSize)}`}>No, go back</button>
+                    <button onClick={() => { setShowSkipWarning(false); if (isLastStep) onFinish(); else onNextStep(); }} className={`bg-indigo-600 text-white py-4 rounded-xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 ${getFontSizeClass(fontSize)}`}>Yes, skip it</button>
+                    <button onClick={() => setShowSkipWarning(false)} className={`bg-slate-100 text-slate-600 py-4 rounded-xl font-black hover:bg-slate-200 transition-all active:scale-95 ${getFontSizeClass(fontSize)}`}>No, go back</button>
                 </div>
             </div>
         </div>
@@ -1987,7 +2056,15 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-[500] p-4 backdrop-blur-sm">
               <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn">
                   <div className="bg-amber-500 p-6 text-white flex justify-between items-center">
-                      <h3 className="font-black text-xl uppercase tracking-tight">{checklistHintContent.title}</h3>
+                      <div className="flex items-center gap-3">
+                        <h3 className="font-black text-xl uppercase tracking-tight">{checklistHintContent.title}</h3>
+                        <button 
+                            onClick={() => handleAudioToggle(`${checklistHintContent.title}. ${checklistHintContent.content}. ${checklistHintContent.example || ""}`)}
+                            className={`p-2 rounded-full transition-colors ${playingText === `${checklistHintContent.title}. ${checklistHintContent.content}. ${checklistHintContent.example || ""}` ? 'bg-white text-amber-600' : 'bg-amber-400 text-white hover:bg-amber-300'}`}
+                        >
+                            <SpeakerWaveIcon className="w-5 h-5" />
+                        </button>
+                      </div>
                       <button onClick={() => setShowChecklistHint(false)} className="text-white hover:scale-110 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>
                   </div>
                   <div className="p-8 space-y-6">

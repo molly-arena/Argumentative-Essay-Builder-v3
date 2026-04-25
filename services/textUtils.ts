@@ -9,6 +9,31 @@ export const checkPunctuation = (text: string): boolean => {
   return paragraphs.every(para => terminalRegex.test(para.trim()));
 };
 
+export const findPunctuationIndices = (text: string): { start: number; end: number }[] => {
+  const results: { start: number; end: number }[] = [];
+  const lines = text.split('\n');
+  let offset = 0;
+
+  const terminalRegex = /(\.\.\.|\?\!|\!\?|[\.\!\?])[”’"'指標\)]*$/;
+
+  for (const line of lines) {
+    const trimmedLine = line.trimEnd();
+    if (trimmedLine.length > 0) {
+      if (!terminalRegex.test(trimmedLine)) {
+        // Find the last non-space character's word
+        const lastWordMatch = trimmedLine.match(/\S+$/);
+        if (lastWordMatch) {
+          const start = offset + (trimmedLine.length - lastWordMatch[0].length);
+          const end = offset + trimmedLine.length;
+          results.push({ start, end });
+        }
+      }
+    }
+    offset += line.length + 1; // Include the newline character
+  }
+  return results;
+};
+
 export const cleanArrows = (text: string): string => text.replace(/➜\s?/g, '');
 
 /**

@@ -1680,7 +1680,7 @@ const App: React.FC = () => {
                                             </div>
                                         </div>
                                     )}
-                                    <div className="w-full md:w-1/2 overflow-y-auto p-4 border-r bg-white h-full scroll-smooth">
+                                    <div className="w-full md:w-1/2 overflow-y-auto p-4 border-r bg-white h-full scroll-smooth relative z-[30]">
                                         <GuidancePanel 
                                             step={currentStepIndex === -1 ? null : paragraphContent[currentStepIndex]} 
                                             paragraphTitle={getDynamicParagraphTitle()} 
@@ -1730,7 +1730,7 @@ const App: React.FC = () => {
                                             onBp3RevisionTypeChange={setBp3RevisionType}
                                         />
                                     </div>
-                                    <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full">
+                                    <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full relative z-10">
                                         <DraftPanel 
                                             draftText={draftText} 
                                             onDraftChange={setDraftText} 

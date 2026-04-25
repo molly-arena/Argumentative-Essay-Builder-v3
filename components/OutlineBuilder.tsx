@@ -380,6 +380,24 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         else speak(text);
     };
 
+    useEffect(() => {
+        if (showBP3Warning && autoAudio) {
+            handleAudio("Wait! Are you sure? If you choose this option, make sure you write mixed paragraphs that bring up counterarguments and knock them down.");
+        }
+    }, [showBP3Warning, autoAudio]);
+
+    useEffect(() => {
+        if (showExitWarning && autoAudio) {
+            handleAudio("Unsaved Work. Do you want to save your progress before exiting?");
+        }
+    }, [showExitWarning, autoAudio]);
+
+    useEffect(() => {
+        if (showEvidenceAlert && autoAudio) {
+            handleAudio("Requirements Check. Warning: You need evidence from 3 or more texts. Make sure to cite them: Text # or Source #");
+        }
+    }, [showEvidenceAlert, autoAudio]);
+
     const LabelWithAudio = ({ text, className = "" }: { text: string, className?: string }) => (
         <div className={`flex items-center gap-2 ${className}`}>
             <span>{text}</span>
@@ -422,6 +440,12 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         setRows(newRows);
         setDraggedEvidenceIndex(null);
     };
+
+    const MnemonicCircle = ({ mnemonic, isOrange = false }: { mnemonic: string, isOrange?: boolean }) => (
+        <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-black text-xs shadow-sm ${isOrange ? 'bg-orange-500' : 'bg-indigo-600'} text-white`}>
+            {mnemonic}
+        </div>
+    );
 
     if (!mode) {
         return (
@@ -662,11 +686,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                             </div>
 
                                             <div className="mb-8">
-                                                <label className={`block font-black text-slate-500 uppercase tracking-widest mb-2 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>
-                                                    {isCounterPara ? <LabelWithAudio text="Counterclaim: other people think...*" /> : (
-                                                        <LabelWithAudio text={`Reason ${reasonNumber} from Thesis Statement*`} />
-                                                    )}
-                                                </label>
+                                                <div className="flex items-center gap-3 mb-2">
+                                                    <MnemonicCircle mnemonic="T" isOrange={isCounterPara} />
+                                                    <label className={`block font-black text-slate-500 uppercase tracking-widest transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>
+                                                        {isCounterPara ? <LabelWithAudio text="Topic: Counterclaim: Other people think...*" /> : (
+                                                            <LabelWithAudio text={`Topic: Reason ${reasonNumber}*`} />
+                                                        )}
+                                                    </label>
+                                                </div>
                                                 <AutoResizeTextarea 
                                                     fontSize={fontSize}
                                                     placeholder={isCounterPara ? "State the opposing view..." : `Main reason ${reasonNumber}...get it from your thesis!`}
@@ -677,7 +704,10 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                             </div>
 
                                             <div className="space-y-4 mb-8 flex-grow">
-                                                <LabelWithAudio text="Evidence & Citations" className={`font-black text-slate-500 uppercase tracking-widest mb-1 transition-all duration-200 ${getLabelSizeClass(fontSize)}`} />
+                                                <div className="flex items-center gap-3 mb-1">
+                                                    <MnemonicCircle mnemonic="I" isOrange={isCounterPara} />
+                                                    <LabelWithAudio text="Important Evidence & Citations" className={`font-black text-slate-500 uppercase tracking-widest transition-all duration-200 ${getLabelSizeClass(fontSize)}`} />
+                                                </div>
                                                 {row.evidenceLines.map((ev, evIdx) => {
                                                     const isOtherSide = ev.isOtherSide || isCounterPara;
                                                     const isRequired = evIdx === 0;
@@ -707,11 +737,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                                 </div>
                                                                 {isMixed && isOtherSide && (
                                                                     <div className="pt-2 border-t border-orange-100/50">
-                                                                         <LabelWithAudio text={`Rebuttal Notes: why is evidence ${evIdx+1} wrong?*`} className={`font-black text-orange-400 uppercase tracking-widest mb-1 transition-all duration-200 ${getLabelSizeClass(fontSize)}`} />
+                                                                         <div className="flex items-center gap-2 mb-1">
+                                                                            <MnemonicCircle mnemonic="D" />
+                                                                            <LabelWithAudio text={`Detailed Rebuttal Notes: why is evidence ${evIdx+1} wrong?*`} className={`font-black text-indigo-400 uppercase tracking-widest transition-all duration-200 ${getLabelSizeClass(fontSize)}`} />
+                                                                         </div>
                                                                          <AutoResizeTextarea 
                                                                             fontSize={fontSize}
                                                                             placeholder="Briefly state why this point is weak..." 
-                                                                            className="w-full border border-orange-100 bg-white rounded-lg p-3 outline-none shadow-sm italic" 
+                                                                            className="w-full border border-indigo-100 bg-white rounded-lg p-3 outline-none shadow-sm italic" 
                                                                             value={ev.rebuttal || ''} 
                                                                             onChange={e => handleEvidenceChange(idx, evIdx, 'rebuttal', e.target.value)} 
                                                                         />
@@ -731,9 +764,12 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                             </div>
 
                                             <div className="mt-auto pt-6 border-t-2 border-slate-50">
-                                                <label className={`block font-black text-slate-500 uppercase tracking-widest mb-2 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>
-                                                    {isCounterPara ? <LabelWithAudio text="Rebuttal Notes: how is the argument wrong or weak? How will you knock down the other side?*" /> : <LabelWithAudio text="Analysis notes (optional)" />}
-                                                </label>
+                                                <div className="flex items-center gap-3 mb-2">
+                                                    <MnemonicCircle mnemonic="D" />
+                                                    <label className={`block font-black text-slate-500 uppercase tracking-widest transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>
+                                                        {isCounterPara ? <LabelWithAudio text="Detailed Rebuttal Notes: how is the argument wrong or weak? How will you knock down the other side?*" /> : <LabelWithAudio text="Detailed analysis notes (optional)" />}
+                                                    </label>
+                                                </div>
                                                 <AutoResizeTextarea 
                                                     fontSize={fontSize}
                                                     placeholder="Quick notes (doesn't have to be complete sentences)..." 
@@ -849,6 +885,12 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                     <div className="flex items-center justify-center gap-2 mb-1">
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
                                         <span className="uppercase tracking-widest text-xs font-black">Requirements Check</span>
+                                        <button 
+                                            onClick={() => handleAudio("Requirements Check. Warning: You need evidence from 3 or more texts. Make sure to cite them: Text # or Source #")}
+                                            className={`transition-colors p-1 rounded-full ${playingText?.includes("Requirements Check") ? 'bg-red-200 text-red-800' : 'text-red-300 hover:text-red-800 hover:bg-red-100'}`}
+                                        >
+                                            <SpeakerWaveIcon className="w-4 h-4" />
+                                        </button>
                                     </div>
                                     Warning: You need evidence from 3 or more texts. <br/> Make sure to cite them: "Text #" or "Source #"
                                 </div>
@@ -869,7 +911,15 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                              <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-10 h-10 text-amber-600"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
                             </div>
-                            <h3 className="text-2xl font-black text-slate-900 mb-4">Wait! Are you sure?</h3>
+                            <div className="flex items-center justify-center gap-3 mb-4">
+                                <h3 className="text-2xl font-black text-slate-900">Wait! Are you sure?</h3>
+                                <button 
+                                    onClick={() => handleAudio("Wait! Are you sure? If you choose this option, make sure you write mixed paragraphs that bring up counterarguments and knock them down.")}
+                                    className={`transition-colors p-2 rounded-full ${playingText?.includes("Wait! Are you sure?") ? 'bg-indigo-100 text-indigo-600' : 'text-indigo-300 hover:text-indigo-600 hover:bg-slate-100'}`}
+                                >
+                                    <SpeakerWaveIcon className="w-6 h-6" />
+                                </button>
+                            </div>
                             <p className="mb-8 text-slate-600 font-bold leading-relaxed">
                                 If you choose this option, make sure you write "mixed" paragraphs that bring up counterarguments and knock them down.
                             </p>
@@ -884,7 +934,15 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                 {showExitWarning && (
                     <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex justify-center items-center z-[100] p-4">
                         <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md p-10 text-center">
-                            <h3 className="text-2xl font-black text-indigo-900 mb-2">Unsaved Work</h3>
+                            <div className="flex items-center justify-center gap-3 mb-2">
+                                <h3 className="text-2xl font-black text-indigo-900">Unsaved Work</h3>
+                                <button 
+                                    onClick={() => handleAudio("Unsaved Work. Do you want to save your progress before exiting?")}
+                                    className={`transition-colors p-2 rounded-full ${playingText?.includes("Unsaved Work") ? 'bg-indigo-100 text-indigo-600' : 'text-indigo-300 hover:text-indigo-600 hover:bg-slate-100'}`}
+                                >
+                                    <SpeakerWaveIcon className="w-6 h-6" />
+                                </button>
+                            </div>
                             <p className="mb-8 text-slate-600 font-bold">Do you want to save your progress before exiting?</p>
                             <div className="flex flex-col gap-4">
                                 <button onClick={() => { saveCurrentState(); onBack(); }} className="bg-indigo-600 text-white py-4 rounded-xl font-black hover:bg-indigo-700 shadow-lg">Save & Exit</button>
