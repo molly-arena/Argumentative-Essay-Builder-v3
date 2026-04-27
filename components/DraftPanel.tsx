@@ -336,6 +336,9 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   else if (isFocus) bgColor = "bg-indigo-100/20";
                   else if (arrowPart) bgColor = "";
                   
+                  // Flow check special highlight for space after sentence
+                  const showFlowYellowSpace = isYellow && draftText.includes('➜');
+
                   // Handle character-level highlights within the sentence
                   let content: React.ReactNode = restOfSent;
                   if (highlightedRanges && highlightedRanges.length > 0) {
@@ -416,6 +419,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                         )}
                         {content}
                       </span>
+                      {showFlowYellowSpace && <span className="bg-yellow-200">&nbsp;&nbsp;</span>}
                     </React.Fragment>
                   );
                 })}

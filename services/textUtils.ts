@@ -34,7 +34,7 @@ export const findPunctuationIndices = (text: string): { start: number; end: numb
   return results;
 };
 
-export const cleanArrows = (text: string): string => text.replace(/➜\s?/g, '');
+export const cleanArrows = (text: string): string => text.replace(/➜/g, ' ').replace(/\s\s+/g, ' ').trim();
 
 /**
  * Converts all straight quotes to curly quotes for predictable regex matching.
@@ -61,8 +61,10 @@ export const getSentences = (text: string): string[] => {
   const normalized = normalizeQuotes(text);
   const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
   
-  // High precision sentence splitting regex
-  const regex = /([.?!][”’"'\)]*)(\s+)(?=[A-Z“‘"'])/g;
+  // Split at period, question mark, or exclamation mark followed by space
+  // We remove the positive lookahead for capital letters to be more inclusive, 
+  // though we still avoid abbreviations.
+  const regex = /([.?!][”’"'\)]*)(\s+)/g;
   
   let matches;
   const splitPoints: number[] = [];
@@ -330,6 +332,20 @@ export const findCitationPunctuationErrors = (sentences: string[]): number[] => 
         const normalized = normalizeQuotes(sentence);
         if (pattern1.test(normalized) || pattern2.test(normalized)) {
             results.push(index);
+            return;
+        }
+
+        // Mismatched parentheses after a quote (check for missing or extra citation parentheses)
+        const hasQuote = normalized.includes('“') || normalized.includes('”');
+        if (hasQuote) {
+            const openParens = (normalized.match(/\(/g) || []).length;
+            const closeParens = (normalized.match(/\)/g) || []).length;
+            
+            // Check specifically for citation pattern: (citation) after words
+            // User wants to catch missing or extra parens after quotation marks
+            if (openParens !== closeParens) {
+                results.push(index);
+            }
         }
     });
     return results;

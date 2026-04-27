@@ -6,6 +6,12 @@ export const SAMPLE_QUOTE = '"the paper showed a rise in life satisfaction over 
 export const SAMPLE_QUOTE_2 = '"spending money on experiences will give you many moments of happiness" (Text 3, line 15)';
 export const SAMPLE_QUOTE_3 = '"Having enough money means no anxiety when shopping at the grocery store, going out to eat or paying your rent." (Text 3, lines 9-10)';
 
+const pairWithContext = (context: string, usage: string): ExamplePair => ({
+  reference: context,
+  referenceLabel: "Previous Sentence",
+  usage
+});
+
 const pairWithThesis = (usage: string): ExamplePair => ({
   reference: UNIVERSAL_THESIS,
   referenceLabel: "Thesis Statement Reference",
@@ -225,7 +231,8 @@ const rebuttalSuggestions = [
         { stem: "More urgently, however, ___.", example: pairWithCounter("More urgently, however, we must realize that not having enough money for basics is a much bigger problem than being judged.") },
         { stem: "Outweighing that, though, is the fact that ___.", example: pairWithCounter("Outweighing that, though, is the fact that money gives you the security to focus on your relationships without fear.") },
         { stem: "That may be true, but it is a minor point compared with ___.", example: pairWithCounter("That may be true, but the fear of being stereotyped is a minor point compared with the security of knowing a family's needs are met.") }
-    ]}
+    ]},
+    { purpose: "Problems with the evidence", isEvidenceTypePicker: true, stems: [] }
 ];
 
 const rebuttalRevisionQuestions = [
@@ -246,9 +253,9 @@ const conclusionSentenceSuggestions = [
     ] },
     { purpose: "Strategies to restate topic sentence", stems: [
         { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nReplace some words with synonyms.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color].", example: pairWithThesis("Instead of 'Money is beneficial,' try 'A stable income is valuable.'") },
-        { stem: "[bold][italic]Action Check[/italic][/bold]\nInstead of an adjective phrase, use a verb phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The policy is [color:blue]very effective[/color].\n[color:green]Revised:[/color] The policy [color:green]produces results[/color].", example: pairWithThesis("Instead of 'Having money is helpful,' try 'Financial safety produces results.'") },
-        { stem: "[bold][italic]Description Check[/italic][/bold]\nInstead of a verb phrase, use an adjective phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The plan [color:blue]failed miserably[/color].\n[color:green]Revised:[/color] The plan was [color:green]completely unsuccessful[/color].", example: pairWithThesis("Instead of 'Money provides for needs,' try 'Income is essential for daily needs.'") },
-        { stem: "[bold][italic]Sentence Fusion[/italic][/bold]\nCombine two short sentences using a conjunction like 'and' or 'but'.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Exercise is good. It helps your heart.\n[color:green]Revised:[/color] Exercise is good [color:green]because[/color] it helps your heart.", example: pairWithThesis("Money is good because it helps your future.") }
+        { stem: "[bold][italic]Switch the Halves[/italic][/bold]\nIf your topic sentence has two parts (like your claim and your reason), swap their order.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Claim C is true because of Reason R.\n[color:green]Revised:[/color] Reason R is why Claim C is definitely true.", example: pairWithThesis("Reason R is the main reason why Claim C is true.") },
+        { stem: "[bold][italic]Compound Sentence[/italic][/bold]\nConnect your point to a larger idea using a word like 'since' or 'due to'.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Exercise is good.\n[color:green]Revised:[/color] Exercise is good [color:green]since[/color] it helps your heart.", example: pairWithThesis("Money is good since it helps your future.") },
+        { stem: "[bold][italic]Action Check[/italic][/bold]\nInstead of an adjective phrase, use a verb phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The policy is [color:blue]very effective[/color].\n[color:green]Revised:[/color] The policy [color:green]produces results[/color].", example: pairWithThesis("Instead of 'Having money is helpful,' try 'Financial safety produces results.'") }
     ] }
 ];
 
@@ -309,7 +316,7 @@ const counterQuoteStems = [
 
 export const preRevisionCheckStep: Step = {
   id: 'pre_revision_check',
-  title: 'Pre-Revision Check',
+  title: 'Basic Checks',
   instruction: "Let's check a few things before you start revising. That will help make sure the app can support you correctly, and it builds good habits for you."
 };
 
@@ -397,7 +404,7 @@ export const mixedBody3Steps: Step[] = [
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
     { id: 'check_mixed_evidence_final', title: 'More Evidence?', instruction: 'Do you want to add another piece of evidence?', acronymLetter: '' },
-    { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Strengthen your essay with a counterargument.', acronymLetter: '' },
+    { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Did you mean to add a counterargument connected to this paragraph?', acronymLetter: '' },
     { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', revisionQuestions: ["Did you reinforce your reason clearly?", "Is there a strong closing thought?", "Did you avoid using the exact same wording as your topic sentence?", "Does the sentence reflect details from the paragraph without getting into them too deeply?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
 ];
@@ -427,7 +434,7 @@ export const mixedBody1Steps: Step[] = [
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
     { id: 'check_mixed_evidence_final', title: 'More Evidence?', instruction: 'Do you want to add another piece of evidence?', acronymLetter: '' },
-    { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Strengthen your essay with a counterargument.', acronymLetter: '' },
+    { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Did you mean to add a counterargument connected to this paragraph?', acronymLetter: '' },
     { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', revisionQuestions: ["Did you use a conclusive transition word or phrase?", "Did you reinforce your reason clearly?", "Is there a strong closing thought that connects to your thesis?", "Does your sentence reflect the rebuttal and analysis from your paragraph?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
 ];
@@ -441,7 +448,7 @@ export const mixedBody2Steps: Step[] = [
     { id: 'mixed_evidence_choice_1', title: 'Evidence #1 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: 'I', acronymTooltip: 'Important Evidence' },
     { id: 'mixed_evidence_choice_2', title: 'Evidence #2 Choice', instruction: 'Will you add evidence for your side or for the counterargument next?', acronymLetter: '', acronymTooltip: 'Important Evidence' },
     { id: 'check_mixed_evidence_final', title: 'More Evidence?', instruction: 'Do you want to add another piece of evidence?', acronymLetter: '' },
-    { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Strengthen your essay with a counterargument.', acronymLetter: '' },
+    { id: 'check_mixed_force_counter', title: 'Include Counterargument?', instruction: 'Did you mean to add a counterargument connected to this paragraph?', acronymLetter: '' },
     { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Conclude the paragraph, reinforcing your reason.', revisionQuestions: ["Did you restate your point using fresh wording?", "Does it connect back to your main claim?", "Does the sentence reflect the rebuttal and analysis you did in this paragraph?", "Does it set up the reader for the next paragraph without giving away details?", "Is there a sentence you can add before it that better connects the evidence in the paragraph?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
 ];
@@ -640,12 +647,55 @@ export const content: Record<ParagraphType, ParagraphContent> = {
 };
 
 export const flowCheckQuestions = [
-  { question: "Does the yellow sentence add another point?", onlyBody: true, transitions: ["Additionally,", "Furthermore,", "Moreover,", "In addition,", "Also,", "Besides,"] },
-  { question: "Does the yellow sentence show contrast or conflict?", transitions: ["However,", "On the other hand,", "In contrast,", "Conversely,", "Nevertheless,", "Still,"] },
-  { question: "Does the yellow sentence show a result or effect?", transitions: ["Consequently,", "Therefore,", "As a result,", "Thus,", "Hence,", "Accordingly,"] },
-  { question: "Does the yellow sentence give a specific example?", transitions: ["For example,", "For instance,", "Specifically,", "To illustrate,"] },
-  { question: "Does the yellow sentence explain something in other words?", transitions: ["In other words,", "That is,", "To put it another way,", "Simply put,"] },
-  { question: "Does the yellow sentence show a sequence in time?", transitions: ["First,", "Next,", "Then,", "Finally,", "Afterwards,", "Meanwhile,"] }
+  { 
+    question: "Adds more, similar info to what came before it", 
+    onlyBody: true, 
+    stems: [
+      { stem: "Additionally,", example: pairWithContext("Money allows people to afford better education.", "**Additionally,** it provides the security needed to focus on long-term goals.") },
+      { stem: "Furthermore,", example: pairWithContext("Spending on experiences creates lasting memories.", "**Furthermore,** these memories often grow more valuable over time.") },
+      { stem: "Moreover,", example: pairWithContext("A higher income reduces daily stress levels.", "**Moreover,** it allows families to spend more quality time together.") }
+    ]
+  },
+  { 
+    question: "Shows a different idea or point of view from what came before it", 
+    stems: [
+      { stem: "However,", example: pairWithContext("Some people believe wealth leads to greed.", "**However,** research shows that having enough money actually increases life satisfaction.") },
+      { stem: "On the other hand,", example: pairWithContext("Basic needs are essential for survival.", "**On the other hand,** financial resources are what allow us to thrive.") },
+      { stem: "Conversely,", example: pairWithContext("Poverty is a major source of anxiety.", "**Conversely,** financial stability provides a sense of peace.") }
+    ]
+  },
+  { 
+    question: "Shows a result or effect that was caused by something you mentioned in the last sentence", 
+    stems: [
+      { stem: "Consequently,", example: pairWithContext("Wealth provides access to better healthcare.", "**Consequently,** people with more money tend to live longer and healthier lives.") },
+      { stem: "Therefore,", example: pairWithContext("Many experiences require financial investment.", "**Therefore,** a stable income is vital for enjoying a rich life.") },
+      { stem: "Thus,", example: pairWithContext("Education costs are rising every year.", "**Thus,** families must prioritize saving to ensure their children's future.") }
+    ]
+  },
+  { 
+    question: "Gives an example of what you mentioned in the last sentence", 
+    stems: [
+      { stem: "For example,", example: pairWithContext("Money can buy many things that lead to happiness.", "**For example,** it can pay for a family vacation that strengthens bonds.") },
+      { stem: "For instance,", example: pairWithContext("Money can be used to solve many physical problems.", "**For instance,** it can pay for a reliable car or a safe home.") },
+      { stem: "Specifically,", example: pairWithContext("Experiences are often better than items.", "**Specifically,** taking a family vacation creates memories that last forever.") }
+    ]
+  },
+  { 
+    question: "Helps the reader understand what came before it", 
+    stems: [
+      { stem: "In other words,", example: pairWithContext("Financial status is not everything.", "**In other words,** one can have a large bank account but still feel empty if they lack relationships.") },
+      { stem: "That is,", example: pairWithContext("Money provides the foundation for happiness.", "**That is,** it removes the obstacles that often cause people to feel miserable.") },
+      { stem: "Simply put,", example: pairWithContext("Money is a valuable tool.", "**Simply put,** it makes it easier to achieve the things that lead to a good life.") }
+    ]
+  },
+  { 
+    question: "Shows a step in a set of things that happened in order", 
+    stems: [
+      { stem: "First,", example: pairWithContext("There are many ways to build wealth.", "**First,** you should build a savings account for emergencies.") },
+      { stem: "Next,", example: "Stable income provides health security. Next, it allows people to seek out meaningful social experiences." },
+      { stem: "Finally,", example: "Money solves the problem of basic needs. Finally, it gives people the peace of mind to focus on their happiness." }
+    ]
+  }
 ];
 
 export const placeholderGlossary: Record<string, string> = {
@@ -674,16 +724,26 @@ export const placeholderGlossary: Record<string, string> = {
     "emotion being caused": "Pick one: worrying, upsetting, frustrating, inspiring, comforting, scary, annoying, convincing, unconvincing, etc.",
     "emotion": "Pick one: happy, sad, angry, worried, uncomfortable, confident, convinced, doubtful, etc.",
     "restate key point from quote": "Replace this with the main idea of the quote you just used, but in your own words.",
-    "name strengths of research": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]researchers try to control variables to be sure what thing causes the result[/li][li]a study can be double-checked by doing it again (reproducing it)[/li][li]researchers share their data publicly[/li][li]research predicts how things are in general or average, not just how one example is[/li][li]it is not opinion-based[/li][li]studies may be 'peer reviewed,' meaning other scientists gave feedback and approved it[/li][/list]",
-    "name strengths of statistics": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they summarize large amounts of data into simple numbers[/li][li]they help us see trends or patterns over time[/li][li]they make it easy to compare different groups of people or situations[/li][li]they can prove how common or rare something actually is[/li][/list]",
-    "name strengths of facts": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they are definitely true and cannot be argued with[/li][li]they provide a solid foundation for an argument[/li][li]they are not based on anyone's bias or feelings[/li][li]they can be verified by anyone who checks the records[/li][/list]",
-    "name strengths of experts": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]the person has spent years studying this exact topic[/li][li]they have likely seen many different examples of this situation[/li][li]they know about the latest research and developments in the field[/li][li]they are considered highly trustworthy by other professionals[/li][/list]",
-    "name strengths of history": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they show us what has actually happened in the past, not just what might happen[/li][li]they help us learn from previous mistakes or successes[/li][li]they provide a long-term view of how things change over time[/li][li]they are based on documented evidence from that time period[/li][/list]",
-    "name strengths of anecdote": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]it shows the real human impact of an issue on one person or family[/li][li]it is emotionally powerful and easy for readers to relate to[/li][li]it can provide a detailed, 'inside' look at a situation[/li][li]it helps put a human face on abstract numbers or facts[/li][/list]",
-    "name strengths of opinion": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]it shows what the majority of people in a community actually want or believe[/li][li]it is vital for making fair decisions in a democracy[/li][li]it reflects the current 'vibe' or mood of society on an issue[/li][li]it helps leaders understand how people will react to a new policy[/li][/list]",
-    "name strengths of photos": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]it provides a visual 'proof' that is hard to deny[/li][li]it captures a specific moment in time exactly as it was[/li][li]it can reveal details that might be missed in a written description[/li][li]it makes the evidence feel more real and 'present' to the reader[/li][/list]",
-    "name strengths of predictions": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they help us plan for what is likely to happen next[/li][li]they are based on current trends and logical patterns[/li][li]they allow us to try to prevent problems before they occur[/li][li]they show that the author is thinking about the long-term impact[/li][/list]",
-    "name strengths of hypothetical": "Pick about 2 of these strengths that have something to do with your evidence:[list][li]they help us think through 'what if' scenarios to test our ideas[/li][li]they can make complex arguments easier to understand by using a simple story[/li][li]they force the reader to consider the logical consequences of their beliefs[/li][li]they allow us to explore ideas that might be hard to find real examples for yet[/li][/list]",
+    "name strength of research": "Pick one of these strengths for this evidence:[list][li]researchers try to control variables to be sure what thing causes the result[/li][li]a study can be double-checked by doing it again (reproducing it)[/li][li]researchers share their data publicly[/li][li]research predicts how things are in general or average, not just how one example is[/li][li]it is not opinion-based[/li][li]studies may be 'peer reviewed,' meaning other scientists gave feedback and approved it[/li][/list]",
+    "weakness of scientific research": "Pick one of these weaknesses for this evidence:[list][li]the researchers might be biased if they are paid by a group that wants a certain result[/li][li]the study only looked at a small group of people, which might not represent everyone[/li][li]the environment of the study (like a lab) is not like the real world[/li][li]one study is not enough to prove that this happens every time[/li][/list]",
+    "name strength of statistics": "Pick one of these strengths for this evidence:[list][li]they summarize large amounts of data into simple numbers[/li][li]they help us see trends or patterns over time[/li][li]they make it easy to compare different groups of people or situations[/li][li]they can prove how common or rare something actually is[/li][/list]",
+    "weakness of statistic": "Pick one of these weaknesses for this evidence:[list][li]the numbers can be 'cherry-picked' to only show the part of the story that supports their side[/li][li]statistics don't tell us about the real human stories and feelings behind the numbers[/li][li]they can be misleading if the author doesn't explain exactly what was measured[/li][li]just because two things happen at the same time (correlation) doesn't mean one caused the other[/li][/list]",
+    "name strength of facts": "Pick one of these strengths for this evidence:[list][li]they are definitely true and cannot be argued with[/li][li]they provide a solid foundation for an argument[/li][li]they are not based on anyone's bias or feelings[/li][li]anyone can check the records to confirm they are true[/li][/list]",
+    "weakness of fact": "Pick one of these weaknesses for this evidence:[list][li]this fact might be out of date and no longer true for the world today[/li][li]it might be missing context that would change what the fact actually means[/li][li]it is only one small piece of a much larger and more complicated situation[/li][li]the fact might be true but not actually relevant to the main argument[/li][/list]",
+    "name strength of experts": "Pick one of these strengths for this evidence:[list][li]the person has spent years studying this exact topic[/li][li]an expert has likely seen many different examples of this situation[/li][li]an expert knows about the latest research and developments in the field[/li][li]experts are considered highly trustworthy by other professionals[/li][/list]",
+    "weakness of expert opinion": "Pick one of these weaknesses for this evidence:[list][li]even experts can have personal biases or be paid to say certain things[/li][li]an expert in one general area might not have enough specific knowledge about this exact case[/li][li]experts often disagree with each other, so one person's view might not be the whole truth[/li][li]their experience might be with a different group of people or from a different time period[/li][/list]",
+    "name strength of history": "Pick one of these strengths for this evidence:[list][li]history shows us what has actually happened, not just what might happen[/li][li]history can help us learn from previous mistakes or successes[/li][li]history provides a long-term view of how things change over time[/li][li]history gives us useful context to understand similar issues today[/li][li]history uses documented evidence from that time period[/li][/list]",
+    "weakness of historical record": "Pick one of these weaknesses for this evidence:[list][li]what happened in the past might not happen again today because our society has changed[/li][li]history is often written from only one perspective and might miss other important viewpoints[/li][li]historical records can be incomplete or missing details that would change the story[/li][li]comparing the past to the present can be misleading if the situations are too different[/li][/list]",
+    "name strength of anecdote": "Pick one of these strengths for this evidence:[list][li]it shows the real human impact of an issue on one person or family[/li][li]it is emotionally powerful and easy for readers to relate to[/li][li]it can provide a detailed, 'inside' look at a situation[/li][li]it helps put a human face on numbers or facts[/li][/list]",
+    "weakness of anecdotal evidence": "Pick one of these weaknesses for this evidence:[list][li]one person's experience does not prove that it is true for everyone else[/li][li]a person's memory of an event can be unreliable or missing important details[/li][li]it is just a story and is not backed up by controlled research or broad data[/li][li]it might be an 'outlier,' meaning it is a very rare case that almost never happens[/li][/list]",
+    "name strength of opinion": "Pick one of these strengths for this evidence:[list][li]it shows what the majority of people in a community actually want or believe[/li][li]it is vital for making fair decisions in a democracy[/li][li]it reflects the current 'vibe' or mood of society on an issue[/li][li]it helps leaders understand how people will react to a new policy[/li][/list]",
+    "weakness of public opinion": "Pick one of these weaknesses for this evidence:[list][li]just because a majority of people believe something doesn't mean it is right or true[/li][li]people's opinions can change very quickly and might be based on temporary feelings[/li][li]a poll might only ask a certain group of people, making the results unbalanced[/li][li]popularity is not the same as logic or facts[/li][/list]",
+    "name strength of photos": "Pick one of these strengths for this evidence:[list][li]it provides visual 'proof' that is hard to deny[/li][li]it captures a specific moment in time exactly as it was[/li][li]it can reveal details that might be missed in a written description[/li][li]it may show details of everyday life that would not appear in official documents[/li][/list]",
+    "weakness of photographic evidence": "Pick one of these weaknesses for this evidence:[list][li]a photo only shows one small moment and can easily be taken out of context[/li][li]photos can be edited, filtered, or staged to make a situation look different than it was[/li][li]what you see in a photo might have a simple explanation that is not obvious just by looking[/li][li]they are often used to manipulate people's emotions instead of using logical reasoning[/li][/list]",
+    "name strength of predictions": "Pick one of these strengths for this evidence:[list][li]they help us plan for what is likely to happen next[/li][li]they are based on current trends and logical patterns[/li][li]they allow us to try to prevent problems before they occur[/li][li]they show that the speaker or author is thinking about the long-term impact[/li][/list]",
+    "weakness of prediction": "Pick one of these weaknesses for this evidence:[list][li]no one can truly see the future, and many predictions end up being completely wrong[/li][li]they are often based on assumptions that might not turn out to be true in the end[/li][li]they might ignore new events or technologies that will completely change the outcome[/li][li]they can be used as a 'scare tactic' to make people afraid of something that might never happen[/li][/list]",
+    "name strength of hypothetical": "Pick one of these strengths for this evidence:[list][li]they help us think through 'what if' scenarios to test our ideas[/li][li]they can make complex arguments easier to understand by using a simple story[/li][li]they show us the logical consequences of our beliefs, helping us realize that we may need to think differently[/li][li]they allow us to explore ideas that might be hard to find real examples for yet[/li][/list]",
+    "weakness of hypothetical situation": "Pick one of these weaknesses for this evidence:[list][li]it is a made-up situation that has not actually happened in real life[/li][li]it simplifies the world too much and ignores the messy details of reality[/li][li]it might be an 'extreme' example that would almost never actually happen[/li][li]just because someone can imagine a scenario doesn't mean it's a logical point to follow[/li][/list]",
     "someone": "Replace with the author of a text or the speaker of the quote you chose.",
     "thesis": "Replace with a sentence or two that states your side and the reasons you'll focus on."
 };

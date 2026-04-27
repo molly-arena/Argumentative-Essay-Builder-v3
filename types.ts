@@ -6,7 +6,9 @@ export interface ExamplePair {
 
 export interface Suggestion {
   purpose: string;
-  stems: {
+  title?: string;
+  isEvidenceTypePicker?: boolean;
+  stems?: {
     stem: string;
     example?: string | ExamplePair;
     note?: string;

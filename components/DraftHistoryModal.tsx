@@ -10,6 +10,7 @@ interface DraftHistoryModalProps {
   onClose: () => void;
   drafts: EssayDraft[];
   onRevise?: (id: number) => void;
+  onRename?: (id: number, newName: string) => void;
   autoAudio: boolean;
 }
 
@@ -26,11 +27,20 @@ const ReviseIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
     </svg>
 );
 
-const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, autoAudio }) => {
+const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, autoAudio }) => {
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [editingNameId, setEditingNameId] = useState<number | null>(null);
+  const [newNameInput, setNewNameInput] = useState("");
+
+  const handleRenameSubmit = (draftId: number) => {
+    if (newNameInput.trim() && onRename) {
+        onRename(draftId, newNameInput.trim());
+    }
+    setEditingNameId(null);
+  };
 
   useEffect(() => {
     if (isOpen && autoAudio) {
@@ -135,8 +145,37 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                             onClick={() => toggleExpand(draft.id)}
                             className="p-4 flex justify-between items-center cursor-pointer hover:bg-slate-50 transition-colors"
                         >
-                            <div>
-                                <h3 className="font-bold text-lg text-slate-800">{draft.name}</h3>
+                            <div className="flex-grow">
+                                {editingNameId === draft.id ? (
+                                    <div className="flex gap-2 items-center" onClick={(e) => e.stopPropagation()}>
+                                        <input 
+                                            autoFocus
+                                            type="text"
+                                            value={newNameInput}
+                                            onChange={(e) => setNewNameInput(e.target.value)}
+                                            className="px-2 py-1 border-2 border-indigo-300 rounded font-bold text-slate-800 outline-none w-full max-w-xs"
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') handleRenameSubmit(draft.id);
+                                                if (e.key === 'Escape') setEditingNameId(null);
+                                            }}
+                                        />
+                                        <button onClick={() => handleRenameSubmit(draft.id)} className="text-green-600 hover:text-green-700 font-bold text-xs uppercase tracking-widest">Save</button>
+                                        <button onClick={() => setEditingNameId(null)} className="text-slate-400 hover:text-slate-600 font-bold text-xs uppercase tracking-widest">Cancel</button>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center gap-2 group/name">
+                                        <h3 className="font-bold text-lg text-slate-800">{draft.name}</h3>
+                                        <button 
+                                            onClick={(e) => { e.stopPropagation(); setEditingNameId(draft.id); setNewNameInput(draft.name); }}
+                                            className="opacity-0 group-hover/name:opacity-100 text-indigo-400 hover:text-indigo-600 transition-opacity p-1"
+                                            title="Rename essay"
+                                        >
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                )}
                                 <p className="text-xs text-slate-500">Last updated: {new Date(draft.lastModified).toLocaleString()}</p>
                             </div>
                             <div className="flex items-center gap-2">

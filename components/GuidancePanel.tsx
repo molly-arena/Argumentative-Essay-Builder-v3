@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Step, WritingMode, ParagraphType } from '../types';
+import { Step, WritingMode, ParagraphType, ExamplePair, AnalysisStrategy, AnalysisSubStrategy, EssayDraft } from '../types';
 import { ChevronDownIcon, SpeakerWaveIcon } from './icons';
 import TextAsImage from './TextAsImage';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
-import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, findMissingSpaceIndices, STOP_WORDS, isProperNoun, isEvidenceSentence, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, BrokenQuoteResult, findPunctuationIndices } from '../services/textUtils';
+import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, findMissingSpaceIndices, STOP_WORDS, isProperNoun, isEvidenceSentence, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, BrokenQuoteResult, findPunctuationIndices, cleanArrows } from '../services/textUtils';
 import HelpPopup from './HelpPopup';
 import ArgCheckHelpPopup from './ArgCheckHelpPopup';
 import { flowCheckQuestions, SAMPLE_QUOTE } from '../services/contentService';
@@ -33,6 +33,7 @@ interface GuidancePanelProps {
   onMixedEvidenceFinished?: () => void;
   onAddMoreEvidence?: (type: 'standard' | 'counter' | 'mixed_evidence_2') => void;
   onForceCounterDecision?: (decision: boolean) => void;
+  hasAddedCounterEvidence?: boolean;
   onFlowBlankIndexChange?: number | null;
   onJumpToChecking?: () => void;
   onBackToRevisionMenu?: () => void;
@@ -41,6 +42,7 @@ interface GuidancePanelProps {
   onStartFinalChecks?: () => void;
   hasCompletedPreRevisionChecks?: boolean;
   currentStepIndex?: number;
+  currentParagraphType?: ParagraphType | null;
   sentenceLabels?: Record<string, number[]>;
   activeLabelingPart?: string | null;
   onActiveLabelingPartChange?: (partId: string | null) => void;
@@ -48,13 +50,45 @@ interface GuidancePanelProps {
   onShowPartLabelsChange?: (show: boolean) => void;
   onDraftChange?: (text: string) => void;
   onLabelSentence?: (partId: string, sentenceIndex: number, shift?: boolean) => void;
+  onImNotSure?: () => void;
   bodyParaRevisionType?: 'standard' | 'mixed' | null;
   onBodyParaRevisionTypeChange?: (type: 'standard' | 'mixed' | null) => void;
   bp3RevisionType?: 'counter' | 'reason' | null;
   onBp3RevisionTypeChange?: (type: 'counter' | 'reason' | null) => void;
+  essayDraft?: EssayDraft | null;
 }
 
 const VAGUE_WORDS = ['thing', 'things', 'stuff', 'person', 'people', 'get', 'do'];
+
+const SYNONYMS: Record<string, string[]> = {
+  "because": ["since", "as", "due to the fact that", "in that"],
+  "but": ["however", "on the other hand", "yet", "nevertheless"],
+  "very": ["extremely", "exceptionally", "notoriously", "highly"],
+  "good": ["excellent", "superb", "valuable", "beneficial"],
+  "bad": ["harmful", "detrimental", "unfavorable", "poor"],
+  "happy": ["satisfied", "content", "joyful", "cheerful"],
+  "money": ["wealth", "income", "financial resources", "funds"],
+  "people": ["individuals", "citizens", "society", "humans"],
+  "think": ["believe", "maintain", "argue", "claim"],
+  "many": ["numerous", "multiple", "various", "several"],
+  "show": ["demonstrate", "illustrate", "reveal", "prove"],
+  "help": ["support", "assist", "aid", "strengthen"],
+  "change": ["modify", "alter", "transform", "adjust"],
+  "start": ["begin", "commence", "initiate"],
+  "end": ["finish", "conclude", "terminate"],
+  "make": ["produce", "create", "construct", "generate"],
+  "use": ["utilize", "employ", "apply"],
+  "important": ["vital", "crucial", "significant", "essential"],
+  "big": ["large", "massive", "substantial", "grand"],
+  "small": ["tiny", "slight", "minor", "insignificant"],
+  "fast": ["quick", "rapid", "swift", "speedy"],
+  "slow": ["gradual", "leisurely", "unhurried"],
+};
+
+function getAlternativeIdeas(word: string): string[] {
+    const lower = word.toLowerCase();
+    return SYNONYMS[lower] || [];
+}
 
 function shuffle<T>(array: T[]): T[] {
   const arr = [...array];
@@ -128,11 +162,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   isRevisionMode,
   onRevisionStepSelect,
   revisionSteps,
+  currentParagraphType,
   fontSize = 'base',
   onMixedEvidenceChoice,
   onMixedEvidenceFinished,
   onAddMoreEvidence,
   onForceCounterDecision,
+  hasAddedCounterEvidence,
   onFlowBlankIndexChange,
   onJumpToChecking,
   onBackToRevisionMenu,
@@ -152,10 +188,36 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   onBodyParaRevisionTypeChange,
   bp3RevisionType,
   onBp3RevisionTypeChange,
+  essayDraft
 }) => {
   const [playingText, setPlayingText] = useState<string | null>(null);
   const [suggestionMode, setSuggestionMode] = useState<'ask' | 'show' | 'hide'>('ask');
   const [currentSuggestionIndex, setCurrentSuggestionIndex] = useState(0);
+  
+  const [flowSentenceIndex, setFlowSentenceIndex] = useState(0);
+  const [hasInitializedFlowIndex, setHasInitializedFlowIndex] = useState(false);
+  const [flowCheckMode, setFlowCheckMode] = useState<'ask' | 'help' | 'none'>('ask');
+
+  // Helper to determine if we should skip the first sentence
+  // Standalone paragraphs (or first paragraph in essay) skip first sentence
+  const shouldSkipFirstSentence = useMemo(() => {
+    if (currentParagraphType === 'introduction') return true;
+    // Check if there is any preceding text in the essay
+    const precedingParts: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3'];
+    const myIdx = precedingParts.indexOf(currentParagraphType || 'introduction');
+    if (myIdx <= 0) return true;
+    
+    // If we're in revision mode, check if previous parts exist in the draft
+    if (isRevisionMode && essayDraft) {
+        for (let i = 0; i < myIdx; i++) {
+            if (essayDraft.parts[precedingParts[i]]) return false;
+        }
+    }
+    return true; // Default to skip if we can't find evidence of preceding context
+  }, [currentParagraphType, isRevisionMode, essayDraft]);
+
+  const [showFlowPunctuationPopUp, setShowFlowPunctuationPopUp] = useState(false);
+  const [flowPunctuationPopUpType, setFlowPunctuationPopUpType] = useState<'comma' | 'capital' | 'lowercase' | 'both' | null>(null);
   
   // Consolidated Analysis States
   const [analysisMode, setAnalysisMode] = useState<'select' | 'sub_strategy_ask' | 'evidence_type_pick' | 'sub_strategy_show'>('select');
@@ -172,11 +234,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [showHelpPopup, setShowHelpPopup] = useState(false);
   const [showArgHelpPopup, setShowArgHelpPopup] = useState(false);
   const [handwriteFlowCategory, setHandwriteFlowCategory] = useState<number | null>(null);
+  const [showExampleInFlow, setShowExampleInFlow] = useState(false);
   const [showSkipWarning, setShowSkipWarning] = useState(false);
   const [textAtStepStart, setTextAtStepStart] = useState(draftText);
   const [hookTypeIndex, setHookTypeIndex] = useState<number | null>(null);
   const [rebuttalTypeIndex, setRebuttalTypeIndex] = useState<number | null>(null);
   const [thesisChoice, setThesisChoice] = useState<'agree' | 'disagree' | null>(null);
+  const [selectedRebuttalEvidenceType, setSelectedRebuttalEvidenceType] = useState<string | null>(null);
 
   const [argCheckStage, setArgCheckStage] = useState<'mandatory_broken' | 'mandatory_nested' | 'mandatory_citation_punctuation' | 'ask_help' | 'sentences'>('mandatory_broken');
   const [argSentenceIndex, setArgSentenceIndex] = useState(0);
@@ -190,6 +254,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [argCitationPunctuationResults, setArgCitationPunctuationResults] = useState<number[]>([]);
   const [argSubStepIndex, setArgSubStepIndex] = useState(0);
   const [showArgSkipConfirm, setShowArgSkipConfirm] = useState(false);
+  const [handwriteRepetitionInput, setHandwriteRepetitionInput] = useState("");
 
   const [showChecklistHint, setShowChecklistHint] = useState(false);
   const [checklistHintContent, setChecklistHintContent] = useState<{ title: string; content: string; example?: string } | null>(null);
@@ -249,8 +314,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     }
   }, [argHelpFlowActive, argHelpFlowStep]);
 
-  const [flowCheckMode, setFlowCheckMode] = useState<'ask' | 'help'>('ask');
-  const [flowSentenceIndex, setFlowSentenceIndex] = useState(0);
   const [flowCategoryPairIndex, setFlowCategoryPairIndex] = useState(0);
   const [flowTransitionPageIndex, setFlowTransitionPageIndex] = useState(0);
 
@@ -359,20 +422,62 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                    (thesisChoice === 'disagree' && lowerPurpose.includes('disagreement'));
         });
         stems = group?.stems || [];
-    } else if (step.id === 'bridge_counter' && rebuttalTypeIndex !== null) {
-        stems = step.suggestions[rebuttalTypeIndex]?.stems || [];
-    } else if (step.stepType === 'rebuttal' && rebuttalTypeIndex !== null) {
-        stems = step.suggestions[rebuttalTypeIndex]?.stems || [];
+    } else if (step.stepType === 'rebuttal' || step.id === 'bridge_counter') {
+        if (rebuttalTypeIndex !== null && step.suggestions && step.suggestions[rebuttalTypeIndex]) {
+          const group = step.suggestions[rebuttalTypeIndex];
+          if (group.isEvidenceTypePicker && selectedRebuttalEvidenceType) {
+            const type = selectedRebuttalEvidenceType;
+            const pairWithCounter = (text: string) => ({ reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Rebutted", usage: text });
+            
+            const pluralMap: Record<string, string> = {
+                "statistic": "statistics",
+                "historical record": "historical records",
+                "photographic evidence": "photographs",
+                "expert opinion": "expert opinions",
+                "anecdotal evidence": "anecdotes",
+                "prediction": "predictions",
+                "hypothetical situation": "hypotheticals",
+                "fact": "facts",
+                "scientific research": "scientific research results"
+            };
+            const pluralType = pluralMap[type] || type;
+            const aliasMap: Record<string, string> = {
+                "scientific research": "scientific research",
+                "statistic": "statistic",
+                "historical record": "historical record",
+                "public opinion": "public opinion",
+                "photographic evidence": "photographic evidence",
+                "expert opinion": "expert opinion",
+                "anecdotal evidence": "anecdotal evidence",
+                "prediction": "prediction",
+                "hypothetical situation": "hypothetical situation",
+                "fact": "fact"
+            };
+            const typeAlias = (aliasMap[type] || "evidence").replace(/\s+/g, '_');
+
+            stems = [
+                { stem: `${type.charAt(0).toUpperCase() + type.slice(1)} is used to back up the claim that placeholder_claim, but it is weak due to placeholder_weakness_of_${typeAlias}.`, example: pairWithCounter(`${type.charAt(0).toUpperCase() + type.slice(1)} is used to back up the claim that money makes life perfect, but it is weak due to the fact that researchers might be biased if they are paid by a group that wants a certain result.`) },
+                { stem: `The author uses ${pluralType} to support the idea that placeholder_claim; however, this evidence is incomplete because ____.`, example: pairWithCounter(`The author uses ${pluralType} to support the idea that higher income equals more happiness; however, this evidence is incomplete because statistics don't tell us about the real human stories and feelings behind the numbers.`) },
+                { stem: `While ${pluralType} may seem convincing, they often focus on placeholder_weakness_of_${typeAlias} rather than the whole truth.`, example: pairWithCounter(`While ${pluralType} may seem convincing, they often focus on small groups of people who might not represent everyone rather than the whole truth.`) }
+            ];
+          } else {
+            stems = group.stems || [];
+          }
+        } else if (step.suggestions && step.suggestions.length === 1) {
+          stems = step.suggestions[0].stems || [];
+        } else {
+          stems = [];
+        }
     } else if (step.stepType === 'conclusion') {
       const transitionGroup = step.suggestions.find(s => s.purpose.toLowerCase().includes('transition'));
       const restateGroup = step.suggestions.find(s => !s.purpose.toLowerCase().includes('transition'));
-      if (conclusionStage === 'transition' && transitionGroup) stems = transitionGroup.stems;
-      else if (conclusionStage === 'restate' && restateGroup) stems = restateGroup.stems;
+      if (conclusionStage === 'transition' && transitionGroup) stems = transitionGroup.stems || [];
+      else if (conclusionStage === 'restate' && restateGroup) stems = restateGroup.stems || [];
     } else {
-        stems = step.suggestions.flatMap(s => s.stems);
+        stems = step.suggestions.flatMap(s => s.stems || []);
     }
     return shuffle(stems);
-  }, [step, hookTypeIndex, rebuttalTypeIndex, conclusionStage, thesisChoice]);
+  }, [step, hookTypeIndex, rebuttalTypeIndex, conclusionStage, thesisChoice, selectedRebuttalEvidenceType]);
 
   const shuffledAnalysisStems = useMemo<any[]>(() => {
     if (step?.stepType !== 'analysis' && !showArgAnalysisIdeas) return [];
@@ -399,12 +504,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             "fact": "facts"
         };
         const pluralType = pluralMap[type] || type;
-        const typeAlias = aliasMap[type] || "evidence";
+        const typeAlias = (aliasMap[type] || "evidence").replace(/\s+/g, '_');
 
         const dynamicStems = [
-            { stem: `This ${type} is especially valuable evidence because ___..`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `This ${type === 'statistic' ? 'statistic' : (type === 'fact' ? 'fact' : type)} is especially valuable evidence because it shows exactly how much money is needed for stability.` } },
+            { stem: `This ${type} is especially valuable evidence because ___.`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `This ${type === 'statistic' ? 'statistic' : (type === 'fact' ? 'fact' : type)} is especially valuable evidence because it shows exactly how much money is needed for stability.` } },
             { stem: `Trustworthy evidence like ${pluralType} backs up the claim that placeholder_claim, owing to ___..`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `Trustworthy evidence like ${pluralType} backs up the claim that money can buy happiness, owing to the way GDP rises with satisfaction.` } },
-            { stem: `The strengths of ${pluralType} are that placeholder_name~strengths~of~${typeAlias}.`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `The strengths of ${pluralType} are that they provide objective data. In this case, the evidence strongly supports the idea that memories last longer than toys.` } }
+            { stem: `A strength of ${pluralType} is that placeholder_name_strength_of_${typeAlias}.`, example: { reference: SAMPLE_QUOTE, referenceLabel: "Evidence Being Analyzed", usage: `The strengths of ${pluralType} are that they provide objective data. In this case, the evidence strongly supports the idea that memories last longer than toys.` } }
         ];
         return shuffle(dynamicStems);
     }
@@ -418,12 +523,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (!researcher) return [];
     return shuffle(researcher.stems);
   }, [step, selectedAnalysisStrategy, currentSubStrategyIndex, selectedEvidenceType, showArgAnalysisIdeas, revisionSteps]);
-
-  const shuffledFlowTransitions = useMemo(() => {
-    if (handwriteFlowCategory === null) return [];
-    const cat = flowCheckQuestions[handwriteFlowCategory];
-    return shuffle(cat.transitions);
-  }, [handwriteFlowCategory]);
 
   const prevHighlightsRef = useRef<string>("");
   
@@ -455,6 +554,68 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   }, [step?.id, repetitionMode, currentRepetitionWordIndex, repetitionWords, draftText, writingMode, onHighlightRanges, refreshTrigger]);
 
   useEffect(() => {
+     if (step?.id === 'capitalization_check' && writingMode === 'type') {
+         const capIndices = findCapitalizationIndices(draftText);
+         if (capIndices.length === 0) {
+             onNextStep();
+         }
+     }
+  }, [step?.id, writingMode, draftText, onNextStep]);
+
+  useEffect(() => {
+    if (step?.id === 'flow_check' && flowCheckMode === 'help' && writingMode === 'type') {
+          const cleanText = cleanArrows(draftText);
+          const globalSentences = getSentences(cleanText);
+          
+          if (!hasInitializedFlowIndex) {
+              const startIdx = shouldSkipFirstSentence ? 1 : 0;
+              if (globalSentences.length < 2) {
+                  setFlowSentenceIndex(globalSentences.length); 
+              } else {
+                  setFlowSentenceIndex(startIdx);
+              }
+              setHasInitializedFlowIndex(true);
+              return;
+          }
+
+          // Highlight current sentence (yellow) and previous sentence (blue)
+          const yellowIdx = flowSentenceIndex;
+          const blueIdx = yellowIdx - 1;
+          
+          onHighlightSentence({
+              yellow: yellowIdx < globalSentences.length ? [yellowIdx] : [],
+              blue: blueIdx >= 0 && blueIdx < globalSentences.length ? [blueIdx] : []
+          });
+          
+          if (flowSentenceIndex >= 0 && flowSentenceIndex < globalSentences.length) {
+              const before = globalSentences.slice(0, flowSentenceIndex).join("");
+              const currentSent = globalSentences[flowSentenceIndex];
+              const after = globalSentences.slice(flowSentenceIndex + 1).join("");
+              
+              const transitionArrow = "➜ ";
+              const newText = before + transitionArrow + currentSent + after;
+              
+              if (draftText !== newText) {
+                  onDraftChange?.(newText);
+              }
+          } else if (flowSentenceIndex >= globalSentences.length && globalSentences.length > 0) {
+              if (draftText.includes('➜')) {
+                  onDraftChange?.(cleanText);
+              }
+              onHighlightSentence(null);
+          }
+      } else if (step?.stepType === 'conclusion' && conclusionStage === 'restate' && writingMode === 'type') {
+        onHighlightSentence({
+            yellow: [],
+            blue: [0]
+        });
+      } else if (draftText.includes('➜')) {
+          onDraftChange?.(cleanArrows(draftText));
+          onHighlightSentence(null);
+      }
+  }, [step?.id, flowCheckMode, flowSentenceIndex, writingMode, draftText, conclusionStage, onDraftChange, onHighlightSentence, shouldSkipFirstSentence, hasInitializedFlowIndex]);
+
+  useEffect(() => {
     setTextAtStepStart(draftText);
     setSuggestionMode('ask');
     setCurrentSuggestionIndex(0);
@@ -463,6 +624,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setConclusionStage('transition');
     setHandwriteFlowCategory(null);
     setShowSkipWarning(false);
+    setHasInitializedFlowIndex(false);
     setHookTypeIndex(null);
     setRebuttalTypeIndex(null);
     setThesisChoice(null);
@@ -502,7 +664,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setArgHelpFlowStep(0);
     setArgHelpFlowShowExplanation(false);
     setFlowCheckMode('ask');
-    setFlowSentenceIndex(0);
+    
     setFlowCategoryPairIndex(0);
     setFlowTransitionPageIndex(0);
     setRepetitionModeHelp('ask');
@@ -512,6 +674,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     onHighlightSentence(null);
     setCheckedRevisionIndices(new Set());
     setRevisionBatchStart(0);
+    setHasInitializedFlowIndex(false);
+    setFlowSentenceIndex(0);
   }, [step?.id, writingMode, onHighlightSentence, isRevisionMode]);
   
   useEffect(() => {
@@ -617,6 +781,15 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     }
   }, [draftText, step?.id, writingMode]);
 
+  const handleAnalyzeRepetition = () => {
+    const matches = findRepeatedWords(draftText);
+    const words = matches.map(m => m.word);
+    setRepetitionWords(words);
+    setCurrentRepetitionWordIndex(0);
+    setRepetitionMode(words.length > 0 ? 'scanned' : 'done');
+    setRepetitionModeHelp('show');
+  };
+
   const currentInstruction = useMemo(() => {
       if (!step && isRevisionMode) {
           if (isStructurePhase) {
@@ -642,8 +815,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       if (writingMode === 'handwrite') {
           if (step?.id === 'spaces_check') return "Add a space AFTER each of the highlighted marks.";
           if (step?.id === 'capitalization_check') return "Check that you capitalized the first letter of every sentence.";
-          if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition after the arrow?";
-          if (step?.id === 'repetition_check') return "Look for words you've used too many times in your notebook.";
+          if (step?.id === 'flow_check') return "Look at one sentence at a time. Do you need to add a transition to help this sentence connect to the one before it?";
+          if (step?.id === 'repetition_check') return "Read your paragraph sentence by sentence. Look for words you've used too many times in your notebook.";
           if (step?.id === 'argumentative_check') return "Check your paper for quotation marks and citations.";
       }
       if (step?.id === 'spaces_check' && writingMode === 'type') {
@@ -671,8 +844,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           if (flowSentenceIndex >= sentences.length) return "Nice work! You checked the flow of every sentence.";
           return `Do you need to add a transition after the arrow to help the yellow sentence connect to the sentence before it?`;
       }
-      if (step?.id === 'repetition_check' && writingMode === 'type') {
-          if (repetitionMode === 'ask_help') return "Do you want help checking for repeated words and phrases?";
+      if (step?.id === 'repetition_check') {
+          if (repetitionMode === 'ask_help') {
+              if (writingMode === 'handwrite') return "Underline words you used more than twice.";
+              return "Do you want help checking for repeated words and phrases?";
+          }
           if (repetitionWords.length > 0 && repetitionMode !== 'done') {
             const currentItem = repetitionWords[currentRepetitionWordIndex];
             if (repetitionModeHelp === 'show') return "Try to use different words or change the sentence structure.";
@@ -703,10 +879,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               if (res !== undefined) onHighlightSentence(res);
               else onHighlightSentence(null);
           }
-      } else if (step?.id === 'flow_check' && writingMode === 'type' && flowCheckMode === 'help') {
-          onHighlightSentence(flowSentenceIndex);
+      } else if (step?.id === 'flow_check' && writingMode === 'type') {
+          // Highlights handled in other effect for better transition/init
+      } else if (step?.stepType === 'conclusion' && conclusionStage === 'restate' && writingMode === 'type') {
+          // Highlights handled in other effect
       }
-  }, [step?.id, argCheckStage, argSentenceIndex, argSubStepIndex, argBrokenQuoteResults, argNestedQuoteIndices, argCitationPunctuationResults, flowCheckMode, flowSentenceIndex, onHighlightSentence]);
+  }, [step?.id, step?.stepType, argCheckStage, argSentenceIndex, argSubStepIndex, argBrokenQuoteResults, argNestedQuoteIndices, argCitationPunctuationResults, flowCheckMode, onHighlightSentence, conclusionStage, writingMode]);
 
   const isWritingStep = useMemo(() => {
     if (!step) return false;
@@ -749,7 +927,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setShowPunctuationMessage(false);
 
     // Analyze Evidence Screening Flow
-    if (writingMode === 'type' && isWritingStep && !isRevisionMode && step?.stepType === 'analysis') {
+    if (isWritingStep && !isRevisionMode && step?.stepType === 'analysis') {
         if (!showAnalyzeEvidenceCheck && !showAnalyzeEvidenceStarters) {
             if (!didTextChangeInThisStep) {
                 setShowSkipWarning(true);
@@ -771,6 +949,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     }
 
     if (writingMode === 'type' && isWritingStep && !isRevisionMode && !didTextChangeInThisStep) { setShowSkipWarning(true); return; }
+    if (writingMode === 'handwrite' && isWritingStep && !isRevisionMode && (step?.id?.includes('analyze') || step?.stepType === 'analysis')) { setShowSkipWarning(true); return; }
     
     if (isRevisionMode && step?.id && onRevisionsChecked) onRevisionsChecked();
     
@@ -793,6 +972,27 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (activeLabelingPart) {
         onActiveLabelingPartChange?.(null);
         return;
+    }
+    if (step?.id === 'flow_check') {
+        if (flowSentenceIndex > (shouldSkipFirstSentence ? 1 : 0)) {
+            setFlowSentenceIndex(prev => prev - 1);
+            return;
+        }
+        if (handwriteFlowCategory !== null) {
+            setHandwriteFlowCategory(null);
+            return;
+        }
+        if (flowCheckMode === 'help') {
+            setFlowCheckMode('ask');
+            setHasInitializedFlowIndex(false);
+            return;
+        }
+    }
+    if (step?.id === 'repetition_check') {
+        if (repetitionMode === 'scanned') {
+            setRepetitionMode('ask_help');
+            return;
+        }
     }
     if (isRevisionMode && !step && !isStructurePhase) {
         setIsStructurePhase(true);
@@ -839,10 +1039,34 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         if (analysisMode !== 'select') { setAnalysisMode('select'); return; }
     }
     if (step?.id === 'restate_claim' && conclusionStage === 'restate') { setConclusionStage('transition'); setSuggestionMode('ask'); return; }
+    if (step?.stepType === 'conclusion' && conclusionStage === 'restate') { 
+        setConclusionStage('transition'); 
+        setSuggestionMode('ask');
+        return; 
+    }
+
+    if (flowCheckMode === 'help') {
+        if (handwriteFlowCategory !== null) {
+            setHandwriteFlowCategory(null);
+            setFlowTransitionPageIndex(0);
+            setCurrentSuggestionIndex(0);
+            setShowExampleInFlow(false);
+            return;
+        }
+        setFlowCheckMode('ask');
+        return;
+    }
+
+    if (repetitionMode === 'scanned' || repetitionMode === 'fixing' || repetitionMode === 'done') {
+        setRepetitionMode('ask_help');
+        onHighlightRanges?.(null);
+        return;
+    }
+
     onPreviousStep();
   };
 
-  const renderButtonContent = (label: string, onClick: () => void, extraClasses: string = "", alwaysShowAudio: boolean = false) => {
+  const renderButtonContent = (label: string, onClick: () => void, extraClasses: string = "", alwaysShowAudio: boolean = false, forceNestedText: boolean = false) => {
       const isLong = label.split(/\s+/).length >= 2 || alwaysShowAudio;
       return (
           <div 
@@ -853,7 +1077,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             className={`group relative flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none ${getButtonPaddingClass(fontSize)} ${extraClasses}`}
           >
               <div className="flex-grow">
-                  <TextAsImage text={label} fontSize={fontSize} hideAudioIcon={true} />
+                  <TextAsImage text={label} fontSize={fontSize} hideAudioIcon={true} isNested={forceNestedText || extraClasses.includes('bg-indigo-600')} />
               </div>
               {isLong && (
                   <button 
@@ -1280,94 +1504,103 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             ];
         }
 
-        groups = groups.map(g => ({
-            ...g,
-            subParts: g.subParts.filter(sp => {
-                const step = revisionSteps?.[sp.index];
-                if (!step) return false;
-                
-                // Always show evidence3 if it exists in revisionSteps
-                if (step.id === 'evidence3') return true;
-                
-                // Show analyze3 only if evidence3 is labeled
-                if (step.id === 'analyze3') {
-                    const ev3Idx = (revisionSteps || []).findIndex(s => s.id === 'evidence3');
-                    return ev3Idx !== -1 && isLabeled(ev3Idx);
-                }
-
-                // Show rebuttals only if their corresponding evidence is labeled
-                if (step.id === 'rebuttal_mixed') {
-                    const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_mixed');
-                    return evIdx !== -1 && isLabeled(evIdx);
-                }
-                if (step.id === 'rebuttal_1') {
-                    const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_1');
-                    return evIdx !== -1 && isLabeled(evIdx);
-                }
-                if (step.id === 'rebuttal_2') {
-                    const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_2');
-                    return evIdx !== -1 && isLabeled(evIdx);
-                }
-                
-                return isLabeled(sp.index);
-            })
-        })).filter(g => g.subParts.length > 0);
-
-        return (
-            <div className="grid grid-cols-1 gap-3">
-                {groups.map((group) => {
-                    const isExpanded = expandedGroup === group.id;
-                    const hasMultiple = group.subParts.length > 1;
+            groups = groups.map(g => ({
+                ...g,
+                subParts: g.subParts.filter(sp => {
+                    const step = revisionSteps?.[sp.index];
+                    if (!step) return false;
                     
-                    const pTitleLower = paragraphTitle.toLowerCase();
-                    const isCounterMode = pTitleLower.includes('counterargument') || (isBP3 && bp3RevisionType === 'counter');
-                    const isOrangeGroup = isCounterMode && (group.id === 'topic' || group.id === 'evidence');
+                    // Always show evidence3 if it exists in revisionSteps
+                    if (step.id === 'evidence3') return true;
                     
-                    if (!hasMultiple) {
+                    // Show analyze3 only if evidence3 is labeled
+                    if (step.id === 'analyze3') {
+                        const ev3Idx = (revisionSteps || []).findIndex(s => s.id === 'evidence3');
+                        return ev3Idx !== -1 && isLabeled(ev3Idx);
+                    }
+
+                    // Show rebuttals only if their corresponding evidence is labeled
+                    if (step.id === 'rebuttal_mixed') {
+                        const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_mixed');
+                        return evIdx !== -1 && isLabeled(evIdx);
+                    }
+                    if (step.id === 'rebuttal_1') {
+                        const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_1');
+                        return evIdx !== -1 && isLabeled(evIdx);
+                    }
+                    if (step.id === 'rebuttal_2') {
+                        const evIdx = (revisionSteps || []).findIndex(s => s.id === 'evidence_counter_2');
+                        return evIdx !== -1 && isLabeled(evIdx);
+                    }
+                    
+                    return isLabeled(sp.index);
+                })
+            })).filter(g => g.subParts.length > 0);
+
+            const onImNotSure = () => {
+                if (window.confirm("I can help you figure out which part is which! Would you like me to guess based on what you wrote?")) {
+                    setIsStructurePhase(true);
+                } else {
+                    onRevisionStepSelect?.(0);
+                }
+            };
+
+            return (
+                <div className="grid grid-cols-1 gap-3">
+                    {groups.map((group) => {
+                        const isExpanded = expandedGroup === group.id;
+                        const hasMultiple = group.subParts.length > 1;
+                        
+                        const pTitleLower = paragraphTitle.toLowerCase();
+                        const isCounterMode = pTitleLower.includes('counterargument') || (isBP3 && bp3RevisionType === 'counter');
+                        const isOrangeGroup = isCounterMode && (group.id === 'topic' || group.id === 'evidence');
+                        
+                        if (!hasMultiple) {
+                            const mnemonic = getMnemonicForStep(group.id);
+                            return (
+                                <button key={group.id} onClick={() => onRevisionStepSelect?.(group.subParts[0].index)} className={`w-full text-left font-black ${isOrangeGroup ? 'text-orange-700 border-orange-100 hover:bg-orange-50' : 'text-indigo-700 border-indigo-100 hover:bg-indigo-50'} bg-white border-2 rounded-xl shadow-sm transition-all flex justify-between items-center group ${getButtonPaddingClass(fontSize)}`}>
+                                    <div className="flex items-center gap-3">
+                                        {mnemonic && <span className={`w-6 h-6 rounded-full ${isOrangeGroup ? 'bg-orange-100 text-orange-600' : 'bg-indigo-100 text-indigo-600'} flex items-center justify-center text-[10px]`}>{mnemonic}</span>}
+                                        <span className={getFontSizeClass(fontSize)}>{group.label}</span>
+                                    </div>
+                                    <ChevronDownIcon className={`w-6 h-6 -rotate-90 ${isOrangeGroup ? 'text-orange-300' : 'text-indigo-300'}`} />
+                                </button>
+                            );
+                        }
                         const mnemonic = getMnemonicForStep(group.id);
                         return (
-                            <button key={group.id} onClick={() => onRevisionStepSelect?.(group.subParts[0].index)} className={`w-full text-left font-black ${isOrangeGroup ? 'text-orange-700 border-orange-100 hover:bg-orange-50' : 'text-indigo-700 border-indigo-100 hover:bg-indigo-50'} bg-white border-2 rounded-xl shadow-sm transition-all flex justify-between items-center group ${getButtonPaddingClass(fontSize)}`}>
-                                <div className="flex items-center gap-3">
-                                    {mnemonic && <span className={`w-6 h-6 rounded-full ${isOrangeGroup ? 'bg-orange-100 text-orange-600' : 'bg-indigo-100 text-indigo-600'} flex items-center justify-center text-[10px]`}>{mnemonic}</span>}
-                                    <span className={getFontSizeClass(fontSize)}>{group.label}</span>
-                                </div>
-                                <ChevronDownIcon className={`w-6 h-6 -rotate-90 ${isOrangeGroup ? 'text-orange-300' : 'text-indigo-300'}`} />
-                            </button>
+                            <div key={group.id} className={`border-2 ${isOrangeGroup ? 'border-orange-100' : 'border-indigo-100'} rounded-xl overflow-hidden bg-white shadow-sm`}>
+                                <button onClick={() => setExpandedGroup(isExpanded ? null : group.id)} className={`w-full text-left font-black ${isOrangeGroup ? 'text-orange-700' : 'text-indigo-700'} transition-all flex justify-between items-center group ${getButtonPaddingClass(fontSize)} ${isExpanded ? (isOrangeGroup ? 'bg-orange-50 border-b border-orange-100' : 'bg-indigo-50 border-b border-indigo-100') : (isOrangeGroup ? 'hover:bg-orange-50/50' : 'hover:bg-indigo-50/50')}`}>
+                                    <div className="flex items-center gap-3">
+                                        {mnemonic && <span className={`w-6 h-6 rounded-full ${isOrangeGroup ? 'bg-orange-100 text-orange-600' : 'bg-indigo-100 text-indigo-600'} flex items-center justify-center text-[10px]`}>{mnemonic}</span>}
+                                        <span className={getFontSizeClass(fontSize)}>{group.label}</span>
+                                    </div>
+                                    <ChevronDownIcon className={`w-6 h-6 transition-transform ${isOrangeGroup ? 'text-orange-300' : 'text-indigo-300'} ${isExpanded ? '' : '-rotate-90'}`} />
+                                </button>
+                                {isExpanded && (
+                                    <div className="bg-white p-2 flex flex-col gap-1 animate-fadeIn">
+                                        {group.subParts.map((sub, sIdx) => {
+                                            const step = revisionSteps?.[sub.index];
+                                            const isSubOrange = step?.id.includes('counter');
+                                            return (
+                                                <button key={sIdx} onClick={() => onRevisionStepSelect?.(sub.index)} className={`w-full text-left p-3 rounded-lg font-bold ${isOrangeGroup || isSubOrange ? 'text-orange-700 hover:bg-orange-50 hover:text-orange-800' : 'text-slate-600 hover:bg-indigo-50 hover:text-indigo-800'} transition-colors flex items-center justify-between`}>
+                                                    <span className={getFontSizeClass(fontSize)}>{sub.label}</span>
+                                                    <ChevronDownIcon className="w-4 h-4 -rotate-90 opacity-40" />
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
                         );
-                    }
-                    const mnemonic = getMnemonicForStep(group.id);
-                    return (
-                        <div key={group.id} className={`border-2 ${isOrangeGroup ? 'border-orange-100' : 'border-indigo-100'} rounded-xl overflow-hidden bg-white shadow-sm`}>
-                            <button onClick={() => setExpandedGroup(isExpanded ? null : group.id)} className={`w-full text-left font-black ${isOrangeGroup ? 'text-orange-700' : 'text-indigo-700'} transition-all flex justify-between items-center group ${getButtonPaddingClass(fontSize)} ${isExpanded ? (isOrangeGroup ? 'bg-orange-50 border-b border-orange-100' : 'bg-indigo-50 border-b border-indigo-100') : (isOrangeGroup ? 'hover:bg-orange-50/50' : 'hover:bg-indigo-50/50')}`}>
-                                <div className="flex items-center gap-3">
-                                    {mnemonic && <span className={`w-6 h-6 rounded-full ${isOrangeGroup ? 'bg-orange-100 text-orange-600' : 'bg-indigo-100 text-indigo-600'} flex items-center justify-center text-[10px]`}>{mnemonic}</span>}
-                                    <span className={getFontSizeClass(fontSize)}>{group.label}</span>
-                                </div>
-                                <ChevronDownIcon className={`w-6 h-6 transition-transform ${isOrangeGroup ? 'text-orange-300' : 'text-indigo-300'} ${isExpanded ? '' : '-rotate-90'}`} />
-                            </button>
-                            {isExpanded && (
-                                <div className="bg-white p-2 flex flex-col gap-1 animate-fadeIn">
-                                    {group.subParts.map((sub, sIdx) => {
-                                        const step = revisionSteps?.[sub.index];
-                                        const isSubOrange = step?.id.includes('counter');
-                                        return (
-                                            <button key={sIdx} onClick={() => onRevisionStepSelect?.(sub.index)} className={`w-full text-left p-3 rounded-lg font-bold ${isOrangeGroup || isSubOrange ? 'text-orange-700 hover:bg-orange-50 hover:text-orange-800' : 'text-slate-600 hover:bg-indigo-50 hover:text-indigo-800'} transition-colors flex items-center justify-between`}>
-                                                <span className={getFontSizeClass(fontSize)}>{sub.label}</span>
-                                                <ChevronDownIcon className="w-4 h-4 -rotate-90 opacity-40" />
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-                <div className="mt-8 flex flex-col gap-3">
-                    <button onClick={onStartFinalChecks} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-lg hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finish Revision</button>
-                    <button onClick={() => setIsStructurePhase(true)} className="text-indigo-500 font-bold hover:underline self-center text-sm">← Back to structure check</button>
+                    })}
+                    <div className="mt-8 flex flex-col gap-3">
+                        <button onClick={onImNotSure} className={`w-full bg-white border-2 border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I'm not sure / Help me find the parts</button>
+                        <button onClick={onStartFinalChecks} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-lg hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finish Revision</button>
+                        <button onClick={() => setIsStructurePhase(true)} className="text-indigo-500 font-bold hover:underline self-center text-sm">← Back to structure check</button>
+                    </div>
                 </div>
-            </div>
-        );
+            );
   };
 
   const renderRevisionQuestions = () => {
@@ -1416,8 +1649,68 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     );
   };
 
+  const renderRebuttalInteraction = () => {
+    const suggestions = step?.suggestions || [];
+    if (rebuttalTypeIndex === null) {
+      return (
+        <div className="space-y-4 animate-fadeIn">
+          <p className={`font-bold text-slate-800 ${getFontSizeClass(fontSize)}`}>How will you rebut this evidence?</p>
+          <div className="grid grid-cols-1 gap-3">
+            {suggestions.map((group, i) => (
+              <div key={i} className="flex">
+                {renderButtonContent(
+                  group.purpose, 
+                  () => { setRebuttalTypeIndex(i); setCurrentSuggestionIndex(0); }, 
+                  "flex-1 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm"
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    } else {
+        const group = suggestions[rebuttalTypeIndex];
+        if (group?.isEvidenceTypePicker && !selectedRebuttalEvidenceType) {
+            return (
+                <div className="space-y-4 animate-fadeIn">
+                    <p className={`font-black text-indigo-900 uppercase ${getFontSizeClass(fontSize)}`}>Pick the evidence type to critique:</p>
+                    <div className="grid grid-cols-1 gap-3 max-h-[300px] overflow-y-auto pr-1">
+                        {evidenceTypes.map((type, i) => (
+                            <button key={i} onClick={() => { setSelectedRebuttalEvidenceType(type.name); setCurrentSuggestionIndex(0); }} className={`w-full text-left bg-white border-2 border-slate-200 rounded-xl hover:border-indigo-400 hover:bg-indigo-50 transition-all shadow-sm ${getButtonPaddingClass(fontSize)}`}>
+                                <span className={`font-black text-indigo-700 capitalize ${getFontSizeClass(fontSize)}`}>{type.name}</span>
+                                <span className={`block font-bold text-slate-400 text-xs mt-1`}>look for: {type.hint}</span>
+                            </button>
+                        ))}
+                    </div>
+                    <button onClick={() => setRebuttalTypeIndex(null)} className="text-indigo-600 text-sm font-bold pt-2">← Back to Options</button>
+                </div>
+            );
+        }
+    }
+    return null;
+  };
+
   const renderStemsOrStrategies = () => {
+    if (step?.id && step.id.includes('mixed_evidence_choice')) {
+      return (
+          <div className="grid grid-cols-1 gap-3 animate-fadeIn">
+              {renderButtonContent("Evidence for my side", () => onMixedEvidenceChoice?.('standard'), "bg-white border-2 border-indigo-200 rounded-xl hover:bg-indigo-50 font-bold text-indigo-700 shadow-sm")}
+              {renderButtonContent("Evidence for the counterargument", () => onMixedEvidenceChoice?.('counter'), "bg-white border-2 border-indigo-200 rounded-xl hover:bg-indigo-50 font-bold text-indigo-700 shadow-sm")}
+          </div>
+      );
+    }
+
     if (step?.stepType === 'analysis') return renderAnalysisInteraction();
+    
+    // Show Rebuttal interaction if needed (either type selection or evidence type selection)
+    if (suggestionMode === 'show' && (step?.stepType === 'rebuttal' || step?.id === 'bridge_counter')) {
+        const suggestions = step?.suggestions || [];
+        const currentGroup = rebuttalTypeIndex === null ? null : suggestions[rebuttalTypeIndex];
+        
+        if (rebuttalTypeIndex === null || (currentGroup?.isEvidenceTypePicker && !selectedRebuttalEvidenceType)) {
+            return renderRebuttalInteraction();
+        }
+    }
     
     // Check for nested questions specifically for Thesis step in Revision Mode
     if (step?.id === 'thesis' && thesisChoice === null) {
@@ -1428,6 +1721,81 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     <button onClick={() => setThesisChoice('agree')} className="bg-indigo-600 text-white p-5 rounded-xl font-black text-lg shadow-md hover:bg-indigo-700 transition-all">It Agrees</button>
                     <button onClick={() => setThesisChoice('disagree')} className="bg-white border-2 border-indigo-600 text-indigo-600 p-5 rounded-xl font-black text-lg hover:bg-indigo-50 transition-all">It Disagrees</button>
                 </div>
+            </div>
+        );
+    }
+
+
+    if (step?.stepType === 'conclusion') {
+      const transitionGroup = step.suggestions?.find(s => s.purpose.toLowerCase().includes('transition'));
+      const restateGroup = step.suggestions?.find(s => !s.purpose.toLowerCase().includes('transition'));
+      
+      const items = conclusionStage === 'transition' 
+        ? (transitionGroup?.stems || []) 
+        : (restateGroup?.stems || []);
+      
+      return (
+        <div className="space-y-4 animate-fadeIn">
+            {suggestionMode === 'ask' ? (
+                <div className="flex flex-col gap-3">
+                    <button onClick={() => setSuggestionMode('show')} className={`w-full bg-indigo-600 text-white rounded-lg font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Give me ideas</button>
+                    <button onClick={() => setSuggestionMode('hide')} className={`w-full bg-white border border-slate-300 text-slate-700 rounded-lg font-bold hover:bg-slate-50 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I'll write it myself</button>
+                </div>
+            ) : suggestionMode === 'show' ? (
+                <div className="space-y-4">
+                    <p className={`text-center font-bold text-slate-700 ${getFontSizeClass(fontSize)}`}>
+                        {conclusionStage === 'transition' ? "Step 1: Pick a transition" : "Step 2: Restate your topic sentence"}
+                    </p>
+                    <div className="bg-white p-6 rounded-xl border-2 border-indigo-100 shadow-sm relative">
+                        <button onClick={() => setShowHelpPopup(true)} className="absolute -top-4 -left-4 text-indigo-600 bg-white rounded-full w-10 h-10 flex items-center justify-center border-2 border-indigo-100 shadow-md font-black text-xl z-10">?</button>
+          <TextAsImage text={items[currentSuggestionIndex]?.stem || ""} example={conclusionStage === 'transition' ? undefined : items[currentSuggestionIndex]?.example} fontSize={fontSize} />
+        </div>
+        <div className="flex gap-2">
+            {items.length > 1 && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % items.length)} className={`flex-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold border border-indigo-200 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>New Idea</button>}
+            {conclusionStage === 'transition' ? (
+                <button 
+                  onClick={() => { setConclusionStage('restate'); setCurrentSuggestionIndex(0); setSuggestionMode('ask'); }} 
+                  className={`flex-1 bg-indigo-600 text-white rounded-lg font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+                >
+                  Got it, next step
+                </button>
+            ) : (
+                 <button onClick={() => { setConclusionStage('transition'); setCurrentSuggestionIndex(0); setSuggestionMode('ask'); }} className={`flex-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-600 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Back</button>
+            )}
+        </div>
+                </div>
+            ) : (
+                <div className="text-center italic text-slate-500 py-4">You are writing this section yourself. Click "Next" when finished.</div>
+            )}
+        </div>
+      );
+    }
+    
+    if (step?.id === 'check_more_evidence_standard' || step?.id === 'check_more_evidence_counter') {
+        const type = step.id === 'check_more_evidence_standard' ? 'standard' : 'counter';
+        return (
+            <div className="flex gap-4 animate-fadeIn">
+                {renderButtonContent("Yes", () => onAddMoreEvidence?.(type), "flex-1 bg-white border-2 border-indigo-200 rounded-xl hover:bg-indigo-50 font-bold text-indigo-700 shadow-sm")}
+                {renderButtonContent("No", onNextStep, "flex-1 bg-white border-2 border-slate-200 rounded-xl hover:bg-slate-50 font-bold text-slate-700 shadow-sm")}
+            </div>
+        );
+    }
+
+    if (step?.id === 'check_mixed_evidence_final') {
+        return (
+            <div className="space-y-3 animate-fadeIn">
+                {renderButtonContent("Yes, add evidence for my side", () => onAddMoreEvidence?.('standard'), "w-full bg-white border-2 border-indigo-200 rounded-xl hover:bg-indigo-50 font-bold text-indigo-700 shadow-sm")}
+                {renderButtonContent("Yes, add evidence for counterargument", () => onAddMoreEvidence?.('counter'), "w-full bg-white border-2 border-indigo-200 rounded-xl hover:bg-indigo-50 font-bold text-indigo-700 shadow-sm")}
+                {renderButtonContent("No, finish paragraph", onNextStep, "w-full bg-white border-2 border-slate-200 rounded-xl hover:bg-slate-50 font-bold text-slate-700 shadow-sm")}
+            </div>
+        );
+    }
+
+    if (step?.id === 'check_mixed_force_counter') {
+        return (
+            <div className="flex gap-4 animate-fadeIn">
+                {renderButtonContent("Yes", () => onForceCounterDecision?.(true), "flex-1 bg-white border-2 border-indigo-200 rounded-xl hover:bg-indigo-50 font-bold text-indigo-700 shadow-sm")}
+                {renderButtonContent("No", () => onForceCounterDecision?.(false), "flex-1 bg-white border-2 border-slate-200 rounded-xl hover:bg-slate-50 font-bold text-slate-700 shadow-sm")}
             </div>
         );
     }
@@ -1443,6 +1811,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (suggestionMode === 'show' && flatSuggestions[currentSuggestionIndex]) {
         const hasMultiple = flatSuggestions.length > 1;
         const currentItem = flatSuggestions[currentSuggestionIndex];
+        const isRebuttal = step?.stepType === 'rebuttal' || step?.id === 'bridge_counter';
+        
         return (
             <div className="space-y-4 animate-fadeIn">
                 <div className="bg-white p-6 rounded-xl border-2 border-indigo-100 shadow-sm relative">
@@ -1451,7 +1821,18 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 </div>
                 <div className="flex gap-2">
                     {hasMultiple && <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % flatSuggestions.length)} className={`flex-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold border border-indigo-200 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>New Idea</button>}
-                    <button onClick={() => setSuggestionMode('ask')} className={`flex-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-600 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Back</button>
+                    <button onClick={() => {
+                        if (isRebuttal && selectedRebuttalEvidenceType) {
+                            setSelectedRebuttalEvidenceType(null);
+                            setCurrentSuggestionIndex(0);
+                        } else if (isRebuttal && rebuttalTypeIndex !== null && (step?.suggestions?.length || 0) > 1) {
+                            setRebuttalTypeIndex(null);
+                        } else {
+                            setSuggestionMode('ask');
+                        }
+                    }} className={`flex-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-600 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>
+                        {isRebuttal && selectedRebuttalEvidenceType ? "Back to types" : (isRebuttal && rebuttalTypeIndex !== null && (step?.suggestions?.length || 0) > 1 ? "Back to types" : "Back")}
+                    </button>
                 </div>
             </div>
         );
@@ -1748,7 +2129,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   };
 
   const renderArgumentativeCheck = () => {
-    if (writingMode === 'handwrite') return <div className="space-y-6"><ArgumentativeExample onShowHelp={() => setShowArgHelpPopup(true)} fontSizeClass={getFontSizeClass(fontSize)} /></div>;
+    if (writingMode === 'handwrite') {
+      return (
+        <div className="space-y-6">
+            <ArgumentativeExample onShowHelp={() => setShowArgHelpPopup(true)} fontSizeClass={getFontSizeClass(fontSize)} />
+            <button onClick={onNextStep} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I'm finished checking</button>
+        </div>
+      );
+    }
     
     if (argHelpFlowActive) return renderArgHelpFlow();
 
@@ -1932,6 +2320,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         );
     }
     if (step?.id === 'spaces_check') {
+        if (writingMode === 'handwrite') {
+            onNextStep?.();
+            return null;
+        }
         const issues = findMissingSpaceIndices(draftText);
         return (
             <div className="space-y-6 animate-fadeIn">
@@ -1943,25 +2335,316 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (step?.id === 'capitalization_check') {
         return (
             <div className="space-y-6 animate-fadeIn">
-                <div className="text-center"><p className={getFontSizeClass(fontSize)}>Check highlighted letters. Are they capitalized?</p></div>
+                {writingMode === 'type' && <div className="text-center"><p className={getFontSizeClass(fontSize)}>Check highlighted letters. Are they capitalized?</p></div>}
                 <button onClick={onNextStep} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finished checking capitalization</button>
             </div>
         );
     }
     if (step?.id === 'argumentative_check') return renderArgumentativeCheck();
     if (step?.id === 'flow_check') {
-        if (flowCheckMode === 'ask') return <div className="flex flex-col gap-3">{renderButtonContent("Yes, help me check transitions", () => setFlowCheckMode('help'), "bg-indigo-600 text-white rounded-lg font-bold justify-center")}{renderButtonContent("No, I'm finished", onNextStep, "bg-white border-2 border-slate-200 text-slate-700 rounded-lg font-bold justify-center")}</div>;
-        return <div className="text-center"><button onClick={onNextStep} className="w-full bg-indigo-600 text-white p-4 rounded-xl font-bold">Finished Flow Check</button></div>;
-    }
-    if (step?.id === 'repetition_check') {
+        // Punctuation check logic moved to inline pop-up over the "I used one!" button
+        if (flowCheckMode === 'ask') return <div className="flex flex-col gap-3">{renderButtonContent("Yes, help me check transitions", () => setFlowCheckMode('help'), "bg-indigo-600 text-white rounded-lg font-bold justify-center", false, true)}{renderButtonContent("No, I'm finished", onNextStep, "bg-white border-2 border-slate-200 text-slate-700 rounded-lg font-bold justify-center")}</div>;
+        
+        const sentences = getSentences(draftText);
+        if (writingMode === 'type' && flowSentenceIndex >= sentences.length) {
+            return (
+                <div className="text-center animate-fadeIn">
+                    <div className="bg-green-50 p-6 rounded-xl text-green-800 font-bold mb-4">Nice work! You checked the flow of every sentence.</div>
+                    <button onClick={onNextStep} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finished Flow Check</button>
+                </div>
+            );
+        }
+
+        if (handwriteFlowCategory === null) {
+            const contextText = writingMode === 'type' ? "Do you need a transition to help this sentence connect to the one before it?" : "Look at your notebook. Read one sentence at a time. Do you need a transition to help it connect?";
+            return (
+                <div className="space-y-4 animate-fadeIn">
+                    <div className="bg-indigo-50 p-4 rounded-xl text-indigo-900 font-bold text-center mb-2">
+                        {contextText}
+                    </div>
+
+                    {writingMode === 'type' && (
+                        <button 
+                            onClick={() => {
+                                if (flowSentenceIndex < sentences.length - 1) {
+                                    setFlowSentenceIndex(prev => prev + 1);
+                                } else {
+                                    onNextStep();
+                                }
+                            }} 
+                            className={`w-full bg-white border-2 border-indigo-100 text-indigo-700 rounded-xl font-bold py-4 hover:bg-indigo-50 transition-all ${getFontSizeClass(fontSize)} shadow-sm mb-4`}
+                        >
+                            Sentence flows well or already has a transition
+                        </button>
+                    )}
+
+                    <p className="text-slate-600 font-bold text-center text-sm">What does the next sentence do?</p>
+                    <div className="grid grid-cols-1 gap-2">
+                        {flowCheckQuestions.map((q, idx) => (
+                            <button key={idx} onClick={() => { setHandwriteFlowCategory(idx); setCurrentSuggestionIndex(0); }} className={`w-full text-left bg-white border-2 border-slate-200 rounded-xl p-4 hover:border-indigo-400 hover:bg-indigo-50 transition-all font-bold text-slate-700 ${getFontSizeClass(fontSize)} shadow-sm`}>
+                                {q.question}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="flex gap-2">
+                        <button 
+                                onClick={onNextStep} 
+                                className={`flex-1 bg-white border-2 border-slate-200 text-slate-500 rounded-xl font-bold shadow-sm ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+                            >
+                            {flowSentenceIndex < sentences.length - 1 ? 'Skip the rest' : 'Finish'}
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        const currentCategory = flowCheckQuestions[handwriteFlowCategory];
+        const stems = currentCategory.stems;
+        const currentStemObj = stems[currentSuggestionIndex % stems.length];
+        const currentStem = typeof currentStemObj === 'string' ? currentStemObj : currentStemObj.stem;
+        const currentExample = typeof currentStemObj === 'string' ? undefined : currentStemObj.example;
+        const hasMultiple = stems.length > 1;
+
         return (
             <div className="space-y-6 animate-fadeIn">
+                <div className="bg-white p-6 rounded-2xl border-2 border-indigo-100 shadow-sm">
+                    <p className="text-xs font-black text-indigo-400 uppercase tracking-[0.15em] mb-3">Try starting with:</p>
+                    <div className="text-2xl font-black text-slate-800 leading-tight mb-4">
+                        <TextAsImage text={currentStem} fontSize={fontSize} />
+                    </div>
+                    <div className="animate-fadeIn">
+                        {currentExample && (
+                            <button 
+                                onClick={() => setShowExampleInFlow(!showExampleInFlow)}
+                                className={`text-[10px] sm:text-xs font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border-2 transition-all flex items-center gap-2 ${showExampleInFlow ? 'bg-indigo-600 text-white border-indigo-700 shadow-md' : 'bg-indigo-50 text-indigo-500 border-indigo-100 hover:bg-indigo-100'}`}
+                            >
+                                {showExampleInFlow ? 'Hide Example' : 'See Example'}
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className={`w-3 h-3 transition-transform ${showExampleInFlow ? 'rotate-180' : ''}`}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                                </svg>
+                            </button>
+                        )}
+                        {showExampleInFlow && currentExample && (
+                            <div className="mt-3 space-y-3">
+                                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-slate-800">
+                                    {typeof currentExample !== 'string' && currentExample.reference && (
+                                        <div className="bg-white/50 p-3 rounded-lg border border-slate-100 italic text-slate-500 text-sm mb-3">
+                                            <span className="font-bold text-indigo-600 not-italic uppercase text-[10px] tracking-wider block mb-1">{(currentExample as ExamplePair).referenceLabel || "Previous Sentence"}:</span>
+                                            {(currentExample as ExamplePair).reference}
+                                        </div>
+                                    )}
+                                    <span className="font-bold text-indigo-600 uppercase text-[10px] tracking-wider block mb-1">Example:</span>
+                                    <TextAsImage text={typeof currentExample === 'string' ? currentExample : (currentExample as ExamplePair).usage} fontSize={fontSize} />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
                 <div className="flex flex-col gap-3">
-                    <button onClick={() => setShowHelpPopup(true)} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Help me check</button>
-                    <button onClick={onFinish} className={`w-full bg-white border-2 border-slate-200 text-slate-700 rounded-xl font-bold shadow-sm ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Skip / I'm finished</button>
+                    {hasMultiple && (
+                        <button onClick={() => setCurrentSuggestionIndex(prev => (prev + 1) % stems.length)} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-lg hover:bg-indigo-700 active:scale-95 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>New Idea</button>
+                    )}
+                    <div className="flex gap-2">
+                        <button onClick={() => { setHandwriteFlowCategory(null); setShowFlowPunctuationPopUp(false); }} className={`flex-1 bg-white border-2 border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-all active:scale-95 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Back to categories</button>
+                        <div className="flex-1 relative">
+                            {showFlowPunctuationPopUp && (
+                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
+                                    <div className="text-xs font-black mb-1 uppercase tracking-widest">
+                                        {flowPunctuationPopUpType === 'both' ? 'Fix Punctuation!' : 
+                                         flowPunctuationPopUpType === 'comma' ? 'Needs a Comma!' : 
+                                         flowPunctuationPopUpType === 'capital' ? 'Needs a capital!' : 
+                                         'Check lowercase!'}
+                                    </div>
+                                    <div className="text-sm font-bold">
+                                        {flowPunctuationPopUpType === 'both' ? 'Check your capital, comma, and lowercase word.' : 
+                                         flowPunctuationPopUpType === 'comma' ? 'Add a comma after your transition word or phrase.' : 
+                                         flowPunctuationPopUpType === 'capital' ? 'The first letter of your transition should be a capital letter.' : 
+                                         'The word after your transition should usually be lowercased.'}
+                                    </div>
+                                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-[12px] border-transparent border-t-amber-500" />
+                                </div>
+                            )}
+                            <button onClick={() => { 
+                                if (writingMode === 'type') {
+                                    const cleanText = cleanArrows(draftText);
+                                    const sentences = getSentences(cleanText);
+                                    const currentSent = sentences[flowSentenceIndex];
+                                    if (currentSent) {
+                                        const transitionClean = currentStem.replace(/,/g, '').toLowerCase().trim();
+                                        const sentLower = currentSent.toLowerCase().trim();
+                                        
+                                        if (sentLower.startsWith(transitionClean)) {
+                                            const afterTransition = currentSent.trim().slice(transitionClean.length);
+                                            const hasComma = afterTransition.trim().startsWith(',');
+                                            const transitionPart = currentSent.trim().slice(0, transitionClean.length);
+                                            const hasCap = transitionPart[0] === transitionPart[0].toUpperCase();
+                                            
+                                            // Check next word lowercase
+                                            let nextWordIsLower = true;
+                                            const restOfSent = afterTransition.trim().slice(hasComma ? 1 : 0).trim();
+                                            if (restOfSent.length > 0) {
+                                                const firstWordOfRest = restOfSent.split(/\s+/)[0];
+                                                if (firstWordOfRest && firstWordOfRest !== 'I' && !/^[A-Z]/.test(firstWordOfRest)) {
+                                                    // it is already lowercase or not a word
+                                                } else if (firstWordOfRest && firstWordOfRest !== 'I' && /^[A-Z]/.test(firstWordOfRest)) {
+                                                    nextWordIsLower = false;
+                                                }
+                                            }
+
+                                            const needsComma = !hasComma;
+                                            const needsCap = !hasCap;
+                                            const needsLower = !nextWordIsLower;
+                                            
+                                            if ((needsComma || needsCap || needsLower) && !showFlowPunctuationPopUp) {
+                                                if ((needsComma && needsCap) || (needsComma && needsLower) || (needsCap && needsLower)) {
+                                                    setFlowPunctuationPopUpType('both');
+                                                } else if (needsComma) {
+                                                    setFlowPunctuationPopUpType('comma');
+                                                } else if (needsCap) {
+                                                    setFlowPunctuationPopUpType('capital');
+                                                } else {
+                                                    setFlowPunctuationPopUpType('lowercase');
+                                                }
+                                                setShowFlowPunctuationPopUp(true);
+                                                return;
+                                            }
+                                        }
+                                    }
+                                }
+                                setHandwriteFlowCategory(null); 
+                                setShowFlowPunctuationPopUp(false);
+                                if (writingMode === 'type') {
+                                    if (flowSentenceIndex < sentences.length - 1) {
+                                        setFlowSentenceIndex(prev => prev + 1);
+                                    } else {
+                                        onNextStep();
+                                    }
+                                } 
+                            }} className={`w-full bg-indigo-50 text-indigo-700 rounded-xl font-bold border-2 border-indigo-100 hover:bg-indigo-100 transition-all active:scale-95 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I used one!</button>
+                        </div>
+                    </div>
                 </div>
             </div>
         );
+    }
+    if (step?.id === 'repetition_check') {
+        if (repetitionMode === 'ask_help') {
+            return (
+                <div className="space-y-6 animate-fadeIn">
+                    {writingMode === 'handwrite' ? (
+                        <div className="bg-indigo-50 p-6 rounded-xl text-indigo-900 space-y-4">
+                            <p className={`font-bold text-center ${getFontSizeClass(fontSize)}`}>Underline/highlight any word you used more than twice. Type one word at a time into this box to get help.</p>
+                            <div className="space-y-2">
+                                <div className="flex gap-2">
+                                    <input 
+                                        type="text" 
+                                        value={handwriteRepetitionInput}
+                                        onChange={(e) => setHandwriteRepetitionInput(e.target.value)}
+                                        placeholder="Type one word..."
+                                        className="flex-1 p-3 rounded-lg border-2 border-indigo-200 focus:border-indigo-500 outline-none font-bold"
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && handwriteRepetitionInput.trim()) {
+                                                setRepetitionWords([handwriteRepetitionInput.trim()]);
+                                                setRepetitionMode('scanned');
+                                                setRepetitionModeHelp('show');
+                                                setCurrentRepetitionWordIndex(0);
+                                                setHandwriteRepetitionInput("");
+                                            }
+                                        }}
+                                    />
+                                    <button 
+                                        onClick={() => {
+                                            if (handwriteRepetitionInput.trim()) {
+                                                setRepetitionWords([handwriteRepetitionInput.trim()]);
+                                                setRepetitionMode('scanned');
+                                                setRepetitionModeHelp('show');
+                                                setCurrentRepetitionWordIndex(0);
+                                                setHandwriteRepetitionInput("");
+                                            }
+                                        }}
+                                        className="bg-indigo-600 text-white px-6 rounded-lg font-bold"
+                                    >
+                                        Go
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex flex-col gap-3">
+                            <button 
+                                onClick={handleAnalyzeRepetition} 
+                                className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+                            >
+                                <TextAsImage text="Help me check" isNested={true} fontSize={fontSize} hideAudioIcon={true} />
+                            </button>
+                        </div>
+                    )}
+                    <button onClick={onFinish} className={`w-full bg-white border-2 border-slate-200 text-slate-700 rounded-xl font-bold shadow-sm ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Skip / I'm finished</button>
+                </div>
+            );
+        }
+
+        if (repetitionMode === 'done') {
+            return (
+                <div className="space-y-6 animate-fadeIn text-center">
+                    <div className="bg-green-50 p-6 rounded-xl text-green-800 font-bold mb-4">I couldn't find any words repeated too many times. Great job!</div>
+                    <button onClick={onFinish} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finish Checks</button>
+                </div>
+            );
+        }
+
+        if (repetitionWords.length > 0) {
+      const currentItem = repetitionWords[currentRepetitionWordIndex];
+      const hasMore = currentRepetitionWordIndex < repetitionWords.length - 1;
+      const suggestions = getAlternativeIdeas(currentItem);
+
+      return (
+        <div className="space-y-6 animate-fadeIn">
+          <div className="bg-white p-6 rounded-xl border-2 border-indigo-100 shadow-sm text-center">
+            <p className={getFontSizeClass(fontSize)}>Let's find synonyms for <span className="text-indigo-600 font-black">"{currentItem}"</span>.</p>
+          </div>
+
+          {repetitionModeHelp === 'show' && (
+            <div className="animate-fadeIn p-4 bg-white rounded-xl border-2 border-indigo-100 text-indigo-900 shadow-sm">
+              {suggestions.length > 0 ? (
+                <div className="mb-4">
+                  <p className="font-black mb-2 uppercase text-[10px] tracking-widest text-indigo-400">Synonym Ideas:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {suggestions.map((s, i) => (
+                      <span key={i} className="bg-white px-3 py-1.5 rounded-lg border border-indigo-200 font-bold text-indigo-700 shadow-sm">{s}</span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <p className="font-bold mb-2 text-indigo-600 uppercase text-[10px] tracking-widest">Strategies:</p>
+              <ul className="list-disc pl-5 space-y-2 text-sm italic text-slate-600">
+                <li>Check <a href={`https://www.thesaurus.com/browse/${currentItem}`} target="_blank" rel="noreferrer" className="text-indigo-600 underline font-bold">thesaurus.com</a> for more!</li>
+                <li>Combine two sentences into one longer sentence.</li>
+                <li>Start your sentence in a different way.</li>
+              </ul>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-3">
+            <div className="flex gap-2">
+              <button 
+                onClick={() => {
+                  if (hasMore) {
+                    setCurrentRepetitionWordIndex(prev => prev + 1);
+                  } else {
+                    setRepetitionMode('done');
+                  }
+                }} 
+                className={`flex-1 bg-indigo-600 text-white rounded-xl font-bold shadow-lg transition-all active:scale-95 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
+              >
+                {hasMore ? "Next repeated word" : "Finish Check"}
+              </button>
+              <button onClick={() => setRepetitionMode('done')} className={`flex-1 bg-white border-2 border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-all active:scale-95 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Done</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     }
 
     return renderStemsOrStrategies();
@@ -2007,7 +2690,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     <div className="absolute top-full right-6 border-[12px] border-transparent border-t-amber-500" />
                 </div>
             )}
-            {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && (
+            {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && !step?.id?.includes('mixed_evidence_choice') && step?.id !== 'check_more_evidence_standard' && step?.id !== 'check_more_evidence_counter' && step?.id !== 'check_mixed_evidence_final' && step?.id !== 'check_mixed_force_counter' && !(step?.stepType === 'conclusion' && conclusionStage === 'transition') && (
               <button 
                 onClick={handleNextClick} 
                 className={`px-6 py-3 rounded-lg font-bold shadow-md transition-all ${showPunctuationMessage ? 'bg-amber-500 text-white animate-pulse ring-4 ring-amber-200' : 'bg-indigo-600 text-white hover:brightness-110'} ${getFontSizeClass(fontSize)}`}

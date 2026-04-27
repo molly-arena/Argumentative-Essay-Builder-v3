@@ -30,7 +30,7 @@ import {
     argumentativeCheckStep,
     flowCheckStep
 } from './services/contentService';
-import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport } from './services/draftService';
+import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport, renameDraft } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
 import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats } from './types';
@@ -373,6 +373,7 @@ const App: React.FC = () => {
     const [paragraphContent, setParagraphContent] = useState<Step[] | null>(null);
     const [autoAudio, setAutoAudio] = useState(false);
     const [showAudioPreference, setShowAudioPreference] = useState(false);
+    const [showPostFinishSummary, setShowPostFinishSummary] = useState(false);
     const [showWritingModeScreen, setShowWritingModeScreen] = useState(false);
     const [writingMode, setWritingMode] = useState<WritingMode>('type');
     const [isCheckingFlow, setIsCheckingFlow] = useState(false);
@@ -752,6 +753,32 @@ const App: React.FC = () => {
         }
     };
 
+    const handleRenameDraft = (id: number, newName: string) => {
+        const updated = renameDraft(id, newName);
+        setSavedDrafts(updated);
+        if (essayDraft?.id === id) {
+            setEssayDraft(prev => prev ? { ...prev, name: newName } : null);
+        }
+    };
+
+    const handleWriteNextParagraph = () => {
+        if (!currentParagraphType) return;
+        const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+        const currentIndex = order.indexOf(currentParagraphType);
+        const nextIndex = currentIndex + 1;
+        
+        if (nextIndex < order.length) {
+            const nextType = order[nextIndex];
+            resetState(); // Clear current session
+            handleParagraphTypeSelection(nextType);
+            setShowPostFinishSummary(false);
+        } else {
+            // All done!
+            setShowPostFinishSummary(false);
+            setShowHistoryModal(true);
+        }
+    };
+
     const handleFinishWriting = () => {
         if (!currentParagraphType) return;
         setIsTimerRunning(false); 
@@ -771,8 +798,7 @@ const App: React.FC = () => {
     const handleQuizComplete = async () => {
         setQuizPending(false);
         await performSave();
-        setShowHistoryModal(true);
-        resetState();
+        setShowPostFinishSummary(true);
     };
 
     const handleTimerSetupChoice = (mode: 'up' | 'down' | 'hide', limitInSeconds: number = 0) => {
@@ -958,11 +984,14 @@ const App: React.FC = () => {
         setCurrentView('welcome');
     };
 
+    const [hasAddedCounterEvidence, setHasAddedCounterEvidence] = useState(false);
+
     const startParagraph = (type: ParagraphType) => {
         setIsRevisionMode(false);
         setCurrentParagraphType(type);
         setShowAudioPreference(true);
         setDraftText('➜ ');
+        setHasAddedCounterEvidence(false);
     };
 
     const handleWritingModeChoice = (mode: WritingMode) => {
@@ -975,6 +1004,7 @@ const App: React.FC = () => {
     };
 
     const proceedWithParaOption = (para: ParagraphType, option: string) => {
+        setHasAddedCounterEvidence(false);
         if (para === 'body3') {
             if (option === 'reason') {
                 setShowBody3ReasonWarning(true);
@@ -1002,21 +1032,27 @@ const App: React.FC = () => {
         if (!paragraphContent || !currentParagraphType) return;
         const currentStepId = paragraphContent[currentStepIndex].id;
         const isFirstChoice = currentStepId === 'mixed_evidence_choice_1';
-        const countCounter = paragraphContent.filter(s => s.id.includes('counter')).length;
-        const isFirstCounter = countCounter === 0;
+
+        if (choice === 'counter') setHasAddedCounterEvidence(true);
+
         let subSteps: Step[] = [];
         if (choice === 'standard') subSteps = isFirstChoice ? mixedStandardEvidence1 : mixedStandardEvidence2;
-        else subSteps = isFirstCounter ? mixedCounterEvidence1 : mixedCounterEvidence2;
+        else subSteps = isFirstChoice ? mixedCounterEvidence1 : mixedCounterEvidence2;
+
         const newContent = [...paragraphContent];
         newContent.splice(currentStepIndex + 1, 0, ...subSteps);
         setParagraphContent(newContent);
         setCurrentStepIndex(currentStepIndex + 1);
+        speak(subSteps[0].instruction);
     };
 
     const handleMixedEvidenceFinished = () => { setCurrentStepIndex(currentStepIndex + 1); };
-    const handleAddMoreEvidence = (type: string) => {
+    const handleAddMoreEvidence = (type: 'standard' | 'counter' | 'mixed_evidence_2') => {
         if (!paragraphContent) return;
-        const subSteps = type === 'standard' ? standardEvidence3Steps : counterEvidence3Steps;
+        
+        if (type === 'counter') setHasAddedCounterEvidence(true);
+
+        const subSteps = (type === 'standard' || type === 'mixed_evidence_2') ? standardEvidence3Steps : counterEvidence3Steps;
         const newContent = [...paragraphContent];
         newContent.splice(currentStepIndex, 0, ...subSteps);
         setParagraphContent(newContent);
@@ -1187,14 +1223,16 @@ const App: React.FC = () => {
                     <h2 className={`text-4xl font-black mb-6 uppercase tracking-tight ${isShort ? 'text-amber-600' : 'text-indigo-900'}`}>{title}</h2>
                     
                     <div className="grid grid-cols-2 gap-4 mb-6">
-                        <div className="bg-indigo-50 p-4 rounded-2xl border-2 border-indigo-100 flex flex-col justify-center">
+                        <div className={`bg-indigo-50 p-4 rounded-2xl border-2 border-indigo-100 flex flex-col justify-center ${writingMode === 'handwrite' ? 'col-span-2' : ''}`}>
                             <span className="block text-indigo-400 font-black text-[10px] uppercase tracking-widest mb-1">Time</span>
                             <span className="text-2xl font-black text-indigo-900 font-mono">{timeSpent}</span>
                         </div>
-                        <div className={`${isShort ? 'bg-red-50 border-red-200' : 'bg-indigo-50 border-indigo-100'} p-4 rounded-2xl border-2 flex flex-col justify-center transition-colors`}>
-                            <span className={`block font-black text-[10px] uppercase tracking-widest mb-1 ${isShort ? 'text-red-400' : 'text-indigo-400'}`}>Final Words</span>
-                            <span className={`text-2xl font-black font-mono ${isShort ? 'text-red-600' : 'text-indigo-900'}`}>{originalWordCount}</span>
-                        </div>
+                        {writingMode === 'type' && (
+                            <div className={`${isShort ? 'bg-red-50 border-red-200' : 'bg-indigo-50 border-indigo-100'} p-4 rounded-2xl border-2 flex flex-col justify-center transition-colors`}>
+                                <span className={`block font-black text-[10px] uppercase tracking-widest mb-1 ${isShort ? 'text-red-400' : 'text-indigo-400'}`}>Final Words</span>
+                                <span className={`text-2xl font-black font-mono ${isShort ? 'text-red-600' : 'text-indigo-900'}`}>{originalWordCount}</span>
+                            </div>
+                        )}
                     </div>
 
                     {revisionStats && (
@@ -1202,11 +1240,11 @@ const App: React.FC = () => {
                             <div className="grid grid-cols-3 gap-4">
                                 <div className="flex flex-col">
                                     <span className="text-[10px] font-black text-green-500 uppercase tracking-widest mb-1">Added</span>
-                                    <span className="text-2xl font-black text-green-600">+{revisionStats.added}</span>
+                                    <span className="text-2xl font-black text-green-600">{revisionStats.added}</span>
                                 </div>
                                 <div className="flex flex-col border-x border-slate-200">
                                     <span className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-1">Deleted</span>
-                                    <span className="text-2xl font-black text-red-500">-{revisionStats.deleted}</span>
+                                    <span className="text-2xl font-black text-red-500">{revisionStats.deleted}</span>
                                 </div>
                                 <div className="flex flex-col">
                                     <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">Changed</span>
@@ -1215,7 +1253,7 @@ const App: React.FC = () => {
                             </div>
                             <div className="pt-4 border-t border-slate-200">
                                 <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest block mb-1">Revision Progress</span>
-                                <span className="text-xl font-black text-indigo-900">{revisedSectionsCount} discrete sections of the paragraph were revised</span>
+                                <span className="text-xl font-black text-indigo-900">{revisedSectionsCount} sentences in the paragraph were revised</span>
                             </div>
                         </div>
                     )}
@@ -1250,11 +1288,27 @@ const App: React.FC = () => {
     const handleRevisionsChecked = () => {
         if (currentStepIndex >= 0 && paragraphContent) {
             const stepId = paragraphContent[currentStepIndex].id;
-            if (!visitedRevisionSteps.has(stepId)) {
-                const newSet = new Set(visitedRevisionSteps);
-                newSet.add(stepId);
-                setVisitedRevisionSteps(newSet);
-                setRevisedSectionsCount(newSet.size);
+            
+            // Only count if it's NOT a check step and it has actual labels/edits
+            const isCheckStep = ['pre_revision_check', 'spaces_check', 'capitalization_check', 'argumentative_check', 'flow_check', 'repetition_check'].includes(stepId);
+            
+            if (!isCheckStep && !visitedRevisionSteps.has(stepId)) {
+                const currentSentences = getSentences(cleanArrows(draftText));
+                const originalSentences = getSentences(cleanArrows(originalTextForRevision));
+                const originalSet = new Set(originalSentences.map(s => s.trim()));
+                
+                const labeledIndices = sentenceLabels[stepId] || [];
+                const revisedIndices = labeledIndices.filter(idx => {
+                    const sent = currentSentences[idx];
+                    return sent && !originalSet.has(sent.trim());
+                });
+
+                if (revisedIndices.length > 0) {
+                    const newSet = new Set(visitedRevisionSteps);
+                    revisedIndices.forEach(idx => newSet.add(`${stepId}-${idx}`));
+                    setVisitedRevisionSteps(newSet);
+                    setRevisedSectionsCount(newSet.size);
+                }
             }
         }
     };
@@ -1273,17 +1327,17 @@ const App: React.FC = () => {
         
         const currentStep = paragraphContent?.[currentStepIndex];
         
-        // Smart skipping for pre-revision checks
-        if (isRevisionMode && !hasCompletedPreRevisionChecks && paragraphContent) {
+        // Smart skipping for checks (both in revision and normal flow)
+        if (paragraphContent) {
             while (nextIdx < totalSteps) {
                 const nextStep = paragraphContent[nextIdx];
                 let hasIssues = true;
 
                 if (nextStep.id === 'spaces_check') {
-                    hasIssues = findMissingSpaceIndices(draftText).length > 0;
+                    hasIssues = writingMode === 'handwrite' ? false : findMissingSpaceIndices(draftText).length > 0;
                 } else if (nextStep.id === 'capitalization_check') {
                     hasIssues = findCapitalizationIndices(draftText).length > 0;
-                } else if (nextStep.id === 'argumentative_check') {
+                } else if (nextStep.id === 'argumentative_check' && (isRevisionMode && !hasCompletedPreRevisionChecks)) {
                     const paragraphs = draftText.split('\n\n');
                     let focusSentences: string[] = [];
                     paragraphs.forEach((para) => {
@@ -1302,7 +1356,9 @@ const App: React.FC = () => {
                 if (hasIssues) break;
                 nextIdx++;
             }
-        } else if (currentParagraphType === 'body3' && isRevisionMode && nextIdx < totalSteps) {
+        }
+        
+        if (currentParagraphType === 'body3' && isRevisionMode && nextIdx < totalSteps) {
             // Skip irrelevant steps for Body Paragraph 3
             while (nextIdx < totalSteps) {
                 const nextStep = paragraphContent![nextIdx];
@@ -1318,6 +1374,13 @@ const App: React.FC = () => {
                     continue;
                 }
                 break;
+            }
+        }
+
+        if (nextIdx < totalSteps && paragraphContent) {
+            const nextStep = paragraphContent[nextIdx];
+            if (nextStep.id === 'check_mixed_force_counter' && hasAddedCounterEvidence) {
+                nextIdx++;
             }
         }
 
@@ -1339,7 +1402,7 @@ const App: React.FC = () => {
                     
                     // Check if pre-checks have new issues
                     const sentences = getSentences(draftText);
-                    if (findMissingSpaceIndices(draftText).length > 0) postSteps.push(spacesCheckStep);
+                    if (writingMode !== 'handwrite' && findMissingSpaceIndices(draftText).length > 0) postSteps.push(spacesCheckStep);
                     if (findCapitalizationIndices(draftText).length > 0) postSteps.push(capitalizationCheckStep);
                     if (findBrokenQuoteIndices(sentences).length > 0 || findNestedDoubleQuoteIndices(sentences).length > 0 || findCitationPunctuationErrors(sentences).length > 0) {
                         postSteps.push(argumentativeCheckStep);
@@ -1387,7 +1450,19 @@ const App: React.FC = () => {
                 setCurrentStepIndex(currentStepIndex - 1);
             }
         } else {
-            if (currentStepIndex > 0) setCurrentStepIndex(currentStepIndex - 1);
+            let prevIdx = currentStepIndex - 1;
+            // Skip irrelevant steps when going back in revision pre-checks
+            if (isRevisionMode && !hasCompletedPreRevisionChecks && paragraphContent) {
+                while (prevIdx >= 0) {
+                    const prevStep = paragraphContent[prevIdx];
+                    if (prevStep.id === 'spaces_check' && writingMode === 'handwrite') {
+                        prevIdx--;
+                        continue;
+                    }
+                    break;
+                }
+            }
+            if (prevIdx >= 0) setCurrentStepIndex(prevIdx);
             else if (currentStepIndex === 0 && isRevisionMode) setCurrentStepIndex(-1);
             else if (currentStepIndex === -1 && isRevisionMode) {
                 // Go back to pre-checks
@@ -1439,11 +1514,78 @@ const App: React.FC = () => {
                     setShowHistoryModal(false);
                     setCurrentView('welcome');
                 }}
+                onRename={handleRenameDraft}
                 autoAudio={autoAudio}
             />
             <OutlineHistoryModal isOpen={showOutlineModal} onClose={() => setShowOutlineModal(false)} outlines={savedOutlines} autoAudio={autoAudio} />
             <HelpPopup isOpen={showHelpPopup} onClose={() => setShowHelpPopup(false)} autoAudio={autoAudio} />
             {showPerformanceSummary && <PerformanceSummaryScreen />}
+            
+            {showPostFinishSummary && (
+                <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-[1000] p-4 backdrop-blur-sm animate-fadeIn">
+                    <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-xl overflow-hidden animate-scaleIn p-10 text-center">
+                        <div className="w-24 h-24 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-8 animate-bounce">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-12 h-12">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                            </svg>
+                        </div>
+                        
+                        <h2 className="text-3xl font-black text-slate-800 mb-4 tracking-tight">Great job! Paragraph Finished.</h2>
+                        <p className="text-lg text-slate-500 mb-10 font-medium leading-relaxed">
+                            Your progress has been saved. What would you like to do next?
+                        </p>
+                        
+                        <div className="flex flex-col gap-4">
+                            {(() => {
+                                const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+                                const currentIndex = order.indexOf(currentParagraphType!);
+                                const nextIndex = currentIndex + 1;
+                                if (nextIndex < order.length) {
+                                    const nextType = order[nextIndex];
+                                    const label = nextType === 'introduction' ? 'Introduction' : 
+                                                 nextType === 'body1' ? 'Body 1' :
+                                                 nextType === 'body2' ? 'Body 2' :
+                                                 nextType === 'body3' ? 'Body 3' : 'Conclusion';
+                                    return (
+                                        <button 
+                                            onClick={handleWriteNextParagraph}
+                                            className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-3 border-b-4 border-indigo-800"
+                                        >
+                                            Write {label} Paragraph
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                            </svg>
+                                        </button>
+                                    );
+                                }
+                                return null;
+                            })()}
+                            
+                            <div className="grid grid-cols-2 gap-4">
+                                <button 
+                                    onClick={() => { setShowPostFinishSummary(false); setShowHistoryModal(true); resetState(); }}
+                                    className="bg-white border-4 border-slate-200 text-slate-600 py-4 rounded-2xl font-black text-lg hover:bg-slate-50 transition-all hover:scale-105 active:scale-95"
+                                >
+                                    Saved Drafts
+                                </button>
+                                <button 
+                                    onClick={() => { setShowPostFinishSummary(false); handleStartRevision(currentParagraphType!, draftText); }}
+                                    className="bg-indigo-50 border-4 border-indigo-100 text-indigo-700 py-4 rounded-2xl font-black text-lg hover:bg-white transition-all hover:scale-105 active:scale-95"
+                                >
+                                    Revise it
+                                </button>
+                            </div>
+                            
+                            <button 
+                                onClick={() => { setShowPostFinishSummary(false); resetState(); setCurrentView('welcome'); }}
+                                className="text-slate-400 font-bold hover:text-slate-600 transition-colors mt-2"
+                            >
+                                Back to Main Menu
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {quizPending && <RetrievalPractice questions={quizQuestions} onComplete={handleQuizComplete} autoAudio={autoAudio} onToggleAudio={() => { setAutoAudio(!autoAudio); if (autoAudio) stopSpeech(); }} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} onBack={resetState} onSaveAndMenu={handleSaveAndMenu} finalTime={formatTime(timerSeconds)} />}
             {currentView !== 'welcome' && !quizPending && !showPerformanceSummary && (
                 <div className="fixed top-4 right-4 z-[100] pointer-events-auto flex items-center gap-3">
@@ -1697,6 +1839,7 @@ const App: React.FC = () => {
                                             draftText={draftText} 
                                             onForceNextStep={handleStepAdvancement} 
                                             writingMode={writingMode} 
+                                            currentParagraphType={currentParagraphType}
                                             onSetPunctuationError={() => {}} 
                                             isRevisionMode={isRevisionMode} 
                                             onRevisionStepSelect={(idx) => { setHasCompletedPreRevisionChecks(true); setCurrentStepIndex(idx); }} 
@@ -1706,6 +1849,7 @@ const App: React.FC = () => {
                                             onMixedEvidenceFinished={handleMixedEvidenceFinished} 
                                             onAddMoreEvidence={handleAddMoreEvidence} 
                                             onForceCounterDecision={handleForceCounterDecision} 
+                                            hasAddedCounterEvidence={hasAddedCounterEvidence}
                                             onFlowBlankIndexChange={flowBlankIndex} 
                                             onJumpToChecking={handleJumpToChecking} 
                                             onBackToRevisionMenu={() => { 
@@ -1722,12 +1866,14 @@ const App: React.FC = () => {
                                             onActiveLabelingPartChange={setActiveLabelingPart}
                                             onDraftChange={setDraftText}
                                             onLabelSentence={handleLabelSentence}
+                                            onImNotSure={() => setShowPartLabels(true)}
                                             showPartLabels={showPartLabels}
                                             onShowPartLabelsChange={setShowPartLabels}
                                             bodyParaRevisionType={bodyParaRevisionType}
                                             onBodyParaRevisionTypeChange={setBodyParaRevisionType}
                                             bp3RevisionType={bp3RevisionType}
                                             onBp3RevisionTypeChange={setBp3RevisionType}
+                                            essayDraft={essayDraft}
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full relative z-10">

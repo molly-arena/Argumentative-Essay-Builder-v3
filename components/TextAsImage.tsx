@@ -24,32 +24,57 @@ const SmartPopup: React.FC<{
     const [isFlipped, setIsFlipped] = useState(false);
 
     useLayoutEffect(() => {
-        if (ref.current) {
-            const rect = ref.current.getBoundingClientRect();
-            const viewportWidth = window.innerWidth;
-            const viewportHeight = window.innerHeight;
-            const margin = 12;
-            
-            // Horizontal adjustment to keep it in viewport
-            let delta = 0;
-            if (rect.left < margin) delta = margin - rect.left;
-            else if (rect.right > viewportWidth - margin) delta = (viewportWidth - margin) - rect.right;
-            if (delta !== 0) setAdjustX(delta);
-            
-            // Vertical flip logic: If top is cut off by viewport OR trigger is in the upper half of screen
-            // We use a more aggressive flip for taller popups
-            const triggerRect = ref.current.parentElement?.getBoundingClientRect();
-            if (triggerRect) {
-                // If the popup is above (default) and hits top, flip down.
-                // We calculate if there's enough space above.
-                const spaceAbove = triggerRect.top;
-                const popupHeight = rect.height;
+        const handlePosition = () => {
+            if (ref.current) {
+                // Use offsetWidth/Height to avoid transform-induced inaccuracies during animations (like fadeIn scaling)
+                const width = ref.current.offsetWidth;
+                const height = ref.current.offsetHeight;
                 
-                if (spaceAbove < popupHeight + margin || rect.top < margin) {
+                const trigger = ref.current.parentElement;
+                if (!trigger) return;
+                const triggerRect = trigger.getBoundingClientRect();
+                
+                const viewportWidth = window.innerWidth;
+                const margin = 16; // Increased margin slightly
+                
+                // The popup is absolute, left-1/2 of trigger.
+                // Center X = triggerRect.left + triggerRect.width / 2
+                const centerX = triggerRect.left + (triggerRect.width / 2);
+                
+                // Natural (centered) bounds if adjustX were 0:
+                const naturalLeft = centerX - (width / 2);
+                const naturalRight = centerX + (width / 2);
+                
+                let delta = 0;
+                if (naturalLeft < margin) {
+                    delta = margin - naturalLeft;
+                } else if (naturalRight > viewportWidth - margin) {
+                    delta = (viewportWidth - margin) - naturalRight;
+                }
+                
+                // Safety: if it's wider than viewport, prioritize left margin
+                if (width > viewportWidth - (2 * margin)) {
+                    delta = margin - naturalLeft;
+                }
+                
+                setAdjustX(delta);
+                
+                // Vertical flip logic
+                const spaceAbove = triggerRect.top;
+                // If not enough space above, flip to below
+                if (spaceAbove < height + margin + 40) { // +40 for some breathing room
                     setIsFlipped(true);
+                } else {
+                    setIsFlipped(false);
                 }
             }
-        }
+        };
+
+        handlePosition();
+        
+        // Also handle window resize for responsiveness
+        window.addEventListener('resize', handlePosition);
+        return () => window.removeEventListener('resize', handlePosition);
     }, [children]); 
 
     const getContainerClass = () => {
@@ -131,13 +156,30 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
   useEffect(() => {
     if (activeWordIndex === null && activePickOneIndex === null) return;
 
-    const handleWindowClick = () => {
+    const handleWindowClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      
+      // Keep open if clicking the textarea (drafting) or if clicking inside a popup
+      const isTextArea = target.tagName === 'TEXTAREA';
+      const isInsidePopup = target.closest('.pointer-events-auto');
+      
+      if (isTextArea || isInsidePopup) return;
+
       setActiveWordIndex(null);
       setActivePickOneIndex(null);
     };
 
-    window.addEventListener('click', handleWindowClick);
-    return () => window.removeEventListener('click', handleWindowClick);
+    // Use capture phase to catch clicks before they trigger other things if needed, 
+    // but here we just want to close if it's "outside".
+    // We add a small delay to prevent the opening click from immediately closing it.
+    const timeout = setTimeout(() => {
+        window.addEventListener('click', handleWindowClick);
+    }, 10);
+
+    return () => {
+        clearTimeout(timeout);
+        window.removeEventListener('click', handleWindowClick);
+    };
   }, [activeWordIndex, activePickOneIndex]);
 
   // Check if main text or part of it is playing
@@ -194,9 +236,11 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
          <SmartPopup 
             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${useGrid ? 'w-80 sm:w-96' : 'w-64'} bg-white border border-slate-200 text-slate-800 text-base p-4 rounded-lg shadow-xl z-[9999] animate-fadeIn pointer-events-auto text-left`}
             arrowClassName="absolute top-full border-4 border-transparent border-t-white drop-shadow-sm"
-            onMouseLeave={() => setActivePickOneIndex(null)}
          >
-             <div className="font-bold text-slate-500 text-xs uppercase mb-3 border-b border-slate-100 pb-2">Choose one option:</div>
+             <div className="font-bold text-slate-500 text-xs uppercase mb-3 border-b border-slate-100 pb-2 flex justify-between items-center">
+                 <span>Choose one option:</span>
+                 <button onClick={() => setActivePickOneIndex(null)} className="text-slate-400 hover:text-indigo-600 p-1 rounded-full hover:bg-slate-50 transition-all font-bold">&times;</button>
+             </div>
              <ul className={`gap-3 ${useGrid ? 'grid grid-cols-2' : 'space-y-3'}`}>
                  {options.map((opt, i) => {
                      let cleanOpt = opt.replace(/[^a-zA-Z0-9\s-]/g, '').toLowerCase(); 
@@ -257,7 +301,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
         match = part.match(/^\[li\]([\s\S]*)\[\/li\]$/i);
         if (match) {
             return (
-                <div key={index} className="flex items-start gap-2 text-[15px] leading-snug">
+                <div key={index} className="flex items-start gap-2 text-[17px] leading-snug">
                     <span className="text-indigo-400 mt-1 select-none font-black text-lg">•</span>
                     <div className="flex-1 text-left">{renderContent(match[1])}</div>
                 </div>
@@ -328,7 +372,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
 
         if (part.toLowerCase().startsWith('placeholder_')) {
             isPlaceholder = true;
-            displayWord = part.substring(12).replace(/~/g, ' ');
+            displayWord = part.substring(12).replace(/[~_]/g, ' ');
         }
 
         const isWordToken = /^[a-zA-Z0-9]/.test(displayWord);
@@ -337,7 +381,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
             firstWordFound = true;
         }
 
-        let lower = displayWord.toLowerCase().replace(/[^a-z0-9\s]/g, '');
+        let lower = displayWord.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
         if (lower === 'reasons') lower = 'reason';
         if (lower === 'claims') lower = 'claim';
         if (lower === 'topics') lower = 'topic';
@@ -366,16 +410,17 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
                      </button>
                      {isActive && definition && (
                          <SmartPopup
-                             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 ${lower === 'evidence type' || lower.startsWith('name strengths of') ? 'w-[calc(100vw-48px)] max-w-lg' : 'w-64'} bg-slate-800 text-white text-base p-4 rounded-lg shadow-2xl z-[9999] animate-fadeIn pointer-events-auto text-center`}
+                             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-4 ${lower === 'evidence type' || lower.startsWith('name strengths of') || lower.includes('weakness of') ? 'w-[calc(100vw-48px)] max-w-lg' : 'w-72'} bg-slate-800 text-white text-base p-5 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] z-[999999] animate-fadeIn pointer-events-auto text-center flex flex-col max-h-[75vh] border-2 border-slate-700`}
                              arrowClassName="absolute top-full border-4 border-transparent border-t-slate-800"
-                             onMouseLeave={() => setActiveWordIndex(null)}
                          >
-                             <div className="font-bold mb-2 capitalize border-b border-slate-600 pb-1 flex justify-between items-center">
+                             <div className="sticky top-0 bg-slate-800 z-20 font-black mb-4 text-base sm:text-lg capitalize border-b-2 border-slate-600 pb-2 pt-1 flex justify-between items-center">
                                  <span>{displayWord}</span>
-                                 <button onClick={() => setActiveWordIndex(null)} className="text-slate-400 hover:text-white">&times;</button>
+                                 <button onClick={() => setActiveWordIndex(null)} className="text-slate-400 hover:text-white p-2 rounded-full hover:bg-slate-700 transition-all font-bold">&times;</button>
                              </div>
-                             <div className="leading-relaxed text-left">
-                                 <TextAsImage text={definition} isNested={true} hideAudioIcon={true} fontSize="sm" />
+                             <div className="leading-relaxed text-left overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-600">
+                                 <div className="text-base sm:text-lg italic text-slate-100">
+                                     <TextAsImage text={definition} isNested={true} hideAudioIcon={true} fontSize="base" />
+                                 </div>
                              </div>
                          </SmartPopup>
                      )}
