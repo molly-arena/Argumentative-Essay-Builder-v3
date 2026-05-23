@@ -62,6 +62,7 @@ export interface EssayDraft {
   id: number;
   name: string;
   lastModified: string;
+  archived?: boolean;
   fullText?: string;
   parts: {
     [key in ParagraphType]?: string;
@@ -98,6 +99,7 @@ export interface OutlineDraft {
   topic: string;
   thesis: string;
   lastModified: string;
+  archived?: boolean;
   rows: OutlineRow[];
 }
 

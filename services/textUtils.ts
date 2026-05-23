@@ -1,12 +1,20 @@
 import { RevisionStats } from '../types';
 
 export const checkPunctuation = (text: string): boolean => {
-  const paragraphs = text.split('\n').filter(p => p.trim().length > 0);
+  const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim().length > 0);
   if (paragraphs.length === 0) return true;
   
-  const terminalRegex = /(\.\.\.|\?\!|\!\?|[\.\!\?])[”’"'指標\)]*$/;
+  const terminalRegex = /(\.\.\.|\u2026|\?\!|\!\?|[\.\!\?])[”’"'\)]*$/;
   
   return paragraphs.every(para => terminalRegex.test(para.trim()));
+};
+
+export const getWordCount = (text: string): number => {
+  return text.trim().split(/\s+/).filter(word => word.length > 0).length;
+};
+
+export const getParagraphCount = (text: string): number => {
+  return text.split(/\n\s*\n/).filter(p => p.trim().length > 0).length;
 };
 
 export const findPunctuationIndices = (text: string): { start: number; end: number }[] => {
@@ -14,18 +22,44 @@ export const findPunctuationIndices = (text: string): { start: number; end: numb
   const lines = text.split('\n');
   let offset = 0;
 
-  const terminalRegex = /(\.\.\.|\?\!|\!\?|[\.\!\?])[”’"'指標\)]*$/;
+  const terminalRegex = /(\.\.\.|\u2026|\?\!|\!\?|[\.\!\?])[”’"'\)]*$/;
 
   for (const line of lines) {
     const trimmedLine = line.trimEnd();
-    if (trimmedLine.length > 0) {
-      if (!terminalRegex.test(trimmedLine)) {
-        // Find the last non-space character's word
-        const lastWordMatch = trimmedLine.match(/\S+$/);
+    
+    // Clean arrows and trailing spaces for terminal check
+    const cleanedForCheck = trimmedLine.replace(/➜/g, '').trimEnd();
+
+    if (cleanedForCheck.length > 0) {
+      if (!terminalRegex.test(cleanedForCheck)) {
+        // Find the last actual word before any arrows
+        const lastWordMatch = cleanedForCheck.match(/[^\s]+$/);
         if (lastWordMatch) {
-          const start = offset + (trimmedLine.length - lastWordMatch[0].length);
-          const end = offset + trimmedLine.length;
-          results.push({ start, end });
+            const lastWord = lastWordMatch[0];
+            const lastWordCleanIdx = cleanedForCheck.lastIndexOf(lastWord);
+            
+            let originalStart = -1;
+            let originalEnd = -1;
+            let cleanIdx = 0;
+            
+            for (let charIdx = 0; charIdx < line.length; charIdx++) {
+                const char = line[charIdx];
+                if (char !== '➜') {
+                    if (cleanIdx === lastWordCleanIdx) originalStart = charIdx;
+                    if (cleanIdx === lastWordCleanIdx + lastWord.length - 1) {
+                        originalEnd = charIdx + 1;
+                        break;
+                    }
+                    cleanIdx++;
+                }
+            }
+
+            if (originalStart !== -1 && originalEnd !== -1) {
+                results.push({
+                    start: offset + originalStart,
+                    end: offset + originalEnd
+                });
+            }
         }
       }
     }
@@ -34,7 +68,7 @@ export const findPunctuationIndices = (text: string): { start: number; end: numb
   return results;
 };
 
-export const cleanArrows = (text: string): string => text.replace(/➜/g, ' ').replace(/\s\s+/g, ' ').trim();
+export const cleanArrows = (text: string): string => text.replace(/➜/g, '');
 
 /**
  * Converts all straight quotes to curly quotes for predictable regex matching.
@@ -386,7 +420,7 @@ export const findMissingSpaceIndices = (text: string): { start: number; end: num
     };
     
     // 1. Missing space AFTER punctuation
-    const afterRegex = /([.?!,;:][”’"指標\)]*)(?=[a-zA-Z0-9“‘"'])/g;
+    const afterRegex = /([.?!,;:][”’"\)]*)(?=[a-zA-Z0-9])/g;
     let match;
     while ((match = afterRegex.exec(text)) !== null) {
         if (match[0].length > 0) {

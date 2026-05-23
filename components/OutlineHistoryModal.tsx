@@ -9,10 +9,26 @@ interface OutlineHistoryModalProps {
     onClose: () => void;
     outlines: OutlineDraft[];
     autoAudio: boolean;
+    onArchive?: (id: number, archived: boolean) => void;
 }
 
-const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClose, outlines, autoAudio }) => {
+const ArchiveIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+    </svg>
+);
+
+const UnarchiveIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m6 4.125 2.25 2.25m0 0 2.25 2.25m-2.25-2.25 2.25-2.25m-2.25 2.25-2.25 2.25M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+    </svg>
+);
+
+const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClose, outlines, autoAudio, onArchive }) => {
     const [isPlaying, setIsPlaying] = useState(false);
+    const [showArchived, setShowArchived] = useState(false);
+
+    const filteredOutlines = outlines.filter(o => !!o.archived === showArchived);
 
     useEffect(() => {
         if (isOpen && autoAudio) {
@@ -39,7 +55,15 @@ const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClo
                     <div className="flex items-center gap-4">
                         <div>
                             <h2 className="text-2xl font-bold text-slate-800">Saved Outlines</h2>
-                            <p className="text-slate-500 text-sm">Use these to help you draft your essay.</p>
+                            <div className="flex items-center gap-3 mt-1">
+                                <button 
+                                    onClick={() => setShowArchived(!showArchived)}
+                                    className={`text-[10px] font-black px-2 py-0.5 rounded-full transition-all border uppercase tracking-wider ${showArchived ? 'bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}
+                                >
+                                    {showArchived ? 'View Active' : 'View Archived'}
+                                </button>
+                                <p className="text-slate-500 text-xs italic">Use these to help you draft your essay.</p>
+                            </div>
                         </div>
                         <button 
                             onClick={handleAudio}
@@ -52,12 +76,22 @@ const OutlineHistoryModal: React.FC<OutlineHistoryModalProps> = ({ isOpen, onClo
                 </div>
 
                 <div className="flex-grow overflow-y-auto p-6 bg-slate-50 space-y-6">
-                    {outlines.length === 0 ? (
-                        <p className="text-center text-slate-500 py-10">No saved outlines found.</p>
+                    {filteredOutlines.length === 0 ? (
+                        <p className="text-center text-slate-500 py-10">{showArchived ? 'No archived outlines found.' : 'No saved outlines found.'}</p>
                     ) : (
-                        outlines.map(outline => (
+                        filteredOutlines.map(outline => (
                             <div key={outline.id} className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">
-                                <h3 className="text-xl font-bold text-indigo-700 mb-2">{outline.topic || "Untitled Topic"}</h3>
+                                <div className="flex justify-between items-start mb-2">
+                                    <h3 className="text-xl font-bold text-indigo-700">{outline.topic || "Untitled Topic"}</h3>
+                                    {onArchive && (
+                                        <button 
+                                            onClick={() => onArchive(outline.id, !outline.archived)}
+                                            className={`text-[10px] font-black px-2 py-1 rounded border uppercase tracking-wider flex items-center gap-1 transition-colors ${outline.archived ? 'text-green-600 border-green-200 hover:bg-green-50' : 'text-slate-400 border-slate-200 hover:text-amber-600 hover:bg-amber-50'}`}
+                                        >
+                                            {outline.archived ? <><UnarchiveIcon /> Unarchive</> : <><ArchiveIcon /> Archive</>}
+                                        </button>
+                                    )}
+                                </div>
                                 <p className="text-xs text-slate-400 mb-4">Last Modified: {new Date(outline.lastModified).toLocaleString()}</p>
                                 
                                 <div className="mb-4">

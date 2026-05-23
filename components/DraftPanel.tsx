@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { getSentences, cleanArrows } from '../services/textUtils';
-import { WritingMode } from '../types';
+import { WritingMode, EssayDraft } from '../types';
 import { SpeakerWaveIcon } from './icons';
 import { speakBrowserOnly, stopSpeech, pauseBrowserSpeech, resumeBrowserSpeech, subscribe } from '../services/speechService';
 
@@ -19,11 +19,12 @@ interface DraftPanelProps {
   onReportIssue: () => void;
   onSaveOnly: () => void;
   onSaveAndMenu: () => void; 
-  highlightedSentenceIndexes?: number | number[] | { yellow?: number[]; blue?: number[] } | null; 
+  highlightedSentenceIndexes?: number | number[] | { yellow?: number[]; blue?: number[]; arrow?: number } | null; 
   highlightedRanges?: HighlightRange[] | null;
   writingMode: WritingMode;
   isRevisionMode?: boolean;
   onFontSizeChange?: (size: 'sm' | 'base' | 'lg' | 'xl') => void;
+  onArchive?: (id: number, archived: boolean) => void;
   showFlowBlankIndex?: number | null;
   currentStepIndex?: number;
   sentenceLabels?: Record<string, number[]>;
@@ -32,9 +33,32 @@ interface DraftPanelProps {
   stepIdToMnemonic?: Record<string, string>;
   showPartLabels?: boolean;
   currentParagraphType?: string | null;
+  essayDraft?: EssayDraft;
   bodyParaRevisionType?: 'standard' | 'mixed' | null;
   bp3RevisionType?: 'counter' | 'reason' | null;
 }
+
+const getFontSizeValue = (size: string) => {
+    switch(size) {
+        case 'sm': return '1rem';
+        case 'base': return '1.125rem';
+        case 'lg': return '1.25rem';
+        case 'xl': return '1.5rem';
+        default: return '1.125rem';
+    }
+}
+
+const getLineHeightValue = (size: string) => {
+  switch(size) {
+      case 'sm': return '1.5rem';
+      case 'base': return '1.75rem';
+      case 'lg': return '2rem';
+      case 'xl': return '2.25rem';
+      default: return '1.75rem';
+  }
+}
+
+const getFontFamilyValue = (font: string) => font === 'serif' ? 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif' : 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
 
 const DraftPanel: React.FC<DraftPanelProps> = ({ 
   draftText, 
@@ -43,6 +67,8 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   onViewOutlines,
   onSaveOnly,
   onSaveAndMenu,
+  onArchive,
+  essayDraft,
   highlightedSentenceIndexes,
   highlightedRanges,
   writingMode,
@@ -206,22 +232,34 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       setSpeechStatus('idle');
   };
 
+  const lastFocusedParaRef = useRef<string | null>(null);
+  const lastFocusedParaIdxRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (isRevisionMode && focusParaRef.current && textareaRef.current) {
-      // Use a small timeout to ensure the DOM has updated and offsetTop is accurate
-      const timeoutId = setTimeout(() => {
-        if (!focusParaRef.current || !textareaRef.current) return;
-        
-        const offsetTop = focusParaRef.current.offsetTop;
-        
-        textareaRef.current.scrollTo({
-          top: Math.max(0, offsetTop - 100),
-          behavior: 'smooth'
-        });
-      }, 100);
-      return () => clearTimeout(timeoutId);
+    if (textareaRef.current) {
+      // Find the focused paragraph content (the one with the arrow)
+      const paragraphs = draftText.split('\n\n');
+      const focusIdx = paragraphs.findIndex(p => p.includes('➜'));
+      
+      // Only scroll if the focused paragraph index has changed OR if it's the first render with a focus
+      if (focusIdx !== -1 && focusIdx !== lastFocusedParaIdxRef.current) {
+        // Use a small timeout to ensure the DOM has updated and offsetTop is accurate
+        const timeoutId = setTimeout(() => {
+          if (!focusParaRef.current || !textareaRef.current) return;
+          
+          const offsetTop = focusParaRef.current.offsetTop;
+          
+          textareaRef.current.scrollTo({
+            top: Math.max(0, offsetTop - 100),
+            behavior: 'smooth'
+          });
+          lastFocusedParaIdxRef.current = focusIdx;
+          lastFocusedParaRef.current = paragraphs[focusIdx];
+        }, 100);
+        return () => clearTimeout(timeoutId);
+      }
     }
-  }, [isRevisionMode, currentStepIndex, draftText]);
+  }, [draftText]);
 
   const renderedContent = React.useMemo(() => {
     if (highlightedRanges && highlightedRanges.length > 0 && !isRevisionMode) {
@@ -256,44 +294,58 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
         return <>{elements}</>;
     }
     
-    if ((highlightedSentenceIndexes === undefined || highlightedSentenceIndexes === null) && !isRevisionMode) {
+    if ((highlightedSentenceIndexes === undefined || highlightedSentenceIndexes === null) && !isRevisionMode && !draftText.includes('➜')) {
       return <span>{draftText}</span>;
     }
 
-    // Split by \n\n but keep the original paragraph structure
     const paragraphs = draftText.split('\n\n');
+    let totalCharCounter = 0;
     let sentenceCounter = 0;
-    let charCounter = 0;
 
     let yellowIndices: number[] = [];
     let blueIndices: number[] = [];
+    let arrowIndex: number | null = null;
     if (highlightedSentenceIndexes) {
         if (Array.isArray(highlightedSentenceIndexes)) yellowIndices = highlightedSentenceIndexes;
         else if (typeof highlightedSentenceIndexes === 'number') yellowIndices = [highlightedSentenceIndexes];
         else {
             yellowIndices = highlightedSentenceIndexes.yellow || [];
             blueIndices = highlightedSentenceIndexes.blue || [];
+            arrowIndex = (highlightedSentenceIndexes as any).arrow !== undefined ? (highlightedSentenceIndexes as any).arrow : null;
         }
     }
 
+      const lineHeight = getLineHeightValue(fontSize);
+
     return (
-      <div className="max-w-3xl mx-auto w-full">
+      <>
         {paragraphs.map((para, pIdx) => {
           const isFocus = para.includes('➜');
           const sentences = getSentences(para);
-          const paraStart = charCounter;
           
+          const paraStart = totalCharCounter;
+          totalCharCounter += para.length + (pIdx < paragraphs.length - 1 ? 2 : 0); 
+
+          const hasContent = para.replace('➜', '').trim().length > 0;
+          const showFocusOutline = isFocus && isRevisionMode && hasContent && !!activeLabelingPart;
+          
+          let currentSentStart = paraStart;
+
           const renderedPara = (
-            <React.Fragment key={pIdx}>
-              <div 
-                ref={isFocus ? focusParaRef : null}
-                className={`transition-all duration-500 w-full m-0 p-0 ${isFocus ? 'bg-indigo-100/40 shadow-[0_0_0_2px_rgba(30,27,75,1)] rounded-xl' : ''}`}
-                style={{ display: 'block', position: 'relative' }}
-              >
+            <div 
+              key={pIdx}
+              ref={isFocus ? focusParaRef : null}
+              className={`transition-all duration-300 w-full p-0 rounded-xl ${showFocusOutline ? 'bg-indigo-100/40 shadow-[0_0_0_2px_rgba(30,27,75,1)]' : ''}`}
+              style={{ 
+                  display: 'block', 
+                  position: 'relative',
+                  marginBottom: pIdx < paragraphs.length - 1 ? lineHeight : 0
+              }}
+            >
                 {sentences.map((sent, sIdx) => {
                   const globalIdx = sentenceCounter++;
-                  const sentStart = charCounter;
-                  charCounter += sent.length;
+                  const sentStart = currentSentStart;
+                  currentSentStart += sent.length;
 
                   const isYellow = yellowIndices.includes(globalIdx);
                   const isBlue = blueIndices.includes(globalIdx);
@@ -337,7 +389,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   else if (arrowPart) bgColor = "";
                   
                   // Flow check special highlight for space after sentence
-                  const showFlowYellowSpace = isYellow && draftText.includes('➜');
+                  const showFlowYellowSpace = isYellow && isFocus;
 
                   // Handle character-level highlights within the sentence
                   let content: React.ReactNode = restOfSent;
@@ -391,9 +443,15 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   const partBg = isOrangePart ? 'bg-orange-50' : 'bg-indigo-50';
                   const labelBg = isOrangePart ? 'bg-orange-600' : 'bg-indigo-700';
 
+                  const showVisualArrow = arrowIndex === globalIdx;
+
                   return (
                     <React.Fragment key={sIdx}>
-                      {arrowPart && <span className="text-indigo-600 select-none">➜</span>}
+                      {(arrowPart || showVisualArrow) && (
+                        <span className={`${activeLabelingPart || showVisualArrow ? 'text-indigo-600' : 'text-transparent'} select-none font-bold mr-1`}>
+                          ➜
+                        </span>
+                      )}
                       <span 
                         className={`
                             ${bgColor} transition-all duration-200 relative
@@ -423,41 +481,13 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                     </React.Fragment>
                   );
                 })}
-              </div>
-              {/* Use \n to match the textarea's \n\n. 
-                  The block-level div end provides the first \n, and this explicit \n provides the second. */}
-              {pIdx < paragraphs.length - 1 && "\n"}
-            </React.Fragment>
+            </div>
           );
-
-          charCounter += 2; // Account for \n\n
           return renderedPara;
         })}
-      </div>
+      </>
     );
-  }, [draftText, highlightedRanges, highlightedSentenceIndexes, isRevisionMode, sentenceLabels, activeLabelingPart, showPartLabels, stepIdToMnemonic, currentParagraphType, bodyParaRevisionType, bp3RevisionType]);
-
-  const getFontSizeValue = (size: string) => {
-      switch(size) {
-          case 'sm': return '1rem';
-          case 'base': return '1.125rem';
-          case 'lg': return '1.25rem';
-          case 'xl': return '1.5rem';
-          default: return '1.125rem';
-      }
-  }
-
-  const getLineHeightValue = (size: string) => {
-    switch(size) {
-        case 'sm': return '1.5rem';
-        case 'base': return '1.75rem';
-        case 'lg': return '2rem';
-        case 'xl': return '2.25rem';
-        default: return '1.75rem';
-    }
-  }
-
-  const getFontFamilyValue = (font: string) => font === 'serif' ? 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif' : 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
+  }, [draftText, highlightedRanges, highlightedSentenceIndexes, isRevisionMode, sentenceLabels, activeLabelingPart, showPartLabels, stepIdToMnemonic, currentParagraphType, bodyParaRevisionType, bp3RevisionType, fontSize]);
 
   const commonStyles: React.CSSProperties = {
       fontFamily: getFontFamilyValue(fontFamily),
@@ -536,6 +566,19 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                 Save
                 {showSavedToast && <span className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-2 py-1 rounded text-[10px] animate-bounce">Saved!</span>}
             </button>
+            {onArchive && (
+                <button 
+                  onClick={() => {
+                    if (essayDraft) {
+                      onArchive(essayDraft.id, true);
+                    }
+                  }} 
+                  className="text-xs font-bold text-slate-400 hover:text-amber-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 hover:bg-amber-50 transition-colors group" 
+                  title="Archive this draft"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 group-hover:scale-110 transition-transform"><path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" /></svg>
+                </button>
+            )}
             <button onClick={onSaveAndMenu} className="text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded border border-indigo-700 hover:bg-indigo-700 transition-colors shadow-sm">Save & Menu</button>
         </div>
       </div>
@@ -543,7 +586,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       <div className="flex-grow relative overflow-hidden bg-white">
         {writingMode === 'type' ? (
           <div className="absolute inset-0 flex flex-col">
-            <div className="relative flex-grow">
+            <div className="relative flex-grow max-w-3xl mx-auto w-full">
               <div 
                 ref={backdropRef}
                 className={`absolute top-0 left-0 hide-scrollbar ${activeLabelingPart ? 'z-30 pointer-events-auto text-slate-800' : 'z-10 pointer-events-none text-transparent'}`}

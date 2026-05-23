@@ -11,10 +11,23 @@ interface DraftHistoryModalProps {
   drafts: EssayDraft[];
   onRevise?: (id: number) => void;
   onRename?: (id: number, newName: string) => void;
+  onArchive?: (id: number, archived: boolean) => void;
   autoAudio: boolean;
 }
 
 // Helper icons
+const ArchiveIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+    </svg>
+);
+
+const UnarchiveIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m6 4.125 2.25 2.25m0 0 2.25 2.25m-2.25-2.25 2.25-2.25m-2.25 2.25-2.25 2.25M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+    </svg>
+);
+
 const DownloadIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -27,13 +40,16 @@ const ReviseIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
     </svg>
 );
 
-const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, autoAudio }) => {
+const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, onArchive, autoAudio }) => {
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [editingNameId, setEditingNameId] = useState<number | null>(null);
   const [newNameInput, setNewNameInput] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+
+  const filteredDrafts = drafts.filter(d => !!d.archived === showArchived);
 
   const handleRenameSubmit = (draftId: number) => {
     if (newNameInput.trim() && onRename) {
@@ -115,7 +131,15 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
           <div className="flex items-center gap-4">
             <div>
               <h2 className="text-2xl font-bold text-slate-800">Saved Essays</h2>
-              <p className="text-slate-500 mt-1">The app has tried to save your progress, but to be safe, download it or export it to Google Drive!</p>
+              <div className="flex items-center gap-3 mt-1">
+                <button 
+                  onClick={() => setShowArchived(!showArchived)}
+                  className={`text-xs font-bold px-3 py-1 rounded-full transition-all border ${showArchived ? 'bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`}
+                >
+                  {showArchived ? 'Show Active Drafts' : 'Show Archived Drafts'}
+                </button>
+                <p className="text-slate-500 text-xs">Download or export your work to be safe!</p>
+              </div>
             </div>
             <button 
                 onClick={handleAudio}
@@ -132,12 +156,42 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
         </div>
         
         <div className="flex-grow overflow-y-auto p-6 space-y-4 bg-slate-50">
-          {drafts.length > 0 ? (
-            drafts.map((draft) => {
+          {filteredDrafts.length > 0 ? (
+            filteredDrafts.map((draft) => {
                 const isExpanded = expandedDraftId === draft.id;
                 const hasFullText = !!draft.fullText;
                 const hasContent = hasFullText || order.some(type => !!draft.parts[type]);
                 const loading = isExporting === draft.id;
+
+                const getDisplayParagraphCount = (d: EssayDraft) => {
+                    let count = 0;
+                    order.forEach(type => {
+                        const text = d.parts[type];
+                        if (text && text.trim().length > 0) {
+                            const paras = text.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+                            count += paras.length;
+                        }
+                    });
+                    if (d.fullText && d.fullText.trim().length > 0) {
+                        const paras = d.fullText.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+                        count = Math.max(count, paras.length);
+                    }
+                    return count;
+                };
+
+                const getPreviewText = (d: EssayDraft) => {
+                    if (d.fullText) return d.fullText.substring(0, 150) + (d.fullText.length > 150 ? '...' : '');
+                    for (const type of order) {
+                        if (d.parts[type]) {
+                            const text = d.parts[type]!.trim();
+                            if (text) return text.substring(0, 150) + (text.length > 150 ? '...' : '');
+                        }
+                    }
+                    return null;
+                };
+
+                const paraCount = getDisplayParagraphCount(draft);
+                const preview = getPreviewText(draft);
 
                 return (
                     <div key={draft.id} className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
@@ -174,9 +228,20 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
                                             </svg>
                                         </button>
+                                        <div className="flex gap-2">
+                                            <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-black text-slate-400 uppercase">
+                                                {paraCount} {paraCount === 1 ? 'para' : 'paras'}
+                                            </span>
+                                            <span className="bg-slate-100 px-2 py-0.5 rounded text-[10px] font-black text-slate-400 uppercase">
+                                                {formatEssayForExport(draft).trim().split(/\s+/).filter(w => w.length > 0).length} words
+                                            </span>
+                                        </div>
                                     </div>
                                 )}
-                                <p className="text-xs text-slate-500">Last updated: {new Date(draft.lastModified).toLocaleString()}</p>
+                                <p className="text-xs text-slate-500 mb-1">Last updated: {new Date(draft.lastModified).toLocaleString()}</p>
+                                {!isExpanded && preview && (
+                                    <p className="text-xs text-slate-400 line-clamp-1 italic">{preview}</p>
+                                )}
                             </div>
                             <div className="flex items-center gap-2">
                                 {onRevise && (
@@ -208,6 +273,15 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                                 >
                                     <DownloadIcon className="w-5 h-5" /> Download
                                 </button>
+                                {onArchive && (
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); onArchive(draft.id, !draft.archived); }}
+                                        className={`text-sm flex items-center gap-1 font-medium px-3 py-1.5 rounded transition-colors ${draft.archived ? 'text-green-600 hover:bg-green-50' : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'}`}
+                                        title={draft.archived ? 'Unarchive draft' : 'Archive draft'}
+                                    >
+                                        {draft.archived ? <><UnarchiveIcon className="w-5 h-5" /> Unarchive</> : <><ArchiveIcon className="w-5 h-5" /> Archive</>}
+                                    </button>
+                                )}
                                 <ChevronDownIcon className={`w-5 h-5 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''} ml-2`} />
                             </div>
                         </div>
@@ -261,8 +335,8 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
             })
           ) : (
             <div className="text-center py-12">
-                <p className="text-slate-500 text-lg mb-2">You haven't saved any essays yet.</p>
-                <p className="text-slate-400 text-sm">When you finish a paragraph, click "Finish & Save" to see it here.</p>
+                <p className="text-slate-500 text-lg mb-2">{showArchived ? "No archived essays found." : "You haven't saved any essays yet."}</p>
+                {!showArchived && <p className="text-slate-400 text-sm">When you finish a paragraph, click "Finish & Save" to see it here.</p>}
             </div>
           )}
         </div>

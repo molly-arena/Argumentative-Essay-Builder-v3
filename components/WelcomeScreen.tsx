@@ -11,7 +11,9 @@ interface WelcomeScreenProps {
     onStartRevision: (type: ParagraphType, text: string) => void;
     onStartFullRevision: (parts: Partial<Record<ParagraphType, string>>) => void;
     onStartReviseFlow: () => void;
+    onStartWritingPara: (type: ParagraphType) => void;
     onBackToTimerConfig: () => void;
+    onResetEssayDraft: () => void;
     onShowHelp: () => void;
     initialStep?: 'entry' | 'initial' | 'offer_help' | 'revise_select' | 'revise_paste' | 'revise_source' | 'revise_parts_selection' | 'revise_paste_full' | 'revise_label_paragraphs';
     initialSelectedType?: ParagraphType | null;
@@ -26,7 +28,9 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     onStartRevision,
     onStartFullRevision,
     onStartReviseFlow,
+    onStartWritingPara,
     onBackToTimerConfig,
+    onResetEssayDraft,
     onShowHelp,
     initialStep = 'entry',
     initialSelectedType = null,
@@ -190,8 +194,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 if (essayDraft?.parts[type]) {
                     onStartRevision(type, essayDraft.parts[type]!);
                 } else {
-                    setSelectedType(type);
-                    setStep('revise_paste');
+                    onStartWritingPara(type);
                 }
             }} 
             className={`p-6 sm:p-8 w-full rounded-xl shadow-md hover:shadow-xl hover:scale-105 transition-all font-black text-lg border-2 flex items-center justify-center text-center h-full ${
@@ -269,7 +272,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         return (
             <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
                 <div className="bg-white rounded-[2rem] shadow-2xl p-10 max-w-2xl w-full text-center relative">
-                    <button onClick={() => setStep('entry')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
+                    <button onClick={() => { onResetEssayDraft(); setStep('entry'); }} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-4">How would you like to start?</h2>
                     <div className="flex flex-col gap-4">
                         <button 
@@ -310,7 +313,14 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         return (
             <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
                 <div className="bg-white rounded-[2rem] shadow-2xl p-10 max-w-2xl w-full text-center relative">
-                    <button onClick={() => setStep('revise_source')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
+                    <button onClick={() => { 
+                        // If we are clearing a saved draft choice, go back to source choice
+                        // otherwise if we just came from paste, stay in revise_parts_selection sub-flow?
+                        // Actually, if they click back from here, they probably want to change the SOURCE.
+                        onResetEssayDraft();
+                        setPasteText('');
+                        setStep('revise_source'); 
+                    }} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-4">What does your draft include?</h2>
                     
                     <div className="flex flex-col gap-4 text-left max-w-md mx-auto mb-10">
@@ -368,7 +378,13 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                     <button 
                         onClick={() => {
                             if (pasteText.trim()) {
-                                const paras = pasteText.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+                                // Split by double-newlines (allowing for spaces in between) to find individual paragraphs
+                                // or if no double-newlines, fall back to single newlines if there are many.
+                                let paras = pasteText.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+                                if (paras.length === 1 && pasteText.split('\n').length > 3) {
+                                    // Heuristic: if they have many single newlines but no double ones, assume single newlines are paragraphs
+                                    paras = pasteText.split('\n').filter(p => p.trim().length > 0);
+                                }
                                 setDetectedParagraphs(paras);
                                 
                                 const initialLabels: Record<number, ParagraphType | 'none'> = {};

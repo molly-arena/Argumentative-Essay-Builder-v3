@@ -453,6 +453,61 @@ export const mixedBody2Steps: Step[] = [
     ...checkingSequence
 ];
 
+export const restateBody1Suggestions = [
+    { purpose: "Start with a transition", stems: [
+        { stem: "First of all," },
+        { stem: "To reiterate," },
+        { stem: "For one thing," },
+        { stem: "In a word," },
+        { stem: "In the first place," },
+        { stem: "Specifically," },
+        { stem: "To put it simply," }
+    ] },
+    { purpose: "Ways to reword main points", stems: [ 
+        { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nReplace some important words from your paragraph with synonyms.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color].", example: pairWithThesis("Instead of 'Money is beneficial,' try 'A stable income is valuable.'") }, 
+        { stem: "[bold][italic]Switch the Halves[/italic][/bold]\nIf the point has two parts, swap their order.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Claim C is true because of Reason R.\n[color:green]Revised:[/color] Reason R is why Claim C is definitely true.", example: pairWithThesis("Reason R is the main reason why Claim C is true.") }, 
+        { stem: "[bold][italic]Compound Sentence[/italic][/bold]\nConnect your point to a larger idea using a word like 'since', 'as', or 'due to'.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] Exercise is good.\n[color:green]Revised:[/color] Exercise is good [color:green]since[/color] it helps your heart.", example: pairWithThesis("Money is good since it helps your future.") }, 
+        { stem: "[bold][italic]Action Check[/italic][/bold]\nInstead of an adjective phrase, use a verb phrase.\n\n[bold]Example:[/bold]\n[color:blue]Original:[/color] The policy is [color:blue]very effective[/color].\n[color:green]Revised:[/color] The policy [color:green]produces results[/color].", example: pairWithThesis("Instead of 'Having money is helpful,' try 'Financial safety produces results.'") } 
+    ] }
+];
+
+export const restateBody2Suggestions = [
+    { purpose: "Start with a transition", stems: [
+        { stem: "Additionally," },
+        { stem: "Plus," },
+        { stem: "Secondly," },
+        { stem: "Equally important," },
+        { stem: "Furthermore," },
+        { stem: "Moreover," },
+        { stem: "Along with this," }
+    ] },
+    { purpose: "Ways to reword main points", stems: restateBody1Suggestions[1].stems }
+];
+
+export const restateBody3Suggestions = [
+    { purpose: "Start with a transition", stems: [
+        { stem: "Finally," },
+        { stem: "Lastly," },
+        { stem: "Thirdly," },
+        { stem: "On top of this," },
+        { stem: "Above all," },
+        { stem: "Most importantly," },
+        { stem: "Of course," }
+    ] },
+    { purpose: "Ways to reword main points", stems: restateBody1Suggestions[1].stems }
+];
+
+export const restateMainPointsSuggestions = restateBody1Suggestions;
+
+export const endWithBangSuggestions = [
+    { purpose: "Strategies to end with a bang", stems: [
+        { stem: "[bold][italic]Look to the Future[/italic][/bold]\nTell the reader what might happen next if your claim is followed or ignored.\n\n[bold]Example:[/bold]\nIf we continue to ignore this issue, our society will face dire consequences in the coming years.", example: pairWithThesis("If we invest in these changes today, our children will inherit a more stable world.") },
+        { stem: "[bold][italic]Call to Action[/italic][/bold]\nTell the reader exactly what they should do or think now that they've read your essay.\n\n[bold]Example:[/bold]\nIt is time for each of us to take a stand and demand better standards from our leaders.", example: pairWithThesis("I encourage you to look at your own habits and see where you can make a positive impact.") },
+        { stem: "[bold][italic]Big Picture Link[/italic][/bold]\nConnect your topic to a larger theme like freedom, justice, or the human experience.\n\n[bold]Example:[/bold]\nUltimately, this choice is not just about one policy, but about the kind of world we want to live in.", example: pairWithThesis("This discussion remind us that the pursuit of happiness is a universal right for everyone.") },
+        { stem: "[bold][italic]Echo the Hook[/italic][/bold]\nReturn to the idea you started with in your intro to bring everything full circle.\n\n[bold]Example:[/bold]\nJust as the stars guide the lost traveler, these values can lead us toward a brighter future.", example: pairWithThesis("Remember the story from the beginning? That same lesson applies to everything we've discussed today.") }
+    ] }
+];
+
 export const content: Record<ParagraphType, ParagraphContent> = {
   introduction: {
     title: 'Introduction Paragraph',
@@ -600,47 +655,9 @@ export const content: Record<ParagraphType, ParagraphContent> = {
   conclusion: {
     title: 'Conclusion Paragraph',
     steps: [
-      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition.", revisionQuestions: ["Did you avoid using the exact same wording as your thesis?", "Is your claim still strong and clear?", "Did you use a strong conclusive transition word or phrase at the start, with a comma after it?", "Does the sentence reflect new insights from the body paragraphs without getting too detailed?"], acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [ 
-        { purpose: "Start with a transition", stems: [
-            { stem: "In the final analysis,", example: pairWithThesis("In the final analysis, money is a vital resource that provides the safety and experiences necessary for a joyful life.") }, 
-            { stem: "All things considered,", example: pairWithThesis("All things considered, wealth is not the enemy of happiness, but a tool that helps build it.") }, 
-            { stem: "In a word,", example: pairWithThesis("In a word, money provides the 'foundation' that allows happiness to grow.") }, 
-            { stem: "Ultimately,", example: pairWithThesis("Ultimately, the facts demonstrate that while money isn't everything, it is a key part of the puzzle.") }, 
-            { stem: "In summary,", example: pairWithThesis("In summary, a stable income leads to a higher quality of life and better memories.") }
-        ] }, 
-        { purpose: "Ways to reword your claim", stems: [ 
-            { stem: "[bold][italic]Use Synonyms[/italic][/bold]\nFind 2 or 3 important words in your thesis and replace them with different words that mean the same thing.\nlink_thesaurus\n\n[bold]Example:[/bold]\nInstead of saying [color:blue]beneficial[/color], you could say [color:green]valuable[/color] or [color:green]helpful[/color].", example: pairWithThesis("Instead of 'Money is beneficial,' try 'A stable income is valuable.'") }, 
-            { stem: "[bold][italic]Switch the Halves[/italic][/bold]\nIf your thesis has two parts (like your claim and your reasons), swap their order.\n\n[bold]Example:[/bold]\n[color:blue]If you wrote:[/color] Reason A and Reason B show that Claim C is true.\n[color:green]Try starting with the claim:[/color] Claim C is definitely true because of Reason A and Reason B.", example: pairWithThesis("Claim C is true because of reasons A and B.") }, 
-            { stem: "[bold][italic]Change the Sentence Structure[/italic][/bold]\nIf you used one long sentence, try two shorter ones. Or, use a different connector word (like since, because, or due to).", example: pairWithThesis("Try: 'Money leads to happiness since it ensures safety.'") } 
-        ] } 
-      ] },
-      { id: 'restate_points', title: 'Restate Main Points', stepType: 'conclusion', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", revisionQuestions: ["Did you cover all your main reasons and the main rebuttals you made of counterarguments?", "Is it a brief summary, not a whole new paragraph?", "Did you use new wording, or are you repeating yourself too much?"], acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Start with a transition", stems: [
-          { stem: "This is because ...", example: pairWithThesis("This is because wealth removes the stress of needing to pay for basic necessities.") }, 
-          { stem: "In support of that, ...", example: pairWithThesis("In support of that, we have seen that countries with higher GDPs have more satisfied citizens.") }, 
-          { stem: "In essence, ...", example: pairWithThesis("In essence, money buys the freedom to enjoy your life.") }, 
-          { note: "State what your reason was.", stem: "Why? Well, ...", example: pairWithThesis("Why? Well, without money, a person is often too stressed by survival to focus on joy.") }, 
-          { stem: "This is due to the fact that ...", example: pairWithThesis("This is due to the fact that experiences like vacations require financial resources.") }, 
-          { note: "Briefly explain how your main points were connected to each other.", stem: "Together, these points reveal ...", example: pairWithThesis("Together, these points reveal that wealth and happiness are linked through security and memories.") }, 
-          { stem: "After all, ...", example: pairWithThesis("After all, a life without stress and full of good memories is exactly what most people define as happy.") }
-      ] }, { purpose: "Strategies to summarize", stems: conclusionSentenceSuggestions[1].stems }] },
-      { id: 'end_with_bang', title: 'End with a Bang!', instruction: "Finally, end with a strong concluding thought. Connect your argument to a larger issue or call your reader to action. Leave them with something to think about!", revisionQuestions: ["Is your final thought memorable?", "Does it leave the reader with a lasting impression?", "Does it feel clearly connected to the topic of your essay?", "Do you think YOU would feel impressed if you read this last line? Would it make you think?", "Shorter can be stronger. Can you delete any words to tighten up the ending?"], acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "You may answer a question like: Why does this topic matter? Why does your argument matter? What will happen if people don't listen to you? What will happen if people DO listen to you? What larger issues does this topic connect to?", stems: [
-          { stem: "Placeholder_topic matters deeply because ___.", example: pairWithThesis("Money matters deeply because it determines if a person has access to the basic needs of a healthy life.") }, 
-          { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___.", example: pairWithThesis("The argument above, that money can buy happiness, is just a starting point: our society should also work to ensure everyone has enough to thrive.") }, 
-          { stem: "May this be a warning to us all: if we do not placeholder_suggested~action, it is likely that placeholder_consequence~or~result.", example: pairWithThesis("May this be a warning to us all: if we do not take financial stability seriously, it is likely that stress levels will continue to rise globally.") }, 
-          { stem: "Placeholder_topic is so important to placeholder_group~of~people because the debate does not end here in the battle for placeholder_big~important~idea.", example: pairWithThesis("Financial safety is so important to families because the debate does not end here in the battle for a better quality of life.") }, 
-          { stem: "Anyone who cares about placeholder_big~important~idea can see that our path to protecting it starts with placeholder_claim. ", example: pairWithThesis("Anyone who cares about well-being can see that our path to protecting it starts with ensuring basic physical needs are met.") }, 
-          { stem: "Unless placeholder_group~of~people devote attention to this issue, it is inevitable that placeholder_consequence~or~result, hurting everyone.", example: pairWithThesis("Unless society devotes attention to this issue, it is inevitable that poverty will continue to cause widespread unhappiness, hurting everyone.") }, 
-          { stem: "Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because ___.", example: pairWithThesis("Though this debate may appear trivial compared to other events in the world today, in fact it is just as important because it determines how we raise the next generation.") }, 
-          { stem: "What will be next, if we make the wrong choice here? Perhaps nothing, but I fear placeholder_consequence~or~result.", example: pairWithThesis("What will be next, if we make the wrong choice here? Perhaps nothing, but I fear we will lose the chance to build a truly satisfied world.") }, 
-          { stem: "Solving this question will be the first step to securing placeholder_big~important~idea once and for all.", example: pairWithThesis("Solving this question will be the first step to securing life satisfaction once and for all.") }, 
-          { stem: "By accomplishing this, society takes a great leap toward improving the lives of placeholder_group~of~people everywhere.", example: pairWithThesis("By accomplishing this, society takes a great leap toward improving the lives of citizens everywhere.") }, 
-          { stem: "I urge that we immediately placeholder_suggested~action so that ___.", example: pairWithThesis("I urge that we immediately value experiences over objects so that we can find true joy.") }, 
-          { stem: "The next steps are simple but not easy: ((pick one: we / you / everyone)) must placeholder_suggested~action to make sure that ___.", example: pairWithThesis("The next steps are simple but not easy: everyone must focus on building stability to make sure that their families are safe.") }, 
-          { stem: "So the next time you think about ___, remember to placeholder_suggested~action instead.", example: pairWithThesis("So the next time you think about a high-paying job, remember to value your free time instead.") }, 
-          { stem: "It is time for placeholder_group~of~people to take placeholder_topic seriously so that all may enjoy placeholder_big~important~idea.", example: pairWithThesis("It is time for our community to take GDP growth seriously so that all may enjoy a high quality of life.") }, 
-          { stem: "Placeholder_big~important~idea absolutely depends on this choice; after all, ___.", example: pairWithThesis("Future happiness absolutely depends on this choice; after all, you only have one life to live.") }, 
-          { stem: "This is not an isolated debate. It is inextricably linked to conversations about placeholder_big~important~idea, because ___.", example: pairWithThesis("This is not an isolated debate. It is inextricably linked to conversations about the global economy, because wealth determines opportunities.") }
-      ] }] },
+      { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Let's start your conclusion. First, pick a transition to wrap things up, then restate your thesis in a new way.", revisionQuestions: ["Did you avoid using the exact same wording as your thesis?", "Is your claim still strong and clear?", "Did you use a strong conclusive transition word or phrase at the start, with a comma after it?", "Does the sentence reflect new insights from the body paragraphs without getting too detailed?"], acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: conclusionSentenceSuggestions },
+      { id: 'restate_points', title: 'Restate Main Points', stepType: 'conclusion', instruction: "Next, briefly summarize the main reasons from your body paragraphs. Just 1-3 sentences is enough.", revisionQuestions: ["Did you cover all your main reasons and the main rebuttals you made of counterarguments?", "Is it a brief summary, not a whole new paragraph?", "Did you use new wording, or are you repeating yourself too much?"], acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: restateMainPointsSuggestions },
+      { id: 'end_with_bang', title: 'End with a Bang!', stepType: 'conclusion', instruction: "Finally, end with a bang! Zing your reader with a lasting thought that makes them keep thinking about your essay.", revisionQuestions: ["Does your ending leave the reader with a clear final thought?", "Did you avoid just repeating the thesis again?", "Does it feel like a firm conclusion?"], acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: endWithBangSuggestions },
       ...checkingSequence
     ],
   },

@@ -118,6 +118,21 @@ export const renameDraft = (draftId: number, newName: string): EssayDraft[] => {
     return currentDrafts;
 }
 
+export const archiveDraft = (draftId: number, archived: boolean = true): EssayDraft[] => {
+    const currentDrafts = getSavedDrafts();
+    const index = currentDrafts.findIndex(d => d.id === draftId);
+    if (index >= 0) {
+        currentDrafts[index].archived = archived;
+        currentDrafts[index].lastModified = new Date().toISOString();
+        try {
+            localStorage.setItem(DRAFTS_KEY, JSON.stringify(currentDrafts));
+        } catch (error) {
+            console.error('Error archiving draft', error);
+        }
+    }
+    return currentDrafts;
+};
+
 export const formatEssayForExport = (draft: EssayDraft): string => {
     const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
     const labels: Record<ParagraphType, string> = {
@@ -188,4 +203,19 @@ export const saveOutline = (outline: Omit<OutlineDraft, 'lastModified' | 'id'> &
         console.error('Error saving outline', error);
     }
     return updatedOutlines;
+};
+
+export const archiveOutline = (outlineId: number, archived: boolean = true): OutlineDraft[] => {
+    const currentOutlines = getSavedOutlines();
+    const index = currentOutlines.findIndex(o => o.id === outlineId);
+    if (index >= 0) {
+        currentOutlines[index].archived = archived;
+        currentOutlines[index].lastModified = new Date().toISOString();
+        try {
+            localStorage.setItem(OUTLINES_KEY, JSON.stringify(currentOutlines));
+        } catch (error) {
+            console.error('Error archiving outline', error);
+        }
+    }
+    return currentOutlines;
 };

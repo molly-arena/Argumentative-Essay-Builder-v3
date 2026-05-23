@@ -28,13 +28,16 @@ import {
     spacesCheckStep,
     capitalizationCheckStep,
     argumentativeCheckStep,
-    flowCheckStep
+    flowCheckStep,
+    restateBody1Suggestions,
+    restateBody2Suggestions,
+    restateBody3Suggestions
 } from './services/contentService';
-import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport, renameDraft } from './services/draftService';
+import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport, renameDraft, archiveDraft, archiveOutline } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
 import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats } from './types';
-import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence, normalizeQuotes, identifyEvidenceSentences, findMissingSpaceIndices, findCapitalizationIndices, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors } from './services/textUtils';
+import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence, normalizeQuotes, identifyEvidenceSentences, findMissingSpaceIndices, findCapitalizationIndices, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, getWordCount, getParagraphCount } from './services/textUtils';
 import { getQuestionsForPara, QuizQuestion } from './services/quizService';
 
 // Standard html2canvas declaration
@@ -623,7 +626,7 @@ const App: React.FC = () => {
         }
     }, [paragraphContent, isTimerInitialized, showTimerConfig, showWritingModeScreen, showAudioPreference, currentParagraphType]);
 
-    const resetState = useCallback(() => {
+    const resetState = useCallback((targetView: AppView = 'welcome', targetStep: 'entry' | 'initial' | 'offer_help' | 'revise_select' | 'revise_paste' | 'revise_parts_selection' | 'revise_source' | 'revise_label_paragraphs' | 'revise_paste_full' = 'entry') => {
         const cleaned = cleanArrows(draftText);
         setCurrentParagraphType(null);
         setCurrentStepIndex(0);
@@ -651,8 +654,8 @@ const App: React.FC = () => {
         setShowBody3ReasonWarning(false);
         setShowBody3MixChoice(false);
         setHasCompletedPreRevisionChecks(false);
-        setWelcomeInitialStep('entry');
-        setCurrentView('welcome'); 
+        setWelcomeInitialStep(targetStep);
+        setCurrentView(targetView); 
         setEssayDraft(null);
         setCurrentStatsImage(null);
         stopSpeech();
@@ -667,10 +670,27 @@ const App: React.FC = () => {
             const paragraphs = draftText.split(/\n\s*\n/).filter(p => p.trim().length > 0);
             
             // Find the paragraph marked with the active arrow
-            const activeParaWithArrow = paragraphs.find(p => p.trim().startsWith('➜'));
+            const activeParaWithArrow = paragraphs.find(p => p.trim().includes('➜'));
             
             if (activeParaWithArrow) {
-                textToSave = cleanArrows(activeParaWithArrow).trim();
+                const startIndex = paragraphs.indexOf(activeParaWithArrow);
+                const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+                const currentIndex = order.indexOf(currentParagraphType);
+                
+                // Greedy collection: take paragraphs until we hit the next known part's first paragraph
+                let endIndex = paragraphs.length;
+                const nextParts = order.slice(currentIndex + 1)
+                    .map(type => essayDraft.parts[type]?.trim())
+                    .filter((c): c is string => !!c && c.length > 0);
+                
+                if (nextParts.length > 0) {
+                    const nextPartFirstPara = nextParts[0].split(/\n\s*\n/)[0].trim();
+                    const matchIdx = paragraphs.findIndex((p, idx) => idx > startIndex && p.trim() === nextPartFirstPara);
+                    if (matchIdx !== -1) endIndex = matchIdx;
+                }
+                
+                const partParas = paragraphs.slice(startIndex, endIndex);
+                textToSave = partParas.map(p => cleanArrows(p)).join('\n\n').trim();
             } else if (paragraphs.length === 1) {
                 // If there's only one paragraph in the editor, it must be the current part
                 textToSave = cleaned.trim();
@@ -707,11 +727,12 @@ const App: React.FC = () => {
 
         if (currentParagraphType && writingMode === 'type') {
             const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, textToSave, undefined, currentStatsImage || undefined);
+            const savedDraft = updatedDrafts[0];
             setSavedDrafts(updatedDrafts);
-            if (currentEssayId === null && updatedDrafts.length > 0) {
-                setCurrentEssayId(updatedDrafts[0].id);
-            }
-            const draftToExport = updatedDrafts[0]; 
+            setCurrentEssayId(savedDraft.id);
+            setEssayDraft(savedDraft);
+            
+            const draftToExport = savedDraft; 
             if (draftToExport) {
                 const fullExportText = formatEssayForExport(draftToExport);
                 exportToGoogleDocs(draftToExport.name, fullExportText, draftToExport.statsImages).catch(err => {
@@ -761,6 +782,52 @@ const App: React.FC = () => {
         }
     };
 
+    const handleArchiveDraft = (id: number, archived: boolean) => {
+        const updated = archiveDraft(id, archived);
+        setSavedDrafts(updated);
+        if (essayDraft?.id === id) {
+            setEssayDraft(prev => prev ? { ...prev, archived: archived } : null);
+        }
+    };
+
+    const handleArchiveOutline = (id: number, archived: boolean) => {
+        const updated = archiveOutline(id, archived);
+        setSavedOutlines(updated);
+    };
+
+    const getDynamicConclusionSteps = (draft: EssayDraft | null): Step[] => {
+        let steps = [...content.conclusion.steps];
+        const pointsIdx = steps.findIndex(s => s.id === 'restate_points');
+        if (pointsIdx !== -1) {
+            const dynamicSteps: Step[] = [
+                {
+                    ...steps[pointsIdx],
+                    id: 'restate_points_body1',
+                    title: 'Step 2: Restate the topic of body paragraph 1',
+                    instruction: 'Briefly restate/summarize the main point of your first paragraph (check the first and last lines!).',
+                    suggestions: restateBody1Suggestions
+                },
+                {
+                    ...steps[pointsIdx],
+                    id: 'restate_points_body2',
+                    title: 'Step 2: Restate the topic of body paragraph 2',
+                    instruction: 'Briefly restate/summarize the main point of your second body paragraph (check the first and last lines!).',
+                    suggestions: restateBody2Suggestions
+                },
+                {
+                    ...steps[pointsIdx],
+                    id: 'restate_points_body3',
+                    title: 'Step 2: Restate the topic of body paragraph 3',
+                    instruction: 'Briefly restate/summarize the main point of your third body paragraph (check the first and last lines!).',
+                    suggestions: restateBody3Suggestions
+                }
+            ];
+            
+            steps.splice(pointsIdx, 1, ...dynamicSteps);
+        }
+        return steps;
+    };
+
     const handleWriteNextParagraph = () => {
         if (!currentParagraphType) return;
         const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
@@ -769,8 +836,43 @@ const App: React.FC = () => {
         
         if (nextIndex < order.length) {
             const nextType = order[nextIndex];
-            resetState(); // Clear current session
-            handleParagraphTypeSelection(nextType);
+            let existingId = currentEssayId;
+            let existingDraft = essayDraft;
+
+            // Fallback: If for some reason state is null (e.g. race condition), try to get last draft
+            if (!existingId || !existingDraft) {
+                const drafts = getSavedDrafts();
+                if (drafts.length > 0) {
+                    existingId = drafts[0].id;
+                    existingDraft = drafts[0];
+                }
+            }
+            
+            resetState('essay'); // Clear current session but stay in essay view
+            
+            if (existingId && existingDraft) {
+                // Return to the same draft context
+                setCurrentEssayId(existingId);
+                setEssayDraft(existingDraft);
+                
+                setIsRevisionMode(false);
+                setCurrentParagraphType(nextType);
+                
+                // For paragraphs with set steps (like Intro/Conclusion), initialize content directly
+                if (nextType === 'introduction' || nextType === 'conclusion') {
+                    setParagraphContent(nextType === 'conclusion' ? getDynamicConclusionSteps(existingDraft) : content[nextType].steps);
+                    setCurrentStepIndex(0);
+                    setShowWritingModeScreen(false); // Skip selection screen
+                    setShowTimerConfig(true); // Still show timer config for new paragraph
+                } else {
+                    setParagraphContent(null);
+                    setShowAudioPreference(true);
+                }
+                
+                setDraftText(buildFullEssayString(existingDraft, nextType, true));
+            } else {
+                handleParagraphTypeSelection(nextType);
+            }
             setShowPostFinishSummary(false);
         } else {
             // All done!
@@ -830,42 +932,136 @@ const App: React.FC = () => {
         order.forEach((type) => {
             let contentStr = draft.parts[type] || "";
             const isCurrent = type === activePara;
-            if (isCurrent && insertArrow) result += (result ? "\n\n" : "") + "➜ " + contentStr;
+            if (isCurrent && insertArrow) {
+                // For new paragraphs, ensure the arrow is on its own blank line if there is preceding content
+                const prefix = result ? "\n\n" : "";
+                const space = contentStr ? "" : "\n\n";
+                result += prefix + "➜ " + contentStr + space;
+            }
             else if (contentStr) result += (result ? "\n\n" : "") + contentStr;
-            else if (isCurrent) result += (result ? "\n\n" : "") + "➜ ";
+            else if (isCurrent) result += (result ? "\n\n" : "") + "➜ \n\n";
         });
         return result;
+    };
+
+    const swapFocusArrow = (text: string, targetParaType: ParagraphType): string => {
+        const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+        const targetIdx = order.indexOf(targetParaType);
+        
+        // Clean all existing arrows first
+        const cleanedText = text.replace(/➜/g, '').trim();
+        const paragraphs = cleanedText.split(/\n\s*\n/);
+        
+        // Find which physical paragraph corresponds to which type
+        // This is tricky if some paragraphs are missing.
+        // We reuse the logic from buildFullEssayString concept
+        let result = "";
+        order.forEach((type, idx) => {
+            // This is hard because we don't know which block correlates to which type 
+            // once they are in one big string without markers.
+            // But if we are in revision mode, the structure is usually stable.
+        });
+        
+        // Simpler approach: if it's already there in the right paragraph, don't touch it.
+        // For now, let's stick to buildFullEssayString ONLY when switching paragraphs 
+        // to avoid overwriting typing.
+        return text; 
     };
 
     useEffect(() => {
         const currentStep = paragraphContent?.[currentStepIndex];
         const isFlowStep = currentStep?.id === 'flow_check';
         const isEvidenceChoiceStep = currentStep?.isCheckMoreEvidenceStep || currentStep?.id === 'check_mixed_evidence_final';
+        const isRestatePointsStep = currentStep?.id?.startsWith('restate_points_body');
 
-        if (prevStepIdRef.current === 'flow_check' && !isFlowStep) {
-            const cleaned = cleanArrows(draftText);
-            if (cleaned !== draftText) setDraftText(cleaned);
-        }
-        if (prevStepIdRef.current && (prevStepIdRef.current.includes('check_more') || prevStepIdRef.current === 'check_mixed_evidence_final') && !isEvidenceChoiceStep) {
-            const cleaned = cleanArrows(draftText);
-            if (cleaned !== draftText) setDraftText(cleaned);
-        }
+        // Helper to update focused paragraph arrow while preserving content
+        const updateArrowFocus = (text: string, targetType: ParagraphType) => {
+            const cleanedText = cleanArrows(text);
+            // Split by EXACTLY two newlines to preserve structure, but don't filter out empty ones
+            const paragraphs = cleanedText.split('\n\n');
+            const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+            
+            let targetPhysicalIdx = -1;
+            
+            // Calculate physical index by looking at how many paragraphs are in each previous part
+            let currentParaIdx = 0;
+            for (const type of order) {
+                if (type === targetType) {
+                    targetPhysicalIdx = currentParaIdx;
+                    break;
+                }
+                
+                const partContent = essayDraft?.parts[type] || "";
+                if (partContent.trim().length > 0) {
+                    // Count paragraphs in THIS part
+                    const partParaCount = partContent.split(/\n\s*\n/).filter(p => p.trim().length > 0).length;
+                    currentParaIdx += partParaCount;
+                }
+            }
 
-        if (isFlowStep && flowBlankIndex !== null) {
-            const baseText = cleanArrows(draftText);
-            const sentences = getSentences(baseText);
-            if (flowBlankIndex < sentences.length) {
-                const updatedSentences = [...sentences];
-                updatedSentences[flowBlankIndex] = `➜ ${updatedSentences[flowBlankIndex]}`;
-                const newText = updatedSentences.join('');
-                if (newText !== draftText) setDraftText(newText);
+            if (targetPhysicalIdx !== -1) {
+                const newParagraphs = [...paragraphs];
+                
+                // If the target index is beyond current paragraphs, we need to add newlines to get there
+                if (targetPhysicalIdx >= newParagraphs.length) {
+                    let newText = cleanedText.trimEnd();
+                    // Add enough newlines to reach the target index
+                    for (let i = newParagraphs.length; i <= targetPhysicalIdx; i++) {
+                        newText += "\n\n";
+                    }
+                    newText += "➜ \n\n";
+                    if (newText !== text) setDraftText(newText);
+                } else if (targetPhysicalIdx >= 0) {
+                    // Only re-apply if no arrow exists at all or it's in the wrong place
+                    if (!newParagraphs[targetPhysicalIdx].startsWith('➜')) {
+                        // Remove arrow from anywhere else first to be safe
+                        const freshParagraphs = newParagraphs.map(p => p.replace('➜', '').trimStart());
+                        freshParagraphs[targetPhysicalIdx] = "➜ " + freshParagraphs[targetPhysicalIdx];
+                        const newText = freshParagraphs.join('\n\n');
+                        if (newText !== text) setDraftText(newText);
+                    }
+                }
+            }
+        };
+
+        // Handle cleaning arrows when leaving steps that use them temporarily
+        if ((prevStepIdRef.current === 'flow_check' && !isFlowStep) || 
+            (prevStepIdRef.current && (prevStepIdRef.current.includes('check_more') || prevStepIdRef.current === 'check_mixed_evidence_final') && !isEvidenceChoiceStep)) {
+            
+            const cleaned = cleanArrows(draftText);
+            if (!isRevisionMode && !isRestatePointsStep && currentParagraphType) {
+                // Regular drafting - put arrow back on current paragraph
+                updateArrowFocus(draftText, currentParagraphType);
+            } else if (cleaned !== draftText) {
+                // In revision/restate, the next block will handle re-adding the arrow correctly
+                setDraftText(cleaned);
             }
         }
 
-        if (isEvidenceChoiceStep && isRevisionMode) {
+        // Handle flow check arrows - REMOVED arrows as per request
+        if (isFlowStep && flowBlankIndex !== null) {
+            const baseText = cleanArrows(draftText);
+            if (baseText !== draftText) setDraftText(baseText);
+        }
+
+        // Handle revision mode and conclusion summary focus - also handle reapplying drafting arrow
+        const shouldHaveArrow = isRevisionMode || isRestatePointsStep || (!isFlowStep && !isEvidenceChoiceStep && currentParagraphType);
+        if (shouldHaveArrow && (prevStepIdRef.current !== currentStep?.id || !draftText.includes('➜'))) {
+            let focusPara: ParagraphType | null = currentParagraphType;
+            if (isRestatePointsStep) {
+                const bodyNum = currentStep?.id.slice(-1);
+                focusPara = `body${bodyNum}` as ParagraphType;
+            }
+            
+            if (focusPara) {
+                updateArrowFocus(draftText, focusPara);
+            }
+        }
+
+        // Handle evidence choice arrows
+        if (isEvidenceChoiceStep && (isRevisionMode || currentParagraphType === 'conclusion' || currentParagraphType?.startsWith('body'))) {
             const baseText = cleanArrows(draftText);
             const sentences = getSentences(baseText);
-            // Insert indicator arrows before the last sentence (usually conclusion)
             const insertPos = sentences.length > 0 ? sentences.length - 1 : 0;
             const updatedSentences = [...sentences];
             if (updatedSentences[insertPos]) {
@@ -878,7 +1074,7 @@ const App: React.FC = () => {
         }
 
         prevStepIdRef.current = currentStep?.id || null;
-    }, [flowBlankIndex, currentStepIndex, draftText, paragraphContent, isRevisionMode]);
+    }, [flowBlankIndex, currentStepIndex, isRevisionMode, currentParagraphType, essayDraft]);
 
     const handleParagraphTypeSelection = (type: ParagraphType) => {
         setPendingParagraphType(type);
@@ -896,11 +1092,13 @@ const App: React.FC = () => {
         setShowDraftSelectionModal(false);
         if (draftId === 'new') {
             setCurrentEssayId(null);
+            setEssayDraft(null);
             startParagraph(pendingParagraphType);
         } else {
             const draft = savedDrafts.find(d => d.id === draftId);
             if (draft) {
                 setCurrentEssayId(draftId);
+                setEssayDraft(draft);
                 if (draft.parts[pendingParagraphType]) setShowDraftOverlapWarning(true);
                 else {
                     // Standard Drafting Mode
@@ -994,6 +1192,19 @@ const App: React.FC = () => {
         setHasAddedCounterEvidence(false);
     };
 
+    const handleStartWritingPara = (type: ParagraphType) => {
+        setIsRevisionMode(true);
+        setCurrentParagraphType(type);
+        setCurrentView('essay');
+        setShowAudioPreference(true);
+        if (essayDraft) {
+            setDraftText(buildFullEssayString(essayDraft, type, true));
+        } else {
+            setDraftText('➜ \n\n');
+        }
+        setHasAddedCounterEvidence(false);
+    };
+
     const handleWritingModeChoice = (mode: WritingMode) => {
         setWritingMode(mode);
         setShowWritingModeScreen(false);
@@ -1015,6 +1226,9 @@ const App: React.FC = () => {
         }
         else if (para === 'body1') setParagraphContent(option === 'counter' ? mixedBody1Steps : content.body1.steps);
         else if (para === 'body2') setParagraphContent(option === 'counter' ? mixedBody2Steps : content.body2.steps);
+        else if (para === 'conclusion') {
+            setParagraphContent(getDynamicConclusionSteps(essayDraft));
+        }
         else setParagraphContent(content[para].steps);
         
         if (!isRevisionMode && (para !== 'body3' || option === 'counter')) setShowTimerConfig(true);
@@ -1515,9 +1729,16 @@ const App: React.FC = () => {
                     setCurrentView('welcome');
                 }}
                 onRename={handleRenameDraft}
+                onArchive={handleArchiveDraft}
                 autoAudio={autoAudio}
             />
-            <OutlineHistoryModal isOpen={showOutlineModal} onClose={() => setShowOutlineModal(false)} outlines={savedOutlines} autoAudio={autoAudio} />
+            <OutlineHistoryModal 
+                isOpen={showOutlineModal} 
+                onClose={() => setShowOutlineModal(false)} 
+                outlines={savedOutlines} 
+                autoAudio={autoAudio} 
+                onArchive={handleArchiveOutline}
+            />
             <HelpPopup isOpen={showHelpPopup} onClose={() => setShowHelpPopup(false)} autoAudio={autoAudio} />
             {showPerformanceSummary && <PerformanceSummaryScreen />}
             
@@ -1609,6 +1830,7 @@ const App: React.FC = () => {
                     onViewDrafts={() => setShowHistoryModal(true)} 
                     onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} 
                     onStartRevision={handleStartRevision} 
+                    onStartWritingPara={handleStartWritingPara}
                     onStartFullRevision={handleStartFullRevision}
                     onStartReviseFlow={handleStartReviseFlow}
                     onBackToTimerConfig={handleBackToTimerConfig}
@@ -1616,6 +1838,7 @@ const App: React.FC = () => {
                     initialStep={welcomeInitialStep} 
                     initialSelectedType={pendingParagraphType} 
                     essayDraft={essayDraft} 
+                    onResetEssayDraft={() => setEssayDraft(null)}
                     autoAudio={autoAudio}
                 />
             )}
@@ -1638,7 +1861,7 @@ const App: React.FC = () => {
                         <TimerConfigScreen />
                     ) : !currentParagraphType ? (
                         <div className="flex-grow flex flex-col items-center justify-center p-4 overflow-y-auto">
-                            <button onClick={resetState} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back to Menu</button>
+                            <button onClick={() => resetState()} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back to Menu</button>
                             <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-8">Which paragraph are you writing?</h2>
                             <div className="flex flex-col gap-6 max-w-4xl w-full mb-12 px-4">
                                 <div className="flex justify-center"><div className="w-full sm:w-1/3"><ParagraphButton type="introduction" /></div></div>
@@ -1651,11 +1874,57 @@ const App: React.FC = () => {
                                 <button onClick={() => setShowHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Drafts</button>
                             </div>
                             {showDraftSelectionModal && (
-                                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-                                    <div className="bg-white p-6 rounded shadow-xl w-full max-sm:max-w-xs">
-                                        <h3 className="text-xl font-bold mb-4 text-center text-slate-900">Add to an Existing Draft?</h3>
-                                        {savedDrafts.map(d => <button key={d.id} onClick={() => handleDraftSelection(d.id)} className="w-full p-3 mb-2 border-2 border-slate-100 rounded-lg hover:border-indigo-200 hover:bg-slate-50 transition-all text-left font-medium text-slate-700">{d.name}</button>)}
-                                        <button onClick={() => handleDraftSelection('new')} className="w-full p-3 border-2 border-indigo-600 text-indigo-600 rounded-lg font-bold hover:bg-indigo-50 transition-all mt-2">Create a New Draft Instead</button>
+                                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[200] backdrop-blur-sm">
+                                    <div className="bg-white p-8 rounded-[2rem] shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col">
+                                        <h3 className="text-3xl font-black mb-6 text-center text-indigo-900 tracking-tight">Add to an Existing Draft?</h3>
+                                        <div className="flex-grow overflow-y-auto pr-2 space-y-3 mb-6 scrollbar-thin scrollbar-thumb-slate-200">
+                                            {savedDrafts.filter(d => !d.archived).map(d => {
+                                                const essayText = formatEssayForExport(d);
+                                                const words = getWordCount(essayText);
+                                                
+                                                const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+                                                let paragraphs = 0;
+                                                order.forEach(type => {
+                                                    const text = d.parts[type];
+                                                    if (text && text.trim().length > 0) {
+                                                        paragraphs += text.split(/\n\s*\n/).filter(p => p.trim().length > 0).length;
+                                                    }
+                                                });
+                                                if (paragraphs === 0 && d.fullText) {
+                                                    paragraphs = getParagraphCount(d.fullText);
+                                                }
+
+                                                // Get a snippet of the first available part
+                                                let preview = "";
+                                                for (const type of order) {
+                                                    if (d.parts[type]) {
+                                                        preview = d.parts[type]!.substring(0, 150) + (d.parts[type]!.length > 150 ? '...' : '');
+                                                        break;
+                                                    }
+                                                }
+
+                                                return (
+                                                    <button 
+                                                        key={d.id} 
+                                                        onClick={() => handleDraftSelection(d.id)} 
+                                                        className="w-full p-5 border-2 border-slate-100 rounded-2xl hover:border-indigo-300 hover:bg-indigo-50/50 transition-all text-left flex flex-col gap-2 group"
+                                                    >
+                                                        <div className="flex justify-between items-start">
+                                                            <span className="font-black text-xl text-slate-800 group-hover:text-indigo-700 transition-colors uppercase tracking-tight">{d.name}</span>
+                                                            <div className="flex gap-2">
+                                                                <span className="bg-white px-2 py-0.5 rounded text-[10px] font-black text-slate-400 border border-slate-100 uppercase">{paragraphs} {paragraphs === 1 ? 'para' : 'paras'}</span>
+                                                                <span className="bg-white px-2 py-0.5 rounded text-[10px] font-black text-slate-400 border border-slate-100 uppercase">{words} {words === 1 ? 'word' : 'words'}</span>
+                                                            </div>
+                                                        </div>
+                                                        {preview && <p className="text-sm text-slate-500 font-medium line-clamp-2 leading-relaxed italic">{preview}</p>}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="flex flex-col gap-3">
+                                            <button onClick={() => handleDraftSelection('new')} className="w-full py-4 border-4 border-indigo-600 text-indigo-600 rounded-2xl font-black text-xl hover:bg-indigo-50 transition-all shadow-lg active:scale-95">Create a New Draft Instead</button>
+                                            <button onClick={() => setShowDraftSelectionModal(false)} className="text-slate-400 font-bold hover:text-slate-600">Cancel</button>
+                                        </div>
                                     </div>
                                 </div>
                             )}
@@ -1727,20 +1996,35 @@ const App: React.FC = () => {
                                     {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
                                     <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">{content[currentParagraphType].initialQuestion?.prompt || "Setting up your paragraph..."}</p>
                                     <div className="space-y-4">
-                                        {content[currentParagraphType].initialQuestion?.options.map(o => {
-                                            const isChallenge = currentParagraphType === 'body3' ? o.key === 'reason' : o.key === 'counter';
-                                            return (
-                                                <button 
-                                                    key={o.key} 
-                                                    onClick={() => { stopSpeech(); proceedWithParaOption(currentParagraphType, o.key); }} 
-                                                    className={`${isChallenge ? 'bg-slate-50 text-slate-500 border-2 border-slate-100 py-2.5 text-sm' : 'bg-indigo-600 text-white py-4 text-lg'} px-8 rounded-lg w-full font-bold hover:brightness-95 shadow-md transition-all active:scale-95`}
-                                                >
-                                                    {o.label}
-                                                </button>
-                                            );
-                                        }) || <p className="text-slate-500">Please wait while we load your tools.</p>}
+                                        {isRevisionMode ? (
+                                            <button 
+                                                onClick={() => { 
+                                                    stopSpeech(); 
+                                                    const defaultOption = (currentParagraphType === 'body3') ? 'counter' : 'focus';
+                                                    proceedWithParaOption(currentParagraphType!, defaultOption); 
+                                                    setHasCompletedPreRevisionChecks(true);
+                                                    setCurrentStepIndex(0);
+                                                }} 
+                                                className="bg-indigo-600 text-white py-5 text-xl px-12 rounded-xl w-full font-black bg-indigo-600 text-white hover:bg-indigo-700 shadow-xl shadow-indigo-100 transition-all active:scale-95"
+                                            >
+                                                Start
+                                            </button>
+                                        ) : (
+                                            content[currentParagraphType].initialQuestion?.options.map(o => {
+                                                const isChallenge = currentParagraphType === 'body3' ? o.key === 'reason' : o.key === 'counter';
+                                                return (
+                                                    <button 
+                                                        key={o.key} 
+                                                        onClick={() => { stopSpeech(); proceedWithParaOption(currentParagraphType!, o.key); }} 
+                                                        className={`${isChallenge ? 'bg-slate-50 text-slate-500 border-2 border-slate-100 py-2.5 text-sm' : 'bg-indigo-600 text-white py-4 text-lg'} px-8 rounded-lg w-full font-bold hover:brightness-95 shadow-md transition-all active:scale-95`}
+                                                    >
+                                                        {o.label}
+                                                    </button>
+                                                );
+                                            }) || null
+                                        )}
                                     </div>
-                                    {isRevisionMode && (
+                                    {(!isRevisionMode && currentStepIndex === -1 && currentView === 'essay') && (
                                         <button onClick={handleGuidancePrevious} className="mt-6 text-indigo-600 font-bold hover:underline">← Back to pre-checks</button>
                                     )}
                                 </div>
@@ -1817,7 +2101,7 @@ const App: React.FC = () => {
                                                     <button onClick={() => handleStartRevision('body2', essayDraft?.parts.body2 || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Body Paragraph 2</button>
                                                     <button onClick={() => handleStartRevision('body3', essayDraft?.parts.body3 || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Body Paragraph 3</button>
                                                     <button onClick={() => handleStartRevision('conclusion', essayDraft?.parts.conclusion || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Conclusion</button>
-                                                    <button onClick={resetState} className="p-4 bg-slate-800 text-white rounded-xl font-black hover:bg-slate-900 transition-all shadow-lg">No, I'm all done</button>
+                                                    <button onClick={() => resetState()} className="p-4 bg-slate-800 text-white rounded-xl font-black hover:bg-slate-900 transition-all shadow-lg">No, I'm all done</button>
                                                 </div>
                                             </div>
                                         </div>
@@ -1840,6 +2124,7 @@ const App: React.FC = () => {
                                             onForceNextStep={handleStepAdvancement} 
                                             writingMode={writingMode} 
                                             currentParagraphType={currentParagraphType}
+                                            essayDraft={essayDraft || undefined}
                                             onSetPunctuationError={() => {}} 
                                             isRevisionMode={isRevisionMode} 
                                             onRevisionStepSelect={(idx) => { setHasCompletedPreRevisionChecks(true); setCurrentStepIndex(idx); }} 
@@ -1873,7 +2158,6 @@ const App: React.FC = () => {
                                             onBodyParaRevisionTypeChange={setBodyParaRevisionType}
                                             bp3RevisionType={bp3RevisionType}
                                             onBp3RevisionTypeChange={setBp3RevisionType}
-                                            essayDraft={essayDraft}
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full relative z-10">
@@ -1885,6 +2169,7 @@ const App: React.FC = () => {
                                             onReportIssue={() => {}} 
                                             onSaveOnly={handleSaveOnly} 
                                             onSaveAndMenu={handleSaveAndMenu} 
+                                            onArchive={handleArchiveDraft}
                                             highlightedSentenceIndexes={getHighlightIndicesBySentence()} 
                                             highlightedRanges={manualHighlightRanges} 
                                             writingMode={writingMode} 
