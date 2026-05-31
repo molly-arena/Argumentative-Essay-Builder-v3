@@ -162,7 +162,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         { key: 'clear', label: 'Does it take a clear, debatable side (an opinion, not a fact)?' },
         { key: 'reasons', label: 'Does it include 2 reasons?' },
         { key: 'concise', label: 'Is it concise and well-worded?' },
-        { key: 'revised', label: 'Was it created after you read the texts?' }
+        { key: 'revised', label: 'Was it created after you read the sources?' }
     ];
 
     const [thesisChecks, setThesisChecks] = useState<Record<string, boolean>>({
@@ -394,7 +394,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
     useEffect(() => {
         if (showEvidenceAlert && autoAudio) {
-            handleAudio("Requirements Check. Warning: You need evidence from 3 or more texts. Make sure to cite them: Text # or Source #");
+            handleAudio("Requirements Check. Warning: You need evidence from 3 or more sources. Make sure to cite them: Source #");
         }
     }, [showEvidenceAlert, autoAudio]);
 
@@ -497,7 +497,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                     <li>take a clear, debatable side (an opinion, not a fact)</li>
                                     <li>include 2 reasons</li>
                                     <li>be concise and well-worded</li>
-                                    <li>be created after you read the texts</li>
+                                    <li>be created after you read the sources</li>
                                 </ul>
                             </div>
                         </section>
@@ -712,8 +712,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                     const isOtherSide = ev.isOtherSide || isCounterPara;
                                                     const isRequired = evIdx === 0;
                                                     const citeLabel = isOtherSide 
-                                                        ? `Cite Text # and Line # for evidence ${evIdx + 1} from the other side${isRequired ? '*' : ''}`
-                                                        : `Cite Text # and Line # for Evidence ${evIdx + 1}${isRequired ? '*' : ''}`;
+                                                        ? `Cite Source # and Line # for evidence ${evIdx + 1} from the other side${isRequired ? '*' : ''}`
+                                                        : `Cite Source # and Line # for Evidence ${evIdx + 1}${isRequired ? '*' : ''}`;
 
                                                     return (
                                                         <div 
@@ -729,7 +729,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                                                     <LabelWithAudio text={citeLabel} className={`font-black uppercase tracking-widest mb-1 transition-all duration-200 ${getLabelSizeClass(fontSize)} ${isOtherSide ? 'text-orange-600' : 'text-indigo-400'}`} />
                                                                     <AutoResizeTextarea 
                                                                         fontSize={fontSize}
-                                                                        placeholder="Text 1, line 4..." 
+                                                                        placeholder="Source 1, line 4..."
                                                                         className={`w-full border border-slate-200 rounded-lg p-3 focus:outline-none shadow-sm ${isOtherSide ? 'focus:border-orange-300' : 'focus:border-indigo-300'}`} 
                                                                         value={ev.cite} 
                                                                         onChange={e => handleEvidenceChange(idx, evIdx, 'cite', e.target.value)} 
@@ -886,13 +886,13 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
                                         <span className="uppercase tracking-widest text-xs font-black">Requirements Check</span>
                                         <button 
-                                            onClick={() => handleAudio("Requirements Check. Warning: You need evidence from 3 or more texts. Make sure to cite them: Text # or Source #")}
+                                            onClick={() => handleAudio("Requirements Check. Warning: You need evidence from 3 or more sources. Make sure to cite them: Source #")}
                                             className={`transition-colors p-1 rounded-full ${playingText?.includes("Requirements Check") ? 'bg-red-200 text-red-800' : 'text-red-300 hover:text-red-800 hover:bg-red-100'}`}
                                         >
                                             <SpeakerWaveIcon className="w-4 h-4" />
                                         </button>
                                     </div>
-                                    Warning: You need evidence from 3 or more texts. <br/> Make sure to cite them: "Text #" or "Source #"
+                                    Warning: You need evidence from 3 or more sources. <br/> Make sure to cite them: "Source #"
                                 </div>
                             )}
 

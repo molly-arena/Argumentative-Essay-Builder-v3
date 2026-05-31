@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Step, WritingMode, ParagraphType, ExamplePair, AnalysisStrategy, AnalysisSubStrategy, EssayDraft } from '../types';
 import { ChevronDownIcon, SpeakerWaveIcon } from './icons';
 import TextAsImage from './TextAsImage';
@@ -57,6 +57,8 @@ interface GuidancePanelProps {
   bp3RevisionType?: 'counter' | 'reason' | null;
   onBp3RevisionTypeChange?: (type: 'counter' | 'reason' | null) => void;
   essayDraft?: EssayDraft | null;
+  completedBridgeParts?: string[];
+  onNavigateToBridgePart?: (stepId: string) => void;
 }
 
 const VAGUE_WORDS = ['thing', 'things', 'stuff', 'person', 'people', 'get', 'do'];
@@ -101,17 +103,23 @@ const ArgumentativeExample = ({ onShowHelp, fontSizeClass = "text-xl" }: { onSho
         <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 text-slate-600 relative font-mono leading-relaxed overflow-hidden shadow-inner pt-8">
             <div className="text-[10px] uppercase font-bold text-indigo-500 mb-2 text-left tracking-wider">Example 1</div>
             <div className={`whitespace-normal text-center ${fontSizeClass}`}>
-                As the author of <span className="text-indigo-600 font-bold underline">Text 1</span> urges, <span className="text-indigo-600 font-bold underline">"</span>Use quotation marks<span className="text-indigo-600 font-bold underline">"</span> (<span className="text-indigo-600 font-bold underline">line 3</span>).
+                As the author of <span className="text-indigo-600 font-bold underline">Source 1</span> urges, <span className="text-indigo-600 font-bold underline">"</span>Use quotation marks<span className="text-indigo-600 font-bold underline">"</span> (<span className="text-indigo-600 font-bold underline">line 3</span>).
             </div>
         </div>
         <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 text-slate-600 relative font-mono leading-relaxed overflow-hidden shadow-inner">
             <div className="text-[10px] uppercase font-bold text-indigo-500 mb-2 text-left tracking-wider">Example 2</div>
             <div className={`whitespace-normal text-center ${fontSizeClass}`}>
-                We must keep in mind to <span className="text-indigo-600 font-bold underline">"</span>Use quotation marks<span className="text-indigo-600 font-bold underline">"</span> (<span className="text-indigo-100, line 3">Text 1, line 3</span>).
+                We must keep in mind to <span className="text-indigo-600 font-bold underline">"</span>Use quotation marks<span className="text-indigo-600 font-bold underline">"</span> (<span className="text-indigo-100, line 3">Source 1, line 3</span>).
             </div>
         </div>
     </div>
 );
+
+// Count only sentences that are fully closed with sentence-ending punctuation (.?!).
+// getSentences() always appends any trailing incomplete text as a final element,
+// so this avoids the button pulsing the moment any character is typed.
+const countCompleteSentences = (text: string): number =>
+  getSentences(text).filter(s => /[.?!]["'"'\)]*$/.test(s.trim())).length;
 
 const GuidancePanel: React.FC<GuidancePanelProps> = ({
   step,
@@ -159,13 +167,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   onBodyParaRevisionTypeChange,
   bp3RevisionType,
   onBp3RevisionTypeChange,
-  essayDraft
+  essayDraft,
+  completedBridgeParts,
+  onNavigateToBridgePart,
 }) => {
   const [playingText, setPlayingText] = useState<string | null>(null);
   const [suggestionMode, setSuggestionMode] = useState<'ask' | 'show' | 'hide'>('ask');
   const [currentSuggestionIndex, setCurrentSuggestionIndex] = useState(0);
   
   const [flowSentenceIndex, setFlowSentenceIndex] = useState(0);
+  const [flowParaStart, setFlowParaStart] = useState(0);
   const [hasInitializedFlowIndex, setHasInitializedFlowIndex] = useState(false);
   const [flowCheckMode, setFlowCheckMode] = useState<'ask' | 'help' | 'none'>('ask');
   const [isBigJumpFlowMode, setIsBigJumpFlowMode] = useState(false);
@@ -211,6 +222,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [showSkipWarning, setShowSkipWarning] = useState(false);
   const [textAtStepStart, setTextAtStepStart] = useState(draftText);
   const [hookTypeIndex, setHookTypeIndex] = useState<number | null>(null);
+  const [bangTypeIndex, setBangTypeIndex] = useState<number | null>(null);
   const [rebuttalTypeIndex, setRebuttalTypeIndex] = useState<number | null>(null);
   const [thesisChoice, setThesisChoice] = useState<'agree' | 'disagree' | null>(null);
   const [selectedRebuttalEvidenceType, setSelectedRebuttalEvidenceType] = useState<string | null>(null);
@@ -236,17 +248,17 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     "Check that you have quotation marks before AND after every quote you used": {
         title: "Quotation Marks",
         content: "Every time you use someone else's exact words, you must enclose them in quotation marks.",
-        example: '"The rise in life satisfaction was clear," says the author (Text 1).'
+        example: '"The rise in life satisfaction was clear," says the author (Source 1).'
     },
     "Check that you cited where each quote came from": {
         title: "Citations",
         content: "A citation tells the reader where you found the information. It usually goes in parentheses after the quote.",
-        example: '"...rise in life satisfaction" (Text 1, line 23).'
+        example: '"...rise in life satisfaction" (Source 1, line 23).'
     },
     "Check your citation punctuation": {
         title: "Citation Punctuation",
         content: "When a sentence ends with a citation, the period goes AFTER the parentheses, not inside the quotes.",
-        example: 'Correct: ...quote” (Text 1).\nIncorrect: ...quote.” (Text 1)'
+        example: 'Correct: ...quote” (Source 1).\nIncorrect: ...quote.” (Source 1)'
     },
     "Check that your counterargument transition is clear": {
         title: "Counterargument Transitions",
@@ -269,7 +281,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     const hint = checklistHints[question] || {
         title: "Revision Help",
         content: "Check this part of your paragraph carefully to make sure it meets the requirements.",
-        example: "Refer to your outline or the source texts if you're unsure."
+        example: "Refer to your outline or your sources if you're unsure."
     };
     setChecklistHintContent(hint);
     setShowChecklistHint(true);
@@ -395,6 +407,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       } else {
         return [];
       }
+    } else if (step.id === 'end_with_bang') {
+      if (bangTypeIndex !== null) {
+        stems = step.suggestions[bangTypeIndex]?.stems || [];
+        return shuffle(stems);
+      } else {
+        return [];
+      }
     } else if (step.id === 'thesis' && thesisChoice !== null) {
         const group = step.suggestions.find(s => {
             const lowerPurpose = s.purpose.toLowerCase();
@@ -465,7 +484,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         stems = step.suggestions.flatMap(s => s.stems || []);
     }
     return shuffle(stems);
-  }, [step, hookTypeIndex, rebuttalTypeIndex, conclusionStage, thesisChoice, selectedRebuttalEvidenceType]);
+  }, [step, hookTypeIndex, bangTypeIndex, rebuttalTypeIndex, conclusionStage, thesisChoice, selectedRebuttalEvidenceType]);
 
   const shuffledAnalysisStems = useMemo<any[]>(() => {
     if (step?.stepType !== 'analysis' && !showArgAnalysisIdeas) return [];
@@ -513,7 +532,31 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   }, [step, selectedAnalysisStrategy, currentSubStrategyIndex, selectedEvidenceType, showArgAnalysisIdeas, revisionSteps]);
 
   const prevHighlightsRef = useRef<string>("");
-  
+  const contentScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollDown, setCanScrollDown] = useState(false);
+
+  const checkScrollIndicator = useCallback(() => {
+    const el = contentScrollRef.current;
+    if (!el) return;
+    setCanScrollDown(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = contentScrollRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    checkScrollIndicator();
+    el.addEventListener('scroll', checkScrollIndicator);
+    const observer = new ResizeObserver(checkScrollIndicator);
+    observer.observe(el);
+    // Also observe every direct child so content size changes are detected
+    Array.from(el.children).forEach(child => observer.observe(child));
+    return () => {
+      el.removeEventListener('scroll', checkScrollIndicator);
+      observer.disconnect();
+    };
+  }, [checkScrollIndicator, step?.id]);
+
   useEffect(() => {
       if (!onHighlightRanges) return;
       
@@ -556,9 +599,28 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           const globalSentences = getSentences(cleanText);
           
           if (!hasInitializedFlowIndex) {
-              const startIdx = shouldSkipFirstSentence ? 1 : 0;
-              if (globalSentences.length < 2) {
-                  setFlowSentenceIndex(globalSentences.length); 
+              // Find the global sentence offset of the paragraph marked with ➜.
+              // The first sentence of that paragraph is blue (or, if it has a preceding paragraph,
+              // the last sentence of the preceding paragraph is blue and the first of this one is yellow).
+              let paraStart = 0;
+              const rawParas = draftText.split('\n\n');
+              let sentCount = 0;
+              for (const para of rawParas) {
+                  if (para.includes('➜')) { paraStart = sentCount; break; }
+                  sentCount += getSentences(cleanArrows(para)).length;
+              }
+              const hasPrecedingParagraph = paraStart > 0;
+              // If there is a preceding paragraph, we start at the last sentence before this paragraph
+              // (i.e. paraStart - 1) so blue = last sentence of previous para, yellow = first of this.
+              // If this is a standalone/first paragraph, blue = first sentence (paraStart), yellow = second.
+              const startIdx = hasPrecedingParagraph ? paraStart : paraStart + 1;
+              // Count sentences in the current (➜) paragraph to ensure there are enough to check
+              const currentParaText = rawParas.find(p => p.includes('➜')) || cleanText;
+              const localSentCount = getSentences(cleanArrows(currentParaText)).length;
+              const minLocalSents = hasPrecedingParagraph ? 1 : 2;
+              setFlowParaStart(paraStart);
+              if (localSentCount < minLocalSents) {
+                  setFlowSentenceIndex(globalSentences.length);
               } else {
                   setFlowSentenceIndex(startIdx);
               }
@@ -578,12 +640,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           }
 
           const blueIdx = yellowIdx - 1;
-          
-          let blueIndices = blueIdx >= 0 && blueIdx < globalSentences.length ? [blueIdx] : [];
-          if (isBigJumpFlowMode && yellowIdx > 0) {
-              blueIndices = [];
-              for (let i = 0; i < yellowIdx; i++) blueIndices.push(i);
-          }
+          const blueIndices = blueIdx >= 0 && blueIdx < globalSentences.length ? [blueIdx] : [];
 
           onHighlightSentence({
               yellow: yellowIdx < globalSentences.length ? [yellowIdx] : [],
@@ -648,10 +705,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           onDraftChange?.(cleanArrows(draftText));
           onHighlightSentence(null);
       }
-  }, [step?.id, flowCheckMode, flowSentenceIndex, writingMode, draftText, conclusionStage, onDraftChange, onHighlightSentence, shouldSkipFirstSentence, hasInitializedFlowIndex, isRevisionMode, isBigJumpFlowMode, yellowSentenceAtStart]);
+  }, [step?.id, flowCheckMode, flowSentenceIndex, writingMode, draftText, conclusionStage, onDraftChange, onHighlightSentence, hasInitializedFlowIndex, isRevisionMode, isBigJumpFlowMode, yellowSentenceAtStart]);
 
   const [showRunOnWarning, setShowRunOnWarning] = useState(false);
   const [pulseNext, setPulseNext] = useState(false);
+  // Tracks the sentence count when student clicks "I'll write it myself" on bridge_intro.
+  // null = not clicked yet (Next won't pulse). non-null = baseline for counting 3 new sentences.
+  const [selfWriteBaselineSentences, setSelfWriteBaselineSentences] = useState<number | null>(null);
 
   useEffect(() => {
     // Run-on check and Pulse Next logic
@@ -666,18 +726,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     const lastSentence = sentences[sentences.length - 1] || "";
     const wordCount = lastSentence.split(/\s+/).filter(w => w.length > 0).length;
     
-    setShowRunOnWarning(wordCount > 28); // Standard threshold for "getting long"
-    
-    // Pulse next if a full sentence was typed (at least 6 words and ends in punctuation)
-    // or if the text is significantly longer than when we started the step
-    const textDiff = baseText.length - cleanArrows(textAtStepStart).trim().length;
-    const hasPunctuation = /[.?!]/.test(lastSentence);
-    
-    if (textDiff > 15 && hasPunctuation && wordCount >= 6) {
-        setPulseNext(true);
-    } else {
-        setPulseNext(false);
-    }
+    setShowRunOnWarning(wordCount > 32); // Standard threshold for "getting long"
+
+    // Pulse next when at least one new *complete* sentence has been added since the step started.
+    // Only complete sentences (ending in .?!) count — not trailing in-progress fragments.
+    const startSentCount = countCompleteSentences(cleanArrows(textAtStepStart).trim());
+    const currentSentCount = countCompleteSentences(baseText);
+    setPulseNext(currentSentCount > startSentCount);
   }, [draftText, textAtStepStart]);
 
   useEffect(() => {
@@ -695,11 +750,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setShowSkipWarning(false);
     setHasInitializedFlowIndex(false);
     setHookTypeIndex(null);
+    setBangTypeIndex(null);
     setRebuttalTypeIndex(null);
     setThesisChoice(null);
 
     if (step?.id?.startsWith('restate_points_body')) {
         setConclusionStage('transition');
+    }
+
+    if (step?.id === 'bridge_background' || step?.id === 'bridge_debate' || step?.id === 'bridge_counter') {
+        setSuggestionMode('show');
     }
     
     if (step?.id === 'argumentative_check' && writingMode === 'type') {
@@ -749,6 +809,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setRevisionBatchStart(0);
     setHasInitializedFlowIndex(false);
     setFlowSentenceIndex(0);
+    setFlowParaStart(0);
+    setSelfWriteBaselineSentences(null);
   }, [step?.id, writingMode, onHighlightSentence, isRevisionMode]);
   
   useEffect(() => {
@@ -960,6 +1022,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
      return () => stopSpeech();
   }, [currentInstruction, step?.id, autoAudio]);
 
+  // Re-check scroll indicator when font size or instruction text changes
+  useEffect(() => {
+    checkScrollIndicator();
+  }, [fontSize, currentInstruction, checkScrollIndicator]);
+
   useEffect(() => {
       if (step?.id === 'argumentative_check' && writingMode === 'type') {
           if (argCheckStage === 'sentences') onHighlightSentence(argSentenceIndex);
@@ -1084,7 +1151,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             setIsBigJumpFlowMode(false);
             return;
         }
-        if (flowSentenceIndex > (shouldSkipFirstSentence ? 1 : 0)) {
+        // Minimum index: if preceding paragraph exists, blue starts at paraStart-1 (flowParaStart - 1
+        // would show last sentence of prior para as blue). Without a preceding paragraph, blue starts
+        // at the first sentence of this paragraph (flowParaStart), so yellow is flowParaStart + 1.
+        const minFlowIdx = flowParaStart > 0 ? flowParaStart : flowParaStart + 1;
+        if (flowSentenceIndex > minFlowIdx) {
             setFlowSentenceIndex(prev => prev - 1);
             return;
         }
@@ -1130,6 +1201,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     }
     if (suggestionMode === 'show') {
         if (step?.id === 'hook' && hookTypeIndex !== null) { setHookTypeIndex(null); setCurrentSuggestionIndex(0); return; }
+        if (step?.id === 'end_with_bang' && bangTypeIndex !== null) { setBangTypeIndex(null); setCurrentSuggestionIndex(0); return; }
         if (step?.stepType === 'rebuttal' && rebuttalTypeIndex !== null) { setRebuttalTypeIndex(null); setCurrentSuggestionIndex(0); return; }
         if (step?.id === 'thesis' && thesisChoice !== null) { setThesisChoice(null); setCurrentSuggestionIndex(0); return; }
         setSuggestionMode('ask');
@@ -1596,14 +1668,20 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             ].filter(g => g.subParts.length > 0);
         } else if (isConclusion) {
             const claimIdx = (revisionSteps || []).findIndex(s => s.id === 'restate_claim');
-            const pointsIdx = (revisionSteps || []).findIndex(s => s.id === 'restate_points');
+            // Dynamic steps use restate_points_body1/2/3 instead of restate_points
+            const pointsIndices = (revisionSteps || [])
+                .map((s, i) => s.id.startsWith('restate_points') ? i : -1)
+                .filter(i => i !== -1);
             const bangIdx = (revisionSteps || []).findIndex(s => s.id === 'end_with_bang');
 
             groups = [
                 { label: "Restated Thesis", id: "thesis", subParts: [{ label: "Restate claim", index: claimIdx }] },
-                { label: "Restate Reasons", id: "reasons", subParts: [{ label: "Summarize points", index: pointsIdx }] },
+                { label: "Restate Reasons", id: "reasons", subParts: pointsIndices.map((idx, n) => ({
+                    label: (revisionSteps?.[idx]?.title || `Summarize points ${n + 1}`),
+                    index: idx
+                })) },
                 { label: "End with a Bang", id: "zinger", subParts: [{ label: "Final thought", index: bangIdx }] }
-            ].filter(g => g.subParts.length > 0);
+            ].filter(g => g.subParts.length > 0 && g.subParts.every(sp => sp.index !== -1));
         } else {
             const evIndices = (revisionSteps || []).map((s, i) => s.id.includes('evidence') ? i : -1).filter(i => i !== -1);
             const anaIndices = (revisionSteps || []).map((s, i) => (s.stepType === 'analysis' || s.stepType === 'rebuttal') ? i : -1).filter(i => i !== -1);
@@ -1834,6 +1912,26 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       );
     }
     
+    // End with a Bang type picker — mirrors the hook type picker
+    if (suggestionMode === 'show' && step?.id === 'end_with_bang' && bangTypeIndex === null && step.suggestions) {
+      return (
+        <div className="space-y-4 animate-fadeIn">
+          <p className={`font-bold text-slate-800 ${getFontSizeClass(fontSize)} text-center`}>Choose a type of ending:</p>
+          <div className="grid grid-cols-1 gap-3">
+            {step.suggestions.map((group, i) => (
+              <div key={i} className="flex">
+                {renderButtonContent(
+                  group.purpose,
+                  () => { setBangTypeIndex(i); setCurrentSuggestionIndex(0); },
+                  "flex-1 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm"
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
     // Rebuttal interaction
     if (suggestionMode === 'show' && step?.stepType === 'rebuttal') {
         const suggestions = step?.suggestions || [];
@@ -1882,16 +1980,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             ) : suggestionMode === 'show' ? (
                 <div className="space-y-4">
                     <p className={`text-center font-bold text-slate-700 ${getFontSizeClass(fontSize)}`}>
-                        {hasTransitions && conclusionStage === 'transition' 
-                            ? "Step 1: Pick a transition" 
+                        {hasTransitions && conclusionStage === 'transition'
+                            ? "Step 1: Pick a transition"
                             : step?.id === 'restate_points_body1'
-                                ? "Step 2: Restate the topic of body paragraph 1."
+                                ? "Step 2: Next, briefly summarize your first body paragraph."
                                 : step?.id === 'restate_points_body2'
-                                ? "Step 2: Restate the topic of body paragraph 2."
+                                ? "Step 2: Next, briefly summarize your second body paragraph."
                                 : step?.id === 'restate_points_body3'
-                                ? "Step 2: Restate the topic of body paragraph 3."
-                                : hasTransitions 
-                                    ? (step?.id === 'restate_claim' ? "Step 2: Restate the claim from your thesis statement" : "Step 2: Restate your topic sentence") 
+                                ? "Step 2: Next, briefly summarize your third body paragraph."
+                                : hasTransitions
+                                    ? (step?.id === 'restate_claim' ? "Step 2: Restate the claim from your thesis statement" : "Step 2: Restate your topic sentence")
                                     : "Ideas for restating"
                         }
                     </p>
@@ -1993,6 +2091,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         const currentItem = flatSuggestions[currentSuggestionIndex];
         const isRebuttal = step?.stepType === 'rebuttal' || step?.id === 'bridge_counter';
         const isHook = step?.id === 'hook';
+        const isBang = step?.id === 'end_with_bang';
         
         return (
             <div className="space-y-4 animate-fadeIn">
@@ -2011,11 +2110,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         } else if (isHook && hookTypeIndex !== null && (step?.suggestions?.length || 0) > 1) {
                             setHookTypeIndex(null);
                             setCurrentSuggestionIndex(0);
+                        } else if (isBang && bangTypeIndex !== null && (step?.suggestions?.length || 0) > 1) {
+                            setBangTypeIndex(null);
+                            setCurrentSuggestionIndex(0);
                         } else {
                             setSuggestionMode('ask');
                         }
                     }} className={`flex-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-600 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>
-                        {isRebuttal && selectedRebuttalEvidenceType ? "Back to types" : (isRebuttal && rebuttalTypeIndex !== null && (step?.suggestions?.length || 0) > 1 ? "Back to types" : isHook && hookTypeIndex !== null && (step?.suggestions?.length || 0) > 1 ? "Back to hook types" : "Back")}
+                        {isRebuttal && selectedRebuttalEvidenceType ? "Back to types" : (isRebuttal && rebuttalTypeIndex !== null && (step?.suggestions?.length || 0) > 1 ? "Back to types" : isHook && hookTypeIndex !== null && (step?.suggestions?.length || 0) > 1 ? "Back to hook types" : isBang && bangTypeIndex !== null && (step?.suggestions?.length || 0) > 1 ? "Back to ending types" : "Back")}
                     </button>
                 </div>
             </div>
@@ -2241,7 +2343,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                                         <ul className="list-disc pl-5 space-y-2 italic">
                                             <li>"The so-called 'solution' did not fix the problem"</li>
                                             <li>"Jill said, 'Yes.' Joe responded, 'But why?'"</li>
-                                            <li>"As the expert scientist reminds us, 'The Earth is round' (Text 3, line 5)"</li>
+                                            <li>"As the expert scientist reminds us, 'The Earth is round' (Source 3, line 5)"</li>
                                         </ul>
                                     </div>
                                     <div className="space-y-3">
@@ -2473,6 +2575,65 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     const analyzeEvidenceUI = renderAnalyzeEvidenceFlow();
     if (analyzeEvidenceUI) return analyzeEvidenceUI;
 
+    if (step?.id === 'bridge_intro') {
+      const allBridgeParts = [
+        { id: 'bridge_background', label: 'Background info on the essay topic' },
+        { id: 'bridge_debate', label: 'Sum up the debate people have been having' },
+        { id: 'bridge_counter', label: 'Introduce the counterargument (the side you will argue against)' },
+      ];
+      const completed = completedBridgeParts || [];
+      const allDone = allBridgeParts.every(p => completed.includes(p.id));
+      return (
+        <div className="space-y-3 animate-fadeIn">
+          {allBridgeParts.map(part => {
+            const isDone = completed.includes(part.id);
+            return (
+              <button
+                key={part.id}
+                onClick={() => onNavigateToBridgePart?.(part.id)}
+                className={`w-full text-left p-4 rounded-xl font-bold transition-all shadow-sm flex items-center gap-3 ${isDone ? 'bg-green-50 border-2 border-green-300 text-green-700 hover:bg-green-100' : 'bg-white border-2 border-indigo-200 text-indigo-700 hover:border-indigo-500 hover:bg-indigo-50'} ${getFontSizeClass(fontSize)}`}
+              >
+                {isDone && <span className="text-green-600 flex-shrink-0">✓</span>}
+                <span>{part.label}</span>
+              </button>
+            );
+          })}
+          {allDone && (
+            <button
+              onClick={() => onNavigateToBridgePart?.('thesis')}
+              className={`w-full bg-indigo-600 text-white p-4 rounded-xl font-bold shadow-md hover:bg-indigo-700 transition-all ${getFontSizeClass(fontSize)}`}
+            >
+              Continue to Thesis Statement →
+            </button>
+          )}
+          <div className="pt-2 border-t border-slate-200 space-y-2">
+            <button
+              onClick={() => {
+                // Record complete-sentence count at the moment they choose to write freely —
+                // the Next button will pulse only after 3 new complete sentences are added.
+                setSelfWriteBaselineSentences(countCompleteSentences(draftText));
+              }}
+              className={`w-full bg-white border-2 border-slate-200 text-slate-600 p-4 rounded-xl font-bold hover:bg-slate-50 transition-all ${getFontSizeClass(fontSize)}`}
+            >
+              I'll write it myself
+            </button>
+            {(() => {
+              const ready = selfWriteBaselineSentences !== null &&
+                countCompleteSentences(draftText) >= selfWriteBaselineSentences + 3;
+              return (
+                <button
+                  onClick={() => onNavigateToBridgePart?.('thesis')}
+                  className={`w-full p-4 rounded-xl font-bold shadow-md transition-all ${ready ? 'bg-amber-500 text-white animate-pulse ring-4 ring-amber-200 hover:bg-amber-600' : 'bg-indigo-600 text-white hover:bg-indigo-700'} ${getFontSizeClass(fontSize)}`}
+                >
+                  Next
+                </button>
+              );
+            })()}
+          </div>
+        </div>
+      );
+    }
+
     if (!step && isRevisionMode) {
         if (isStructurePhase) return renderStructureCheck();
         return renderRevisionMenu();
@@ -2544,7 +2705,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             <div className="space-y-6 animate-fadeIn">
                 <div className="bg-blue-50 p-6 rounded-xl border-2 border-blue-100 text-blue-900">
                     <p className="font-bold mb-2">Consider adding more context:</p>
-                    <p className="text-sm">Try adding another sentence or two to the blue highlighted part to continue that point and bring it closer to the idea in the yellow sentence.</p>
+                    <p>Try adding another sentence or two to the blue highlighted part to continue that point and bring it closer to the idea in the yellow sentence.</p>
                 </div>
                 <button 
                     onClick={() => {
@@ -2595,6 +2756,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         </button>
                     )}
 
+                    <button
+                        onClick={() => {
+                            const sents = getSentences(cleanArrows(draftText));
+                            setYellowSentenceAtStart(sents[flowSentenceIndex] || null);
+                            setIsBigJumpFlowMode(true);
+                        }}
+                        className={`w-full text-left bg-amber-50 border-2 border-amber-300 rounded-xl p-4 hover:border-amber-400 hover:bg-amber-100 transition-all font-bold text-amber-800 ${getFontSizeClass(fontSize)} shadow-sm`}
+                    >
+                        The yellow sentence makes a big jump and it doesn't feel connected to the blue sentence.
+                    </button>
                     <p className="text-slate-600 font-bold text-center text-sm">What does the next sentence do?</p>
                     <div className="grid grid-cols-1 gap-2">
                         {flowCheckQuestions.map((q, idx) => (
@@ -2602,16 +2773,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                                 {q.question}
                             </button>
                         ))}
-                        <button 
-                            onClick={() => { 
-                                const sents = getSentences(cleanArrows(draftText));
-                                setYellowSentenceAtStart(sents[flowSentenceIndex] || null);
-                                setIsBigJumpFlowMode(true); 
-                            }} 
-                            className={`w-full text-left bg-white border-2 border-slate-200 rounded-xl p-4 hover:border-indigo-400 hover:bg-indigo-50 transition-all font-bold text-slate-700 ${getFontSizeClass(fontSize)} shadow-sm`}
-                        >
-                            The yellow sentence makes a big jump and it doesn't feel connected to the blue sentence.
-                        </button>
                     </div>
                     <div className="flex gap-2">
                         <button 
@@ -2921,7 +3082,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               </div>
           )}
       </div>
-      <div className="flex-grow overflow-y-auto p-6 space-y-6">
+      <div className="flex-grow relative overflow-hidden">
+      <div ref={contentScrollRef} className="h-full overflow-y-auto p-6 space-y-6">
           <div className="flex gap-3">
               <button onClick={() => handleAudioToggle(currentInstruction)} className={`p-2 rounded-full transition-colors flex-shrink-0 self-start mt-1 ${playingText === currentInstruction ? "text-indigo-800 bg-indigo-100 ring-2 ring-indigo-200" : "text-indigo-600 hover:bg-indigo-50"}`}><SpeakerWaveIcon className={getIconSizeClass(fontSize)} /></button>
               <div className={`bg-indigo-50 p-4 rounded-2xl rounded-tl-none text-indigo-900 shadow-sm flex-grow relative group whitespace-pre-wrap ${getFontSizeClass(fontSize)}`}>
@@ -2941,6 +3103,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               {renderStepContent()}
           </div>
       </div>
+      {canScrollDown && (
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-white to-transparent" aria-hidden="true" />
+      )}
+      </div>
       <div className="flex-shrink-0 p-4 border-t border-slate-200 bg-slate-50 flex justify-between items-center gap-2">
           <button onClick={handleBackAction} className={`text-slate-500 font-bold px-4 py-2 rounded hover:bg-slate-200 ${getFontSizeClass(fontSize)}`}>Back</button>
           
@@ -2956,7 +3122,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     <div className="absolute top-full right-6 border-[12px] border-transparent border-t-amber-500" />
                 </div>
             )}
-            {!isCheckingFlow && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && !step?.id?.includes('mixed_evidence_choice') && step?.id !== 'check_more_evidence_standard' && step?.id !== 'check_more_evidence_counter' && step?.id !== 'check_mixed_evidence_final' && step?.id !== 'check_mixed_force_counter' && !(step?.stepType === 'conclusion' && conclusionStage === 'transition') && !showAnalyzeEvidenceCheck && !showAnalyzeEvidenceStarters && (
+            {!isCheckingFlow && step?.id !== 'bridge_intro' && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && !step?.id?.includes('mixed_evidence_choice') && step?.id !== 'check_more_evidence_standard' && step?.id !== 'check_more_evidence_counter' && step?.id !== 'check_mixed_evidence_final' && step?.id !== 'check_mixed_force_counter' && !(step?.stepType === 'conclusion' && conclusionStage === 'transition') && !showAnalyzeEvidenceCheck && !showAnalyzeEvidenceStarters && (
               <button 
                 onClick={handleNextClick} 
                 className={`px-6 py-3 rounded-lg font-bold shadow-md transition-all ${(showPunctuationMessage || pulseNext) ? 'bg-amber-500 text-white animate-pulse ring-4 ring-amber-200' : 'bg-indigo-600 text-white hover:brightness-110'} ${getFontSizeClass(fontSize)}`}

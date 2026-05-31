@@ -271,10 +271,12 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
       );
   };
 
-  const renderContent = (content: string) => {
+  const renderContent = (content: string, suppressAutoCapitalize = false) => {
     // Standardized token matching for all tags and special patterns
-    const parts = content.split(/(\[grid\][\s\S]*?\[\/grid\]|\[item\][\s\S]*?\[\/item\]|\[bold\][\s\S]*?\[\/bold\]|\[b\][\s\S]*?\[\/b\]|\[italic\][\s\S]*?\[\/italic\]|\[i\][\s\S]*?\[\/i\]|\[list\][\s\S]*?\[\/list\]|\[ul\][\s\S]*?\[\/ul\]|\[li\][\s\S]*?\[\/li\]|\[color:(?:blue|green|red)\][\s\S]*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9~._]+|[a-zA-Z0-9'~%-]+)/i); 
-    let firstWordFound = false;
+    const parts = content.split(/(\[grid\][\s\S]*?\[\/grid\]|\[item\][\s\S]*?\[\/item\]|\[bold\][\s\S]*?\[\/bold\]|\[b\][\s\S]*?\[\/b\]|\[italic\][\s\S]*?\[\/italic\]|\[i\][\s\S]*?\[\/i\]|\[list\][\s\S]*?\[\/list\]|\[ul\][\s\S]*?\[\/ul\]|\[li\][\s\S]*?\[\/li\]|\[color:(?:blue|green|red)\][\s\S]*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9~._]+|[a-zA-Z0-9'~%-]+)/i);
+    // When called recursively from inside a tag, suppress auto-capitalization so words inside
+    // inline tags like [color:green]since[/color] don't get their first letter capitalized.
+    let firstWordFound = suppressAutoCapitalize;
     
     return parts.map((part, index) => {
         if (!part) return null;
@@ -282,19 +284,19 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
         // Structured Grid Tag
         let match = part.match(/^\[grid\]([\s\S]*)\[\/grid\]$/i);
         if (match) {
-            return <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">{renderContent(match[1])}</div>;
+            return <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">{renderContent(match[1], true)}</div>;
         }
 
         // Structured Item Tag
         match = part.match(/^\[item\]([\s\S]*)\[\/item\]$/i);
         if (match) {
-            return <div key={index} className="bg-white/10 p-2 rounded border border-white/20 text-xs font-bold text-slate-100 lowercase">{renderContent(match[1])}</div>;
+            return <div key={index} className="bg-white/10 p-2 rounded border border-white/20 text-xs font-bold text-slate-100 lowercase">{renderContent(match[1], true)}</div>;
         }
 
         // Structured List Tag
         match = part.match(/^\[(list|ul)\]([\s\S]*)\[\/(list|ul)\]$/i);
         if (match) {
-            return <div key={index} className="flex flex-col gap-2.5 mt-3 mb-1">{renderContent(match[2])}</div>;
+            return <div key={index} className="flex flex-col gap-2.5 mt-3 mb-1">{renderContent(match[2], true)}</div>;
         }
 
         // Structured List Item Tag
@@ -303,7 +305,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
             return (
                 <div key={index} className="flex items-start gap-2 text-[17px] leading-snug">
                     <span className="text-indigo-400 mt-1 select-none font-black text-lg">•</span>
-                    <div className="flex-1 text-left">{renderContent(match[1])}</div>
+                    <div className="flex-1 text-left">{renderContent(match[1], true)}</div>
                 </div>
             );
         }
@@ -311,13 +313,13 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
         // Custom Bold Tag
         match = part.match(/^\[(bold|b)\]([\s\S]*)\[\/(bold|b)\]$/i);
         if (match) {
-            return <b key={index} className={isNested ? "font-black text-white" : "font-black text-indigo-950"}>{renderContent(match[2])}</b>;
+            return <b key={index} className={isNested ? "font-black text-white" : "font-black text-indigo-950"}>{renderContent(match[2], true)}</b>;
         }
 
         // Custom Italic Tag
         match = part.match(/^\[(italic|i)\]([\s\S]*)\[\/(italic|i)\]$/i);
         if (match) {
-            return <i key={index} className="italic">{renderContent(match[2])}</i>;
+            return <i key={index} className="italic">{renderContent(match[2], true)}</i>;
         }
 
         // Custom Color Tag
@@ -329,7 +331,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
             if (isNested) {
                 colorClass = color === 'blue' ? 'text-blue-300' : color === 'green' ? 'text-green-300' : 'text-red-300';
             }
-            return <span key={index} className={`${colorClass} font-bold`}>{renderContent(inner)}</span>;
+            return <span key={index} className={`${colorClass} font-bold`}>{renderContent(inner, true)}</span>;
         }
 
         // Thesaurus link

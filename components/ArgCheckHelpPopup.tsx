@@ -28,43 +28,43 @@ const helpSteps = [
     },
     {
         title: "Step 2: Boundaries",
-        content: "Make sure you don't put your own words inside the quotation marks. And, don't leave any of the text's words outside of the quotation marks.",
+        content: "Make sure you don't put your own words inside the quotation marks. And, don't leave any of the source's words outside of the quotation marks.",
         examples: (
             <div className="space-y-3 mt-4 text-left">
                 <div className="p-3 bg-green-50 border border-green-200 rounded text-sm">
                     <span className="font-bold text-green-700 block text-xs uppercase mb-1">Correct:</span>
-                    As the author of Text 1 said, <span className="font-mono">"Blah, blah, blah."</span>
+                    As the author of Source 1 said, <span className="font-mono">"Blah, blah, blah."</span>
                 </div>
                 <div className="p-3 bg-red-50 border border-red-200 rounded text-sm">
                     <span className="font-bold text-red-700 block text-xs uppercase mb-1">Wrong:</span>
-                    As the author of <span className="font-mono">"Text 1 said, Blah, blah, blah."</span>
+                    As the author of <span className="font-mono">"Source 1 said, Blah, blah, blah."</span>
                 </div>
             </div>
         )
     },
     {
         title: "Step 3: Citations",
-        content: "A citation states where the quote came from. Add the text number and line number or numbers. It can be part of your sentence OR it can go at the end in parentheses. Only use parentheses if the info is coming at the end of the sentence, like a side note.",
+        content: "A citation states where the quote came from. Add the source number and line number or numbers. It can be part of your sentence OR it can go at the end in parentheses. Only use parentheses if the info is coming at the end of the sentence, like a side note.",
         examples: (
             <div className="space-y-3 mt-4 text-left">
                 <div className="p-3 bg-green-50 border border-green-200 rounded text-sm">
                     <span className="font-bold text-green-700 block text-xs uppercase mb-1">Correct:</span>
-                    As the author of Text 1 said, "Blah, blah, blah" (lines 32-33).
+                    As the author of Source 1 said, "Blah, blah, blah" (lines 32-33).
                 </div>
                 <div className="p-3 bg-green-50 border border-green-200 rounded text-sm">
                     <span className="font-bold text-green-700 block text-xs uppercase mb-1">Correct:</span>
-                    One important note is, "Blah, blah, blah" (Text 1, lines 32-33).
+                    One important note is, "Blah, blah, blah" (Source 1, lines 32-33).
                 </div>
                 <div className="p-3 bg-red-50 border border-red-200 rounded text-sm">
                     <span className="font-bold text-red-700 block text-xs uppercase mb-1">Wrong:</span>
-                    As the author of (Text 1, lines 32-33) said, "Blah, blah, blah."
+                    As the author of (Source 1, lines 32-33) said, "Blah, blah, blah."
                 </div>
             </div>
         )
     },
     {
         title: "Step 4: Rephrasing",
-        content: "It is also a great idea to cite a text if you did NOT copy out an idea word for word, but you put it in your own words. You can still give them credit for the idea by adding (Text #, line #) at the end of your rephrased sentence.",
+        content: "It is also a great idea to cite a source if you did NOT copy out an idea word for word, but you put it in your own words. You can still give them credit for the idea by adding (Source #, line #) at the end of your rephrased sentence.",
         examples: null
     }
 ];

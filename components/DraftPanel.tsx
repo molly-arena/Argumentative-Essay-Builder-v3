@@ -512,8 +512,8 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
   return (
     <div ref={containerRef} className="bg-white rounded-lg shadow-lg flex flex-col h-full overflow-hidden">
-      <div className="flex-shrink-0 p-3 border-b border-slate-200 flex flex-col sm:flex-row gap-3 justify-between items-center bg-white z-20">
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+      <div className="flex-shrink-0 p-3 border-b border-slate-200 flex flex-row flex-wrap gap-2 justify-between items-center bg-white z-20">
+        <div className="flex items-center gap-3">
             <h2 className="text-lg font-bold text-slate-800 mr-2 hidden lg:block">{writingMode === 'handwrite' ? "Your Notebook" : "Your Draft"}</h2>
             {writingMode === 'type' && (
                 <div className="flex items-center gap-3">

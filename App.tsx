@@ -364,6 +364,7 @@ const App: React.FC = () => {
     const [currentView, setCurrentView] = useState<AppView>('welcome');
     const [currentParagraphType, setCurrentParagraphType] = useState<ParagraphType | null>(null);
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
+    const [completedBridgeParts, setCompletedBridgeParts] = useState<string[]>([]);
     const [draftText, setDraftText] = useState('');
     const [originalTextForRevision, setOriginalTextForRevision] = useState<string>('');
     const [savedDrafts, setSavedDrafts] = useState<EssayDraft[]>([]);
@@ -455,6 +456,7 @@ const App: React.FC = () => {
     }, []);
 
     useEffect(() => { stopSpeech(); }, [currentStepIndex, currentParagraphType, currentView]);
+    useEffect(() => { setCompletedBridgeParts([]); }, [currentParagraphType]);
 
     const prevSentencesRef = useRef<string[]>([]);
     useEffect(() => {
@@ -804,21 +806,21 @@ const App: React.FC = () => {
                     ...steps[pointsIdx],
                     id: 'restate_points_body1',
                     title: 'Step 2: Restate the topic of body paragraph 1',
-                    instruction: 'Briefly restate/summarize the main point of your first paragraph (check the first and last lines!).',
+                    instruction: 'Next, briefly summarize the main point of one of your body paragraphs. Just 1-2 sentences is enough.',
                     suggestions: restateBody1Suggestions
                 },
                 {
                     ...steps[pointsIdx],
                     id: 'restate_points_body2',
                     title: 'Step 2: Restate the topic of body paragraph 2',
-                    instruction: 'Briefly restate/summarize the main point of your second body paragraph (check the first and last lines!).',
+                    instruction: 'Next, briefly summarize the main point of one of your body paragraphs. Just 1-2 sentences is enough.',
                     suggestions: restateBody2Suggestions
                 },
                 {
                     ...steps[pointsIdx],
                     id: 'restate_points_body3',
                     title: 'Step 2: Restate the topic of body paragraph 3',
-                    instruction: 'Briefly restate/summarize the main point of your third body paragraph (check the first and last lines!).',
+                    instruction: 'Next, briefly summarize the main point of one of your body paragraphs. Just 1-2 sentences is enough.',
                     suggestions: restateBody3Suggestions
                 }
             ];
@@ -1370,8 +1372,7 @@ const App: React.FC = () => {
     );
 
     const TimerConfigScreen = () => {
-        const [tempLimit, setTempLimit] = useState(5);
-        const limitOptions = Array.from({ length: 25 }, (_, i) => 3 + i * 0.5);
+        const [tempLimit, setTempLimit] = useState(7);
         return (
             <div className="flex-grow flex flex-col items-center justify-center animate-fadeIn">
                 <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
@@ -1379,11 +1380,22 @@ const App: React.FC = () => {
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 leading-tight">Paragraph Goal Time</h2>
                     <div className="space-y-4">
                         <button onClick={() => handleTimerSetupChoice('up')} className="w-full bg-white border-2 border-slate-200 p-4 rounded-xl font-bold text-lg text-slate-700 hover:border-indigo-600 hover:bg-indigo-50 transition-all">Show the clock so I can track my time.</button>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                             <button onClick={() => handleTimerSetupChoice('down', tempLimit * 60)} className="flex-grow bg-indigo-600 text-white p-4 rounded-xl font-bold text-lg hover:bg-indigo-700 transition-all shadow-md">Count down for a challenge</button>
-                            <select value={tempLimit} onChange={(e) => setTempLimit(parseFloat(e.target.value))} className="bg-indigo-50 border-2 border-indigo-200 rounded-xl px-4 py-2 font-black text-indigo-700 outline-none">
-                                {limitOptions.map(opt => <option key={opt} value={opt}>{opt} minutes</option>)}
-                            </select>
+                        <div className="flex flex-col gap-3">
+                            <button onClick={() => handleTimerSetupChoice('down', tempLimit * 60)} className="w-full bg-indigo-600 text-white p-4 rounded-xl font-bold text-lg hover:bg-indigo-700 transition-all shadow-md">Count down for a challenge</button>
+                            <div className="px-1">
+                                <div className="flex justify-between text-xs font-bold text-indigo-400 mb-1">
+                                    <span>3 min</span>
+                                    <span className="text-indigo-700 text-sm">{Number.isInteger(tempLimit) ? `${tempLimit} min` : `${Math.floor(tempLimit)}:30`}</span>
+                                    <span>15 min</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={3} max={15} step={0.5}
+                                    value={tempLimit}
+                                    onChange={e => setTempLimit(parseFloat(e.target.value))}
+                                    className="w-full accent-indigo-600 cursor-pointer"
+                                />
+                            </div>
                         </div>
                         <button onClick={() => handleTimerSetupChoice('hide')} className="w-full bg-white border-2 border-slate-200 p-4 rounded-xl font-bold text-lg text-slate-500 hover:bg-slate-50 transition-all">Hide the clock.</button>
                     </div>
@@ -1534,12 +1546,36 @@ const App: React.FC = () => {
         setShowPartLabels(true);
     };
 
+    const BRIDGE_PARTS = ['bridge_background', 'bridge_debate', 'bridge_counter'];
+
+    const handleNavigateToBridgePart = (stepId: string) => {
+        if (!paragraphContent) return;
+        const idx = paragraphContent.findIndex(s => s.id === stepId);
+        if (idx !== -1) setCurrentStepIndex(idx);
+    };
+
     const handleStepAdvancement = () => {
         handleRevisionsChecked();
         let nextIdx = currentStepIndex + 1;
         const totalSteps = paragraphContent?.length || 0;
-        
+
         const currentStep = paragraphContent?.[currentStepIndex];
+
+        // Bridge part completion — return to bridge_intro until all 3 done, then advance to thesis
+        if (currentParagraphType === 'introduction' && currentStep && BRIDGE_PARTS.includes(currentStep.id) && paragraphContent) {
+            const newCompleted = completedBridgeParts.includes(currentStep.id)
+                ? completedBridgeParts
+                : [...completedBridgeParts, currentStep.id];
+            setCompletedBridgeParts(newCompleted);
+            const allDone = BRIDGE_PARTS.every(id => newCompleted.includes(id));
+            if (allDone) {
+                const thesisIdx = paragraphContent.findIndex(s => s.id === 'thesis');
+                if (thesisIdx !== -1) { setCurrentStepIndex(thesisIdx); return; }
+            } else {
+                const bridgeIntroIdx = paragraphContent.findIndex(s => s.id === 'bridge_intro');
+                if (bridgeIntroIdx !== -1) { setCurrentStepIndex(bridgeIntroIdx); return; }
+            }
+        }
         
         // Smart skipping for checks (both in revision and normal flow)
         if (paragraphContent) {
@@ -1665,6 +1701,14 @@ const App: React.FC = () => {
             }
         } else {
             let prevIdx = currentStepIndex - 1;
+            // Bridge parts always go Back to the bridge_intro overview
+            if (currentParagraphType === 'introduction' && paragraphContent) {
+                const currentStep = paragraphContent[currentStepIndex];
+                if (currentStep && BRIDGE_PARTS.includes(currentStep.id)) {
+                    const bridgeIntroIdx = paragraphContent.findIndex(s => s.id === 'bridge_intro');
+                    if (bridgeIntroIdx !== -1) { setCurrentStepIndex(bridgeIntroIdx); return; }
+                }
+            }
             // Skip irrelevant steps when going back in revision pre-checks
             if (isRevisionMode && !hasCompletedPreRevisionChecks && paragraphContent) {
                 while (prevIdx >= 0) {
@@ -1933,7 +1977,12 @@ const App: React.FC = () => {
                                     <div className="bg-white p-8 rounded-xl shadow-xl text-center max-sm:max-w-xs">
                                         <p className="mb-6 text-xl text-slate-700 font-medium leading-relaxed">You already have a draft for this paragraph. <br/><br/> Do you want to edit it or start a new draft?</p>
                                         <div className="flex flex-col gap-3">
-                                            <button onClick={() => currentEssayId && handleReviseDraft(currentEssayId)} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 shadow-md">Edit/Revise My Draft</button>
+                                            <button onClick={() => {
+                                                if (pendingParagraphType && essayDraft?.parts[pendingParagraphType]) {
+                                                    setShowDraftOverlapWarning(false);
+                                                    handleStartRevision(pendingParagraphType, essayDraft.parts[pendingParagraphType]);
+                                                }
+                                            }} className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 shadow-md">Edit/Revise My Draft</button>
                                             <button onClick={() => handleDraftSelection('new')} className="bg-white text-indigo-600 border-2 border-indigo-100 px-6 py-3 rounded-lg font-bold hover:bg-indigo-50">Start a new draft instead</button>
                                         </div>
                                     </div>
@@ -2158,6 +2207,8 @@ const App: React.FC = () => {
                                             onBodyParaRevisionTypeChange={setBodyParaRevisionType}
                                             bp3RevisionType={bp3RevisionType}
                                             onBp3RevisionTypeChange={setBp3RevisionType}
+                                            completedBridgeParts={completedBridgeParts}
+                                            onNavigateToBridgePart={handleNavigateToBridgePart}
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full relative z-10">

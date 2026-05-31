@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "/Users/molly/.nvm/versions/node/v24.16.0/bin/node",
+      "runtimeArgs": ["/Users/molly/Projects/Argumentative-Essay-Builder-v3/node_modules/.bin/vite", "--port", "5173"],
+      "port": 5173
+    }
+  ]
+}
