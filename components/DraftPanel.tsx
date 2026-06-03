@@ -327,15 +327,15 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
           totalCharCounter += para.length + (pIdx < paragraphs.length - 1 ? 2 : 0); 
 
           const hasContent = para.replace('➜', '').trim().length > 0;
-          const showFocusOutline = isFocus && isRevisionMode && hasContent && !!activeLabelingPart;
-          
+          const showFocusOutline = isFocus && isRevisionMode && hasContent;
+
           let currentSentStart = paraStart;
 
           const renderedPara = (
-            <div 
+            <div
               key={pIdx}
               ref={isFocus ? focusParaRef : null}
-              className={`transition-all duration-300 w-full p-0 rounded-xl ${showFocusOutline ? 'bg-indigo-100/40 shadow-[0_0_0_2px_rgba(30,27,75,1)]' : ''}`}
+              className={`transition-all duration-300 w-full p-0 rounded-xl ${showFocusOutline ? 'bg-indigo-100/60 shadow-[0_0_0_2px_rgba(99,102,241,0.9)]' : ''}`}
               style={{ 
                   display: 'block', 
                   position: 'relative',
@@ -385,7 +385,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   let bgColor = "";
                   if (isYellow) bgColor = "bg-yellow-200";
                   else if (isBlue) bgColor = "bg-blue-200";
-                  else if (isFocus) bgColor = "bg-indigo-100/20";
+                  else if (isFocus) bgColor = "bg-indigo-100/50";
                   else if (arrowPart) bgColor = "";
                   
                   // Flow check special highlight for space after sentence

@@ -373,6 +373,9 @@ const App: React.FC = () => {
     const [showDraftSelectionModal, setShowDraftSelectionModal] = useState(false);
     const [pendingParagraphType, setPendingParagraphType] = useState<ParagraphType | null>(null);
     const [showDraftOverlapWarning, setShowDraftOverlapWarning] = useState(false);
+    const [showDraftNamingModal, setShowDraftNamingModal] = useState(false);
+    const [draftNameInput, setDraftNameInput] = useState('');
+    const [pendingSaveType, setPendingSaveType] = useState<'save' | 'saveAndMenu' | 'quiz' | null>(null);
     const [isRevisionMode, setIsRevisionMode] = useState(false);
     const [paragraphContent, setParagraphContent] = useState<Step[] | null>(null);
     const [autoAudio, setAutoAudio] = useState(false);
@@ -663,7 +666,7 @@ const App: React.FC = () => {
         stopSpeech();
     }, [draftText]);
 
-    const performSave = async () => {
+    const performSave = async (nameOverride?: string) => {
         const cleaned = cleanArrows(draftText);
         
         let textToSave = cleaned;
@@ -728,7 +731,7 @@ const App: React.FC = () => {
         }
 
         if (currentParagraphType && writingMode === 'type') {
-            const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, textToSave, undefined, currentStatsImage || undefined);
+            const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, textToSave, nameOverride, currentStatsImage || undefined);
             const savedDraft = updatedDrafts[0];
             setSavedDrafts(updatedDrafts);
             setCurrentEssayId(savedDraft.id);
@@ -749,16 +752,47 @@ const App: React.FC = () => {
         return null;
     };
 
-    const handleSaveOnly = async () => { await performSave(); };
-    const handleSaveAndMenu = async () => {
-        await performSave();
-        if (isRevisionMode) {
-            setRevisionPhase('another_para_prompt');
-        } else {
-            setShowHistoryModal(true);
-            resetState();
-        }
+    const generateDefaultDraftName = (): string => {
+        const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+        const labels: Record<ParagraphType, string> = { introduction: 'Intro', body1: 'BP1', body2: 'BP2', body3: 'BP3', conclusion: 'Conc' };
+        const parts = order.filter(t => essayDraft?.parts[t]?.trim()).map(t => labels[t]);
+        const firstText = cleanArrows(
+            essayDraft?.parts.introduction || essayDraft?.parts.body1 || draftText || ''
+        ).trim();
+        const firstFiveWords = firstText.split(/\s+/).slice(0, 5).join(' ');
+        return parts.length > 0
+            ? `${firstFiveWords} — ${parts.join(', ')}`
+            : firstFiveWords || 'My Essay';
     };
+
+    const openDraftNamingModal = (type: 'save' | 'saveAndMenu') => {
+        setDraftNameInput(essayDraft?.name || '');
+        setPendingSaveType(type);
+        setShowDraftNamingModal(true);
+    };
+
+    const handleConfirmDraftName = async () => {
+        const nameToUse = draftNameInput.trim() || undefined;
+        setShowDraftNamingModal(false);
+        if (pendingSaveType === 'save') {
+            await performSave(nameToUse);
+        } else if (pendingSaveType === 'saveAndMenu') {
+            await performSave(nameToUse);
+            if (isRevisionMode) {
+                setRevisionPhase('another_para_prompt');
+            } else {
+                setShowHistoryModal(true);
+                resetState();
+            }
+        } else if (pendingSaveType === 'quiz') {
+            await performSave(nameToUse);
+            setShowPostFinishSummary(true);
+        }
+        setPendingSaveType(null);
+    };
+
+    const handleSaveOnly = () => { openDraftNamingModal('save'); };
+    const handleSaveAndMenu = () => { openDraftNamingModal('saveAndMenu'); };
 
     const captureStatsImage = async () => {
         if (!statsContainerRef.current) return;
@@ -899,10 +933,11 @@ const App: React.FC = () => {
         setQuizPending(true);
     }
 
-    const handleQuizComplete = async () => {
+    const handleQuizComplete = () => {
         setQuizPending(false);
-        await performSave();
-        setShowPostFinishSummary(true);
+        setDraftNameInput(generateDefaultDraftName());
+        setPendingSaveType('quiz');
+        setShowDraftNamingModal(true);
     };
 
     const handleTimerSetupChoice = (mode: 'up' | 'down' | 'hide', limitInSeconds: number = 0) => {
@@ -1211,7 +1246,11 @@ const App: React.FC = () => {
         setWritingMode(mode);
         setShowWritingModeScreen(false);
         if (currentParagraphType && !content[currentParagraphType].initialQuestion) {
-            setParagraphContent(content[currentParagraphType].steps);
+            setParagraphContent(
+                currentParagraphType === 'conclusion'
+                    ? getDynamicConclusionSteps(essayDraft)
+                    : content[currentParagraphType].steps
+            );
             setCurrentStepIndex(0);
         }
     };
@@ -1296,7 +1335,24 @@ const App: React.FC = () => {
 
     const getHighlightIndices = useMemo(() => {
         if (manualHighlightIndex !== null) return manualHighlightIndex;
-        
+
+        // For restate_points_body* steps in the conclusion, highlight the first sentence
+        // of the respective body paragraph so the student can see what they are summarizing.
+        const currentStep = paragraphContent?.[currentStepIndex];
+        if (currentStep?.id?.startsWith('restate_points_body') && essayDraft) {
+            const bodyNum = currentStep.id.slice(-1); // '1', '2', or '3'
+            const bodyType = `body${bodyNum}` as ParagraphType;
+            const bodyText = essayDraft.parts[bodyType];
+            if (bodyText?.trim()) {
+                const fullSentences = getSentences(cleanArrows(draftText));
+                const firstBodySentence = getSentences(cleanArrows(bodyText).trim())[0]?.trim();
+                if (firstBodySentence) {
+                    const idx = fullSentences.findIndex(s => s.trim() === firstBodySentence);
+                    if (idx !== -1) return { yellow: [idx], blue: [] };
+                }
+            }
+        }
+
         if (isRevisionMode && currentStepIndex === -1) return null;
 
         if (isRevisionMode && currentStepIndex >= 0 && paragraphContent) {
@@ -1342,7 +1398,7 @@ const App: React.FC = () => {
             return newIndices.length > 0 ? newIndices : null;
         }
         return null;
-    }, [manualHighlightIndex, isRevisionMode, currentStepIndex, paragraphContent, draftText, originalTextForRevision, sentenceLabels]);
+    }, [manualHighlightIndex, isRevisionMode, currentStepIndex, paragraphContent, draftText, originalTextForRevision, sentenceLabels, essayDraft]);
 
     const getHighlightIndicesBySentence = () => {
         return getHighlightIndices;
@@ -1634,6 +1690,27 @@ const App: React.FC = () => {
             }
         }
 
+        // Skip revision steps that have no labeled sentences — only during the revision-menu phase
+        // and only when labeling was actually done (sentenceLabels has at least one entry).
+        // Structural anchor steps (topic sentence, conclusion) are always included.
+        if (isRevisionMode && hasCompletedPreRevisionChecks && paragraphContent) {
+            const hasAnyLabels = Object.values(sentenceLabels).some(arr => arr.length > 0);
+            const ALWAYS_REVISE = new Set([
+                'topic_sentence', 'conclusion_sentence', 'conclusion_sentence_counter',
+            ]);
+            if (hasAnyLabels) {
+                while (nextIdx < totalSteps) {
+                    const nextStep = paragraphContent[nextIdx];
+                    const labelCount = (sentenceLabels[nextStep.id]?.length ?? 0);
+                    if (!ALWAYS_REVISE.has(nextStep.id) && labelCount === 0) {
+                        nextIdx++;
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+
         if (nextIdx >= totalSteps) {
             if (isRevisionMode) {
                 if (!hasCompletedPreRevisionChecks) {
@@ -1642,7 +1719,11 @@ const App: React.FC = () => {
                     setCurrentStepIndex(-1);
                     setShowPartLabels(true);
                     if (currentParagraphType && content[currentParagraphType]) {
-                        setParagraphContent(content[currentParagraphType].revisionSteps || content[currentParagraphType].steps);
+                        setParagraphContent(
+                            currentParagraphType === 'conclusion'
+                                ? getDynamicConclusionSteps(essayDraft)
+                                : (content[currentParagraphType].revisionSteps || content[currentParagraphType].steps)
+                        );
                     }
                 } else if (revisionPhase === 'menu' || currentStepIndex >= 0) {
                     // Finished revising parts, now do post-checks
@@ -1972,6 +2053,33 @@ const App: React.FC = () => {
                                     </div>
                                 </div>
                             )}
+                            {showDraftNamingModal && (
+                                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[200]">
+                                    <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+                                        <h3 className="text-xl font-black text-slate-800 mb-1">Name Your Draft</h3>
+                                        <p className="text-slate-500 text-sm mb-5 leading-relaxed">
+                                            {pendingSaveType === 'quiz'
+                                                ? "We've suggested a name based on your draft — just click Save to use it, or type a new one."
+                                                : 'Consider naming your draft after the main topic plus "essay" or "draft" to make it easy to find later.'}
+                                        </p>
+                                        <input
+                                            type="text"
+                                            value={draftNameInput}
+                                            onChange={e => setDraftNameInput(e.target.value)}
+                                            placeholder="e.g. Climate Change Essay"
+                                            className="w-full border-2 border-slate-200 rounded-lg px-4 py-3 text-base mb-5 focus:outline-none focus:border-indigo-400"
+                                            autoFocus
+                                            onKeyDown={e => { if (e.key === 'Enter') handleConfirmDraftName(); }}
+                                        />
+                                        <div className="flex gap-3">
+                                            <button onClick={handleConfirmDraftName} className="flex-1 bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 shadow-md">Save</button>
+                                            {pendingSaveType !== 'quiz' && (
+                                                <button onClick={() => { setShowDraftNamingModal(false); setPendingSaveType(null); }} className="px-5 py-3 rounded-xl font-bold text-slate-500 border-2 border-slate-200 hover:bg-slate-50">Cancel</button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                             {showDraftOverlapWarning && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
                                     <div className="bg-white p-8 rounded-xl shadow-xl text-center max-sm:max-w-xs">
@@ -2218,9 +2326,8 @@ const App: React.FC = () => {
                                             onViewDrafts={() => setShowHistoryModal(true)} 
                                             onViewOutlines={() => setShowOutlineModal(true)} 
                                             onReportIssue={() => {}} 
-                                            onSaveOnly={handleSaveOnly} 
-                                            onSaveAndMenu={handleSaveAndMenu} 
-                                            onArchive={handleArchiveDraft}
+                                            onSaveOnly={handleSaveOnly}
+                                            onSaveAndMenu={handleSaveAndMenu}
                                             highlightedSentenceIndexes={getHighlightIndicesBySentence()} 
                                             highlightedRanges={manualHighlightRanges} 
                                             writingMode={writingMode} 

@@ -3,8 +3,8 @@ import { ParagraphContent, ParagraphType, Step, AnalysisStrategy, ExamplePair } 
 const UNIVERSAL_THESIS = "Taking all evidence into consideration, money can buy happiness because it provides the security needed for a better life and allows people to pay for meaningful experiences.";
 const SAMPLE_COUNTER = "Some argue that money doesn't make a family happy because you have to give your children time, not just things.";
 export const SAMPLE_QUOTE = '"the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (Source 1, line 23)';
-export const SAMPLE_QUOTE_2 = '"spending money on experiences will give you many moments of happiness" (Source 3, line 15)';
-export const SAMPLE_QUOTE_3 = '"Having enough money means no anxiety when shopping at the grocery store, going out to eat or paying your rent." (Source 3, lines 9-10)';
+const SAMPLE_QUOTE_2 = '"spending money on experiences will give you many moments of happiness" (Source 3, line 15)';
+const SAMPLE_QUOTE_3 = '"Having enough money means no anxiety when shopping at the grocery store, going out to eat or paying your rent." (Source 3, lines 9-10)';
 
 const pairWithContext = (context: string, usage: string): ExamplePair => ({
   reference: context,
@@ -53,7 +53,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           { stem: "placeholder_topic involves the following steps: ____.", example: pairWithQuote("Measuring a country's GDP involves the following steps: totaling the value of all goods and services produced.") },
           { stem: "Important parts of the placeholder_topic process include ____.", example: pairWithQuote("Important parts of the financial security process include planning the trip and enjoying the positive memories later.") },
-          { stem: "To understand how placeholder_topic works, one must first recognize that ____.", example: pairWithQuote("To understand how the $75,000 limit works, one must first recognize that basic needs like food and rent must be met first.") }
+          { stem: "To understand how placeholder_topic works, one must first recognize that ____.", example: pairWithQuote("To understand how the $75,000 limit works, one must first recognize that the limit might be different in different cities, but the general idea is that there is an average number that satisfies basic happiness needs.") }
         ]
       },
       {
@@ -62,8 +62,8 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           { stem: "To understand the importance of this, it is necessary to note that _____.", example: pairWithQuote("To understand the importance of this, it is necessary to note that a higher GDP usually means a country has better schools and hospitals.") },
           { stem: "The history of ____ is relevant here because ____.", example: pairWithQuote("The history of global wealth is relevant here because it shows that as countries get richer, their citizens generally rate their lives higher.") },
-          { stem: "placeholder_idea~from~quote has been tried before, and it ((pick one: worked / did not work)) because ___.", example: pairWithQuote("Spending money on travel has been tried before, and it worked because the family felt closer and gained positive memories.") },
-          { stem: "This idea cannot be fully appreciated unless we also realize that ____.", example: pairWithQuote("The impact of income on quality of life cannot be fully appreciated unless we also realize that poverty causes extreme stress.") }
+          { stem: "placeholder_idea~from~quote has been tried before, and it ((pick one: worked / did not work)) because ___.", example: pairWithQuote2("Spending money on experiences has been tried before, and it worked because the vacations gave families memories that lasted for years.") },
+          { stem: "This idea cannot be fully appreciated unless we also realize that ____.", example: pairWithQuote("This idea cannot be fully appreciated unless we also realize that poverty causes extreme stress.") }
         ]
       },
       {
@@ -79,11 +79,11 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "provide an analogy",
         description: "",
         stems: [
-          { stem: "placeholder_detail would be like ___, because ___.", example: pairWithQuote("A high salary without any free time would be like owning a car with no gasoline, because you have something valuable but can't use it to go anywhere.") },
-          { stem: "placeholder_detail is tantamount to ____.", example: pairWithQuote("Providing for a family's basic needs is tantamount to building a strong foundation for a house.") },
-          { stem: "____ is just as bad as if ___.", example: pairWithQuote("Being unable to afford healthcare is just as bad as if a person's basic safety was completely ignored by society.") },
-          { stem: "Think of it like this: ____.", example: pairWithQuote("Think of it like this: money is the tool, but the memories you make are the actual project you are building.") },
-          { stem: "In other words, this demonstrates that ___.", example: pairWithQuote("In other words, this demonstrates that wealth provides the security needed for a person to focus on joy.") }
+          { stem: "placeholder_detail would be like placeholder_creative~comparison, because ___.", example: pairWithQuote("A high salary without any free time would be like owning a car with no gasoline, because you have something valuable but can't use it to go anywhere.") },
+          { stem: "placeholder_detail is just as important as placeholder_creative~comparison, since ___.", example: pairWithQuote("Providing for a family's basic needs is just as important as building a strong foundation for a house.") },
+          { stem: "____ is just as bad as if placeholder_creative~comparison.", example: pairWithQuote("Being unable to afford healthcare is just as bad as if no hospitals or doctors existed at all.") },
+          { stem: "Think of it like this: ____.", example: pairWithQuote2("Think of it like this: money is vanilla extract—a key ingredient, but not tasty unless you mix it with other ingredients; like a cake with vanilla, a family experience can't happen without money, but it is much better than money by itself..") },
+          { stem: "In other words, this demonstrates that ___.", example: pairWithQuote2("In other words, this demonstrates that the real value of money is measured not in what you own, but in what you experience.") }
         ]
       },
       {
@@ -94,7 +94,7 @@ const analysisStrategies: AnalysisStrategy[] = [
           { stem: "Here, the word placeholder_word can be defined as ___.", example: pairWithQuote("Here, the word 'dimension' can be defined as a specific part or aspect of someone's well-being.") },
           { stem: "The acronym ___ stands for ___, meaning ___.", example: pairWithQuote("The acronym GDP stands for Gross Domestic Product, meaning the total value of everything a country produces.") },
           { stem: "placeholder_word does not just mean ___; it also means ___.", example: pairWithQuote("'Security' does not just mean safety from crime; it also means being able to afford your bills.") },
-          { stem: "Notice the word choice here: placeholder_word. This means ___.", example: pairWithQuote("Notice the word choice here: 'positive memories.' This means money is best used for things that stay with us forever.") }
+          { stem: "Notice the word choice here: placeholder_word. This means ___.", example: pairWithQuote2("Notice the word choice here: 'moments' of happiness. This means money is most valuable when used to create experiences, not to accumulate things.") }
         ]
       }
     ]
@@ -108,10 +108,10 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           { stem: "Compare this to the previously noted placeholder_other~detail; they both ___.", example: pairWithQuote("Compare this to the previously noted rise in life rating; they both show that money and happiness are linked.") },
-          { stem: "To grasp how important this is, remember that placeholder_other~detail. Together, these convey ___.", example: pairWithQuote("To grasp how important this is, remember that happiness stops at $75k. Together, these convey that there is a limit to how much money helps.") },
+          { stem: "To grasp how important this is, remember that placeholder_other~detail. Together, these convey ___.", example: pairWithQuote("To grasp how important this is, remember that happiness stops increasing around $75k. Together, these convey that there is a limit to how much money helps.") },
           { stem: "Much like placeholder_someone said, here it is evident that ___.", example: pairWithQuote("Much like the author of Source 1 said, here it is evident that wealth leads to higher life satisfaction.") },
           { stem: "These two pieces of the puzzle indicate ___ because ____.", example: pairWithQuote("These two pieces of the puzzle indicate that money helps because it solves the physical problems of poverty.") },
-          { stem: "Similar to placeholder_other~idea, this suggests that placeholder_similar_idea.", example: pairWithQuote("Similar to the idea of spending on experiences, this suggests that wealth can sometimes buy the freedom to enjoy life.") },
+          { stem: "Similar to placeholder_other~idea, this suggests that placeholder_similar_idea.", example: pairWithQuote2("Similar to the finding in Source 1 that life satisfaction rises with income, this suggests that spending money wisely really can lead to greater happiness.") },
           { stem: "Seeing this evidence side by side, one must conclude ____.", example: pairWithQuote("Seeing this evidence side by side, one must conclude that while money helps, relationships matter just as much.") }
         ]
       },
@@ -120,7 +120,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
            { stem: "In contrast to the earlier suggestion that ___, this makes the point that ___.", example: pairWithQuote("In contrast to the earlier suggestion that money only buys objects, this makes the point that it can also buy lasting memories.") },
-           { stem: "Unlike placeholder_someone, the fact that ___ indicates ___.", example: pairWithQuote("Unlike Source 2, the fact that money reduces stress indicates that being rich has significant quality-of-life benefits.") },
+           { stem: "Unlike the suggestions of placeholder_someone, the fact that ___ indicates ___.", example: pairWithQuote("Unlike the suggestions of Source 2, the fact that money reduces stress indicates that being rich has significant quality-of-life benefits.") },
            { stem: "Although it may have seemed like ____, now it is apparent that ____.", example: pairWithQuote("Although it may have seemed like money always creates greed, now it is apparent that it can actually cause security for parents.") }
         ]
       },
@@ -128,9 +128,21 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "show how the evidence relates to the reason your paragraph is discussing",
         description: "",
         stems: [
-          { stem: "Evidently, placeholder_reason is true due to ____ placeholder_restate~key~point~from_quote.", example: pairWithQuote("Evidently, money buys happiness is true due to the way it provides for a better life (income ensures we can afford safety and health.).") },
-          { stem: "Is it clear now why placeholder_reason? placeholder_restate~key~point~from~quote.", example: pairWithQuote("Is it clear now why money is helpful? It gives people the chance to make positive memories.") },
-          { stem: "Because of this, we can see that placeholder_reason must be taken seriously.", example: pairWithQuote("Because of this, we can see that the argument for experiences must be taken seriously.") }
+          { stem: "Evidently, placeholder_reason is true due to placeholder_restate~key~point~from_quote.", example: pairWithQuote3("Evidently, that income buys security is true due the lowered anxiety that comes from knowing you can pay rent each month without trouble.") },
+          { stem: "Is it clear now why placeholder_reason? placeholder_restate~key~point~from~quote.", example: pairWithQuote("Is it clear now why the experiences money buys can lead to happiness? It gives people the chance to make positive memories such as that trip to Disney or that fancy dinner that they would otherwise need to skip.") },
+          { stem: "Because of placeholder_restate~key~point~from~quote, we can see that placeholder_reason must be taken seriously.", example: pairWithQuote3("Because of the amount of moments we all have in our lives, and the time they can last as memories (hopefully good ones!), we can see that the argument for experiences must be taken seriously.") }
+        ]
+      },
+      {
+        name: "show how the evidence relates to the claim you are proving",
+        description: "",
+        stems: [
+          { stem: "This supports the claim that placeholder_claim because placeholder_restate~key~point~from~quote.", example: pairWithQuote("This supports the claim that money leads to a better life because it shows that financial security directly improves daily wellbeing.") },
+          { stem: "In other words, this is direct proof that placeholder_claim.", example: pairWithQuote("In other words, this is direct proof that money is a key ingredient in a happy, healthy life.") },
+          { stem: "This evidence confirms placeholder_claim — in fact, ___.", example: pairWithQuote("This evidence confirms that money improves happiness — in fact, it shows the relationship is measurable and significant.") },
+          { stem: "Without this kind of evidence, one might question whether placeholder_claim; but now that doubt disappears.", example: pairWithQuote("Without this kind of evidence, one might question whether money truly affects wellbeing; but now that doubt disappears.") },
+          { stem: "This is exactly the kind of evidence that proves placeholder_claim.", example: pairWithQuote("This is exactly the kind of evidence that proves that financial stability leads to a higher quality of life.") },
+          { stem: "This detail is key to understanding why placeholder_claim must be true.", example: pairWithQuote("This detail is key to understanding why the argument that wealth supports happiness must be true.") }
         ]
       }
     ]
@@ -144,8 +156,8 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           { stem: "Because the writer, placeholder_someone, has deep knowledge about ___, this idea that placeholder_idea~from~quote is especially convincing.", example: pairWithQuote("Because the writer has deep knowledge about GDP, this idea that satisfaction rises with wealth is especially convincing.") },
-          { stem: "The organization ___ is full of experts on placeholder_topic, so they likely know what they are talking about when they say placeholder_idea~from~quote.", example: pairWithQuote("The organization that studied the $75,000 limit is full of experts on psychology, so they likely know what they are talking about.") },
-          { stem: "Although placeholder_someone could be biased because they ___, the information still seems reliable, given that ___.", example: pairWithQuote("Although a researcher could be biased because they want to find results, the information still seems reliable given that basic needs are expensive.") },
+          { stem: "The organization ___ is full of experts on placeholder_topic, so they likely know what they are talking about when they say placeholder_idea~from~quote.", example: pairWithQuote("The organization that studied the $75,000 limit is full of experts on psychology, so they likely know what they are talking about when they say that income stops improving happiness at a certain point.") },
+          { stem: "Although placeholder_someone could be biased because they ___, the information still seems reliable, given that ___.", example: pairWithQuote("Although a researcher could be biased because they want to find results, the information still seems reliable given that the study collected data from people across many different countries.") },
           { stem: "Notice the title held by placeholder_someone. Their years of experience in ____ make them a highly credible source of information about placeholder_idea~from~quote.", example: pairWithQuote("Notice the title held by the author. Their years of experience in social science make them a highly credible source of information about life ratings.") }
         ]
       },
@@ -159,12 +171,12 @@ const analysisStrategies: AnalysisStrategy[] = [
         name: "reveal a consequence of the evidence or supporting reason",
         description: "",
         stems: [
-          { stem: "Because of this, placeholder_consequence~or~result.", example: pairWithQuote("Because of this, families will be able to relax and enjoy their time together.") },
-          { stem: "This will inevitably lead to placeholder_consequence~or~result.", example: pairWithQuote("This will inevitably lead to a society where people focus more on travel and learning.") },
-          { stem: "Right away, the result will be placeholder_consequence~or~result, and as time goes on, the effect will ((pick one: increase / decrease / worsen / escalate / improve)) because ___.", example: pairWithQuote("Right away, the result will be less stress, and as time goes on, the effect will improve because the memories will grow more valuable.") },
-          { stem: "Eventually, placeholder_consequence~or~result will ensue.", example: pairWithQuote("Eventually, a more satisfied population will ensue.") },
+          { stem: "Because of this, placeholder_consequence~or~result.", example: pairWithQuote3("Because of this, families will be able to handle everyday costs without fear or tension.") },
+          { stem: "This will inevitably lead to placeholder_consequence~or~result.", example: pairWithQuote2("This will inevitably lead to a society where people prioritize travel and learning over buying things.") },
+          { stem: "Right away, the result will be placeholder_consequence~or~result, and as time goes on, the effect will ((pick one: increase / decrease / worsen / escalate / improve)) because ___.", example: pairWithQuote3("Right away, the result will be less stress, and as time goes on, the effect will improve because everyday decisions stop feeling like emergencies.") },
+          { stem: "Eventually, placeholder_consequence~or~result will ensue as ___.", example: pairWithQuote3("Eventually, a deeper sense of peace will ensue as families realize they do not need to stress over bills.") },
           { stem: "The end result ((pick one: was / is / will be)) that placeholder_consequence~or~result.", example: pairWithQuote("The end result will be that people will rate their lives as much higher than before.") },
-          { stem: "Most predict that this will have an impact on placeholder_consequence~or~result.", example: pairWithQuote("Most predict that this will have an impact on how schools teach children about the value of work.") },
+          { stem: "Most predict that this will have a placeholder_positive~OR~negative impact on placeholder_group~of~people because ___.", example: pairWithQuote2("Most predict that this will have a positive impact on everyone, from families to couples to single people, because good experiences make us happy.") },
           { stem: "This will have consequences such as placeholder_consequence~or~result.", example: pairWithQuote("This will have consequences such as people working fewer hours to spend more time on hobbies.") },
           { stem: "placeholder_group~of~people will face positive outcomes, because ___.", example: pairWithQuote("Families with financial stability will face positive outcomes, because they can afford better education.") },
           { stem: "A bonus of the decision ((pick one: was / is / will be)) that placeholder_consequence~or~result.", example: pairWithQuote("A bonus of the decision will be that you will have stories to tell for years.") },
@@ -178,9 +190,9 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           { stem: "This fact is placeholder_emotion~being~caused because ___.", example: pairWithQuote("This fact is inspiring because it suggests that some people can escape poverty and be happy.") },
-          { stem: "That idea is wonderful because ___.", example: pairWithQuote("That idea is wonderful because everyone deserves a chance at a high quality of life.") },
-          { stem: "___ is the only fair way to handle ___.", example: pairWithQuote("Investing in healthcare is the only fair way to handle a country's wealth.") },
-          { stem: "Anyone who hears this should feel placeholder_emotion since ___.", example: pairWithQuote("Anyone who hears this should feel encouraged since it shows that happiness is within reach.") },
+          { stem: "That idea is wonderful because ___.", example: pairWithQuote3("That idea is wonderful because it means that everyday life could feel calm and safe for millions of people.") },
+          { stem: "placeholder_idea~from~quote is upsetting because ___, placeholder_pick~a~FANBOYS~word ___.", example: pairWithQuote("The increase of happiness that goes along with national wealth is upsetting because where you are born is based on luck, but even in poorer countries, people can still make financial choices that increase their joy.") },
+          { stem: "Anyone who hears this should feel placeholder_emotion since ___.", example: pairWithQuote2("Anyone who hears this should feel hopeful since it shows that small investments in experience can add up to a lifetime of happiness.") },
           { stem: "Wait, is that true? The idea of placeholder_idea~from~quote is so shocking because ___.", example: pairWithQuote("Wait, is that true? The idea of satisfaction having no limit is so shocking because it contradicts what many people believe.") }
         ]
       },
@@ -189,7 +201,7 @@ const analysisStrategies: AnalysisStrategy[] = [
         description: "",
         stems: [
           { stem: "Therefore, it is clear that ___.", example: pairWithQuote("Therefore, it is clear that money is a tool, not the final goal.") },
-          { stem: "Because of this, we can conclude that ___.", example: pairWithQuote("Because of this, we can conclude that we should value experiences over objects.") },
+          { stem: "Because of this, we can conclude that ___.", example: pairWithQuote2("Because of this, we can conclude that we should prioritize experiences over material goods when deciding how to spend our money.") },
           { stem: "Details like placeholder_detail establish the truth of placeholder_claim in that ___.", example: pairWithQuote("Details like the GDP rise establish the truth of the claim in that money solves many physical problems.") },
           { stem: "Could anyone now argue that placeholder_counterargument is true? No, because ___.", example: pairWithQuote("Could anyone now argue that money is useless? No, because it clearly improves the quality of life.") },
           { stem: "The answer is obvious: placeholder_claim because ___.", example: pairWithQuote("The answer is obvious: money buys happiness because it allows us to afford the things that make life easier.") }
@@ -201,10 +213,10 @@ const analysisStrategies: AnalysisStrategy[] = [
         stems: [
           { stem: "placeholder_detail matters because ___.", example: pairWithQuote("Having a better life matters because it gives people the freedom to focus on their passions.") },
           { stem: "So what? Well, placeholder_why~it~matters.", example: pairWithQuote("So what? Well, if people are happier, they are more likely to be kind and productive citizens.") },
-          { stem: "Though this may seem like a small point, it is very important because ___.", example: pairWithQuote("Though this may seem like a small point, it is very important because it affects how we raise our children.") },
+          { stem: "Though this may seem like a small point, it is very important because ___.", example: pairWithQuote2("Though this may seem like a small point, it is very important because a moment is not just a moment—it begins a memory that can be a source of lasting cheer.") },
           { stem: "On a deeper level, this means that ___.", example: pairWithQuote("On a deeper level, this means that our society needs to rethink its relationship with work and wealth.") },
-          { stem: "The impact on placeholder_group~of~people will be especially significant, considering that ___.", example: pairWithQuote("The impact on children will be especially significant, considering they are the ones who will inherit these values.") },
-          { stem: "For placeholder_group~of~people, this means ___.", example: pairWithQuote("For families, this means that time is the most valuable currency of all.") }
+          { stem: "The impact on placeholder_group~of~people will be especially significant, considering that ___.", example: pairWithQuote3("The impact on children will be especially significant, considering that growing up in a financially stable household gives them fewer stressors and better access to education, healthcare, and opportunity.") },
+          { stem: "For placeholder_group~of~people, this means ___.", example: pairWithQuote2("For families, this means that time is the most valuable currency of all.") }
         ]
       }
     ]
@@ -282,23 +294,23 @@ const standardQuoteStems = [
     { stem: 'Source # introduces the idea that "______" (line #).', example: pairWithThesis('Source 1 introduces the idea that "how you rate your life keeps going up with the more money you make" (line 30).') },
     { stem: 'placeholder_someone expresses concern that "______" (Source #, line #).', example: pairWithThesis('Source 2 expresses concern that "children would be treated by others and stereotyped as rich kids" (Source 2, line 11).') },
     { stem: 'placeholder_someone advocates for this: "______" (Source #, line #).', example: pairWithThesis('Source 3 advocates for this: "spending money on experiences will give you many moments of happiness" (Source 3, line 15).') },
-    { stem: 'placeholder_someone insists, "______" (Source #, line #).', example: pairWithThesis('Source 3 insists, "positive memories are something to take back on" (Source 3, line 15).') },
-    { stem: 'Evidence like “___” supports my stance (Source #, line #).', example: pairWithThesis('Evidence like "people need money for a better life" supports my stance (Source 1, line 25).') },
+    { stem: 'placeholder_someone insists, “______” (Source #, line #).', example: pairWithThesis('Source 3 insists, “spending money on experiences will give you many moments of happiness” (Source 3, line 15).') },
+    { stem: 'Evidence like “___” supports my stance (Source #, line #).', example: pairWithThesis('Evidence like “the paper showed a rise in life satisfaction over countries worldwide as GDP rose” supports my stance (Source 1, line 23).') },
     { stem: 'placeholder_someone reminds us that "______" (Source #, line #).', example: pairWithThesis('Source 1 reminds us that "there is no dropping off" in life rating as you make more money (Source 1, line 30).') },
-    { stem: 'The author of Source # asserts that “__” (line #).', example: pairWithThesis('The author of Source 1 asserts that "income helps prove that if you make money you can enjoy your life" (line 15).') },
+    { stem: 'The author of Source # asserts that “__” (line #).', example: pairWithThesis('The author of Source 1 asserts that “there was no drop-off in life evaluations as incomes grew” (line 30).') },
     { stem: 'As evidenced by placeholder_evidence~type, “______” (Source #, line #).', example: pairWithThesis('As evidenced by a psychological study, "positive memories stay with you longer than material objects" (Source 3, line 15).')},
     { stem: 'placeholder_someone complains that "______" (Source #, line #).', example: pairWithThesis('Source 2 complains that "very specific concerns" arise for people who have too much money (Source 2, line 11).') },
-    { stem: 'placeholder_someone points out, "______" (Source #, line #).', example: pairWithThesis('Source 1 points out, "strong evidence shows that money can buy happiness" (Source 1, line 28).') },
+    { stem: 'placeholder_someone points out, "______" (Source #, line #).', example: pairWithThesis('Source 1 points out, "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (Source 1, line 23).') },
     { stem: 'For confirmation of this argument, notice that “____” (Source #, line #).', example: pairWithThesis('For confirmation of this argument, notice that "life satisfaction rose as GDP rose" (Source 1, line 23).') },
     { stem: 'placeholder_someone worries that "______" (Source #, line #).', example: pairWithThesis('Source 2 worries that "money is not everything" for a happy family (Source 2, line 15).') },
     { stem: 'placeholder_someone endorses the idea because "______" (Source #, line #).', example: pairWithThesis('Source 3 endorses the idea because "spending on experiences gives you positive memories" (Source 3, line 15).') },
-    { stem: 'It is important to keep in mind that “______” (Source #, line #).', example: pairWithThesis('It is important to keep in mind that "money gives a better life" (Source 1, line 5).') },
+    { stem: 'It is important to keep in mind that “______” (Source #, line #).', example: pairWithThesis('It is important to keep in mind that “the paper showed a rise in life satisfaction over countries worldwide as GDP rose” (Source 1, line 23).') },
     { stem: 'placeholder_someone cites the fact that "______" (Source #, line #).', example: pairWithThesis('Source 1 cites the fact that "the paper showed a rise in life satisfaction" across many different countries (Source 1, line 23).') },
-    { stem: 'placeholder_someone provides the following justification: "______" (Source #, line #).', example: pairWithThesis('Source 1 provides the following justification: "people need money for a better life" (Source 1, line 25).') },
+    { stem: 'placeholder_someone provides the following justification: "______" (Source #, line #).', example: pairWithThesis('Source 1 provides the following justification: "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (Source 1, line 23).') },
     { stem: 'It is difficult to argue with facts such as “____” (line #).', example: pairWithThesis('It is difficult to argue with facts such as "life rating has no dropping off" as income increases (line 31).') },
     { stem: 'placeholder_someone warns that "______" (Source #, line #).', example: pairWithThesis('Source 2 warns that "children would be treated differently" if they are wealthy (Source 2, line 11).') },
-    { stem: 'A powerful supportive point is that "______" (Source #, line #).', example: pairWithThesis('A powerful supportive point is that "money can make memories" through experiences (Source 3, line 5).') },
-    { stem: 'placeholder_someone maintains that "______" (Source #, line #).', example: pairWithThesis('Source 1 maintains that "money can buy happiness" (Source 1, line 3).') }
+    { stem: 'A powerful supportive point is that "______" (Source #, line #).', example: pairWithThesis('A powerful supportive point is that "spending money on experiences will give you many moments of happiness" (Source 3, line 15).') },
+    { stem: 'placeholder_someone maintains that "______" (Source #, line #).', example: pairWithThesis('Source 1 maintains that "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (Source 1, line 23).') }
 ];
 
 const counterQuoteStems = [
@@ -337,12 +349,12 @@ export const flowCheckStep: Step = {
   title: 'Check the Flow', 
   instruction: 'Look for the arrow. Do you need to add a transition after the arrow to help the yellow sentence connect to the sentence before it?' 
 };
-export const repetitionCheckStep: Step = { id: 'repetition_check', title: 'Check for Repetitiveness', instruction: 'Let\'s check your draft for words that are repeated too often.' };
+const repetitionCheckStep: Step = { id: 'repetition_check', title: 'Check for Repetitiveness', instruction: 'Let\'s check your draft for words that are repeated too often.' };
 export const argumentativeCheckStep: Step = { id: 'argumentative_check', title: 'Check Quotation Marks and Citations', instruction: 'Check that you have quotation marks before AND after every quote you used, and check that you cited where each quote came from.' };
 
 export const initialCheckingSequence: Step[] = [preRevisionCheckStep, spacesCheckStep, capitalizationCheckStep, argumentativeCheckStep];
 export const finalCheckingSequence: Step[] = [flowCheckStep, repetitionCheckStep];
-export const checkingSequence: Step[] = [...initialCheckingSequence, ...finalCheckingSequence];
+const checkingSequence: Step[] = [...initialCheckingSequence, ...finalCheckingSequence];
 
 export const standardEvidence3Steps: Step[] = [
     { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Introduce your third piece of evidence.', revisionQuestions: ["Does the whole sentence, including your introduction starter, make sense and flow?", "Does this evidence directly support your reason? Does it fit in this paragraph or should it move?", "Is this in the right spot WITHIN the paragraph? If you made it the first or second quote instead, would that make more sense?", "Check the source. Did you write the quote exactly as it is in the source?", "Is this a long quote? Could you cut some words and replace them with an ellipsis?", "Did you add the citation in the right spot?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: standardQuoteStems } ] },
@@ -497,9 +509,9 @@ export const restateBody3Suggestions = [
     { purpose: "Ways to reword main points", stems: restateBody1Suggestions[1].stems }
 ];
 
-export const restateMainPointsSuggestions = restateBody1Suggestions;
+const restateMainPointsSuggestions = restateBody1Suggestions;
 
-export const endWithBangSuggestions = [
+const endWithBangSuggestions = [
     { purpose: "Call to Action", stems: [
         { stem: "The argument above, that placeholder_claim, is just a starting point: placeholder_group~of~people should also work to ___.", example: pairWithThesis("The argument above, that money can buy happiness, is just a starting point: our society should also work to ensure everyone has enough to thrive.") },
         { stem: "I urge that we immediately placeholder_suggested~action so that ___.", example: pairWithThesis("I urge that we immediately value experiences over objects so that we can find true joy.") },
@@ -749,6 +761,7 @@ export const placeholderGlossary: Record<string, string> = {
     "counterargument": "Replace with an argument that disagrees with your claim (what the other side says).",
     "flaw": "Replace with a mistake, weak spot, or problem that you noticed in the counterargument.",
     "other idea": "Replace with an idea from an earlier quote.",
+  "positive OR negative": "Pick one. Write 'positive' if you are writing that something is a good thing or 'negative' if you are writing that it is not a good thing. You may also write 'mixed' if you feel something is partly good and partly bad.",
     "idea from quote": "Replace with an idea from the quote.",
     "other detail": "Replace with an idea, fact, or statement in an earlier quote.",
     "detail": "Replace with an idea, fact, or statement in the quote.",
@@ -786,6 +799,8 @@ export const placeholderGlossary: Record<string, string> = {
     "weakness of prediction": "Pick one of these weaknesses for this evidence:[list][li]no one can truly see the future, and many predictions end up being completely wrong[/li][li]they are often based on assumptions that might not turn out to be true in the end[/li][li]they might ignore new events or technologies that will completely change the outcome[/li][li]they can be used as a 'scare tactic' to make people afraid of something that might never happen[/li][/list]",
     "name strength of hypothetical": "Pick one of these strengths for this evidence:[list][li]they help us think through 'what if' scenarios to test our ideas[/li][li]they can make complex arguments easier to understand by using a simple story[/li][li]they show us the logical consequences of our beliefs, helping us realize that we may need to think differently[/li][li]they allow us to explore ideas that might be hard to find real examples for yet[/li][/list]",
     "weakness of hypothetical situation": "Pick one of these weaknesses for this evidence:[list][li]it is a made-up situation that has not actually happened in real life[/li][li]it simplifies the world too much and ignores the messy details of reality[/li][li]it might be an 'extreme' example that would almost never actually happen[/li][li]just because someone can imagine a scenario doesn't mean it's a logical point to follow[/li][/list]",
+  "pick a FANBOYS word": "Connect two ideas in your sentence with a FANBOYS word. FANBOYS words are: for (F), and (A), nor (N), but (B), or (O), yet (Y), so (S)...or FANBOYS, for short. Pick the right one based on what you want to say next.",
+  "creative comparison": "Name something that is not literally the same as the other idea/detail in your sentence, but that helps your reader understand something important about it because they are similar in some way.",
     "someone": "Replace with the author of a text or the speaker of the quote you chose.",
     "thesis": "Replace with a sentence or two that states your side and the reasons you'll focus on."
 };
