@@ -515,9 +515,7 @@ const App: React.FC = () => {
         prevSentencesRef.current = newSentences;
     }, [draftText, isRevisionMode, currentStepIndex, paragraphContent]);
 
-    useEffect(() => {
-        if (showAudioPreference) speak("Do you want to hear the directions read out loud?");
-    }, [showAudioPreference]);
+    // Audio preference screen does NOT auto-read — student chooses via button
 
     useEffect(() => {
         if (autoAudio && showTimerConfig) {
@@ -568,11 +566,7 @@ const App: React.FC = () => {
         }
     }, [autoAudio, revisionPhase]);
 
-    useEffect(() => {
-        if (autoAudio && showInactivityModal) {
-            speak("Are you still there? Your timer has been paused. Press resume to keep working!");
-        }
-    }, [autoAudio, showInactivityModal]);
+    // Inactivity modal does NOT auto-read — student chooses via button
 
     useEffect(() => {
         if (autoAudio && showDraftSelectionModal) {
@@ -1766,17 +1760,29 @@ const App: React.FC = () => {
 
         if (showAudioPreference) {
             setShowAudioPreference(false);
-            setCurrentView('welcome');
-            setWelcomeInitialStep('entry');
+            setCurrentParagraphType(null);
             return;
         }
 
         if (isRevisionMode && !hasCompletedPreRevisionChecks) {
             if (currentStepIndex === 0) {
-                // Return to paragraph selection screen instead of paste screen to avoid gray screen
-                setWelcomeInitialStep('revise_select');
-                setCurrentView('welcome');
-                setPendingParagraphType(null);
+                if (paragraphContent && paragraphContent[0]?.id === 'flow_check') {
+                    // Came from final checks (Finish Revision button) — go back to revision menu
+                    setHasCompletedPreRevisionChecks(true);
+                    setRevisionPhase('menu');
+                    if (currentParagraphType) {
+                        const rSteps = currentParagraphType === 'conclusion'
+                            ? getDynamicConclusionSteps(essayDraft)
+                            : (content[currentParagraphType].revisionSteps || content[currentParagraphType].steps);
+                        if (rSteps) setParagraphContent(rSteps);
+                    }
+                    setCurrentStepIndex(-1);
+                } else {
+                    // Initial basic checks — return to paragraph selection
+                    setWelcomeInitialStep('revise_select');
+                    setCurrentView('welcome');
+                    setPendingParagraphType(null);
+                }
             } else {
                 setCurrentStepIndex(currentStepIndex - 1);
             }
@@ -1808,6 +1814,11 @@ const App: React.FC = () => {
                 setHasCompletedPreRevisionChecks(false);
                 setParagraphContent(initialCheckingSequence);
                 setCurrentStepIndex(initialCheckingSequence.length - 1);
+            }
+            else if (currentStepIndex === 0 && !isRevisionMode) {
+                // Back from first writing step — return to pre-writing setup screens
+                setParagraphContent(null);
+                setShowWritingModeScreen(true);
             }
             else resetState();
         }
@@ -1865,6 +1876,33 @@ const App: React.FC = () => {
                 onArchive={handleArchiveOutline}
             />
             <HelpPopup isOpen={showHelpPopup} onClose={() => setShowHelpPopup(false)} autoAudio={autoAudio} />
+            {showDraftNamingModal && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[500]">
+                    <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+                        <h3 className="text-xl font-black text-slate-800 mb-1">Name Your Draft</h3>
+                        <p className="text-slate-500 text-sm mb-5 leading-relaxed">
+                            {pendingSaveType === 'quiz'
+                                ? "We've suggested a name based on your draft — just click Save to use it, or type a new one."
+                                : 'Consider naming your draft after the main topic plus "essay" or "draft" to make it easy to find later.'}
+                        </p>
+                        <input
+                            type="text"
+                            value={draftNameInput}
+                            onChange={e => setDraftNameInput(e.target.value)}
+                            placeholder="e.g. Climate Change Essay"
+                            className="w-full border-2 border-slate-200 rounded-lg px-4 py-3 text-base mb-5 focus:outline-none focus:border-indigo-400"
+                            autoFocus
+                            onKeyDown={e => { if (e.key === 'Enter') handleConfirmDraftName(); }}
+                        />
+                        <div className="flex gap-3">
+                            <button onClick={handleConfirmDraftName} className="flex-1 bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 shadow-md">Save</button>
+                            {pendingSaveType !== 'quiz' && (
+                                <button onClick={() => { setShowDraftNamingModal(false); setPendingSaveType(null); }} className="px-5 py-3 rounded-xl font-bold text-slate-500 border-2 border-slate-200 hover:bg-slate-50">Cancel</button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
             {showPerformanceSummary && <PerformanceSummaryScreen />}
             
             {showPostFinishSummary && (
@@ -1933,19 +1971,22 @@ const App: React.FC = () => {
                 </div>
             )}
             {quizPending && <RetrievalPractice questions={quizQuestions} onComplete={handleQuizComplete} autoAudio={autoAudio} onToggleAudio={() => { setAutoAudio(!autoAudio); if (autoAudio) stopSpeech(); }} onViewDrafts={() => setShowHistoryModal(true)} onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} onBack={resetState} onSaveAndMenu={handleSaveAndMenu} finalTime={formatTime(timerSeconds)} />}
-            {currentView !== 'welcome' && !quizPending && !showPerformanceSummary && (
-                <div className="fixed top-4 right-4 z-[100] pointer-events-auto flex items-center gap-3">
-                    <button onClick={() => { setAutoAudio(!autoAudio); if (autoAudio) stopSpeech(); }} className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-black shadow-lg transition-all border ${autoAudio ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700' : 'bg-white text-indigo-600 border-indigo-200 hover:bg-indigo-50'}`}>
-                        <SpeakerWaveIcon className="w-4 h-4" />{autoAudio ? 'STOP READ-ALOUD' : 'START READ-ALOUD'}
+            {!quizPending && (
+                <div className="fixed top-4 right-4 z-[20000] pointer-events-auto flex items-center gap-3">
+                    <button onClick={() => { setAutoAudio(!autoAudio); if (autoAudio) stopSpeech(); }} className={`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full text-xs font-black shadow-lg transition-all border ${autoAudio ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700' : 'bg-white text-indigo-600 border-indigo-200 hover:bg-indigo-50'}`}>
+                        <SpeakerWaveIcon className="w-4 h-4" /><span className="hidden sm:inline">{autoAudio ? 'STOP READ-ALOUD' : 'START READ-ALOUD'}</span>
                     </button>
                 </div>
             )}
             {showInactivityModal && (
                 <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-[500] p-4">
                     <div className="bg-white p-10 rounded-[2rem] shadow-2xl text-center max-sm:max-w-xs">
-                        <h3 className="text-3xl font-black text-indigo-900 mb-4">Are you still there?</h3>
+                        <div className="flex items-center justify-center gap-3 mb-4">
+                            <h3 className="text-3xl font-black text-indigo-900">Are you still there?</h3>
+                            <button onClick={() => speak("Are you still there? Your timer has been paused. Press resume to keep working!")} className="flex-shrink-0 p-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-all" aria-label="Read aloud"><SpeakerWaveIcon className="w-6 h-6" /></button>
+                        </div>
                         <p className="text-slate-600 font-bold mb-8 text-lg">Your timer has been paused. Press resume to keep working!</p>
-                        <button onClick={() => { setShowInactivityModal(false); setIsTimerRunning(true); lastActivityRef.current = Date.now(); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl">I'm Back! Resume</button>
+                        <button onClick={() => { stopSpeech(); setShowInactivityModal(false); setIsTimerRunning(true); lastActivityRef.current = Date.now(); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl">I'm Back! Resume</button>
                     </div>
                 </div>
             )}
@@ -1974,7 +2015,10 @@ const App: React.FC = () => {
                         <div className="flex-grow flex flex-col items-center justify-center">
                             <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
                                 {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
-                                <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">Do you want to hear the directions read out loud?</p>
+                                <div className="flex items-center justify-center gap-3 mb-8">
+                                    <p className="text-2xl text-slate-700 font-bold leading-relaxed">Do you want to hear the directions read out loud?</p>
+                                    <button onClick={() => speak("Do you want to hear the directions read out loud?")} className="flex-shrink-0 p-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-all" aria-label="Read question aloud"><SpeakerWaveIcon className="w-6 h-6" /></button>
+                                </div>
                                 <div className="flex gap-4">
                                   <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); if (isRevisionMode || currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Yes</button>
                                   <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); if (isRevisionMode || currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">No</button>
@@ -2049,33 +2093,6 @@ const App: React.FC = () => {
                                         <div className="flex flex-col gap-3">
                                             <button onClick={() => handleDraftSelection('new')} className="w-full py-4 border-4 border-indigo-600 text-indigo-600 rounded-2xl font-black text-xl hover:bg-indigo-50 transition-all shadow-lg active:scale-95">Create a New Draft Instead</button>
                                             <button onClick={() => setShowDraftSelectionModal(false)} className="text-slate-400 font-bold hover:text-slate-600">Cancel</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                            {showDraftNamingModal && (
-                                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[200]">
-                                    <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
-                                        <h3 className="text-xl font-black text-slate-800 mb-1">Name Your Draft</h3>
-                                        <p className="text-slate-500 text-sm mb-5 leading-relaxed">
-                                            {pendingSaveType === 'quiz'
-                                                ? "We've suggested a name based on your draft — just click Save to use it, or type a new one."
-                                                : 'Consider naming your draft after the main topic plus "essay" or "draft" to make it easy to find later.'}
-                                        </p>
-                                        <input
-                                            type="text"
-                                            value={draftNameInput}
-                                            onChange={e => setDraftNameInput(e.target.value)}
-                                            placeholder="e.g. Climate Change Essay"
-                                            className="w-full border-2 border-slate-200 rounded-lg px-4 py-3 text-base mb-5 focus:outline-none focus:border-indigo-400"
-                                            autoFocus
-                                            onKeyDown={e => { if (e.key === 'Enter') handleConfirmDraftName(); }}
-                                        />
-                                        <div className="flex gap-3">
-                                            <button onClick={handleConfirmDraftName} className="flex-1 bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 shadow-md">Save</button>
-                                            {pendingSaveType !== 'quiz' && (
-                                                <button onClick={() => { setShowDraftNamingModal(false); setPendingSaveType(null); }} className="px-5 py-3 rounded-xl font-bold text-slate-500 border-2 border-slate-200 hover:bg-slate-50">Cancel</button>
-                                            )}
                                         </div>
                                     </div>
                                 </div>

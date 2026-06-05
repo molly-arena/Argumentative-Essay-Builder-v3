@@ -37,7 +37,7 @@ export const subscribe = (listener: Listener) => {
 };
 
 const processTextForSpeech = (text: string) => {
-    let processed = text.replace(/placeholder_/g, "");
+    let processed = text.replace(/placeholder_[a-zA-Z0-9~._]*/g, "blank");
     processed = processed.replace(/_{2,}/g, " blank ");
     processed = processed.replace(/\((pick one:\s*(.+?))\)/gi, (match, p1, p2) => {
         return "pick one: " + p2.replace(/\//g, " or ");
@@ -164,7 +164,13 @@ const speakWithAI = async (text: string, speakId: number) => {
  * Checks for a pre-recorded file first. If missing, uses Gemini AI fallback.
  */
 export const speak = async (text: string) => {
-   stopSpeech();
+   // Stop current playback and grab a single new speakId in one step,
+   // so rapid successive calls each get a unique id without double-incrementing.
+   if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+   if (sourceNode) { try { sourceNode.stop(); } catch (e) {} sourceNode = null; }
+   if (window.speechSynthesis) window.speechSynthesis.cancel();
+   isPlaying = false;
+   currentText = null;
    const speakId = ++currentSpeakId;
 
    if (!text || !text.trim()) {
