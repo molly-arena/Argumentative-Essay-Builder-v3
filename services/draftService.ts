@@ -141,7 +141,18 @@ export const archiveDraft = (draftId: number, archived: boolean = true): EssayDr
     return currentDrafts;
 };
 
-export const formatEssayForExport = (draft: EssayDraft): string => {
+const countWords = (text: string) => text.trim().split(/\s+/).filter(w => w.length > 0).length;
+
+const formatSeconds = (s: number) => {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${m}:${String(sec).padStart(2, '0')}`;
+};
+
+export const formatEssayForExport = (
+    draft: EssayDraft,
+    options?: { recentType?: ParagraphType; timeSpentSeconds?: number }
+): string => {
     const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
     const labels: Record<ParagraphType, string> = {
         introduction: 'Introduction',
@@ -151,21 +162,33 @@ export const formatEssayForExport = (draft: EssayDraft): string => {
         conclusion: 'Conclusion'
     };
 
-    // Check if we have any valid parts. If so, prioritize them to ensure correct sequence and no duplication.
     const hasAnyParts = order.some(type => draft.parts[type] && draft.parts[type].trim().length > 0);
 
     if (hasAnyParts) {
-        let text = `${draft.name}\n\n`;
-        order.forEach(type => {
-            const partContent = draft.parts[type]?.trim();
-            if (partContent) {
-                text += `[${labels[type]}]\n${partContent}\n\n`;
-            }
-        });
-        return text.trim();
+        // Essay body — paragraphs joined with a blank line, no labels
+        const paragraphsText = order
+            .map(type => draft.parts[type]?.trim())
+            .filter(Boolean)
+            .join('\n\n');
+
+        // Summary footer
+        const includedTypes = order.filter(type => draft.parts[type]?.trim());
+        const includedNames = includedTypes.map(t => labels[t]).join(', ');
+
+        const wordCountLines = includedTypes
+            .map(type => `  ${labels[type]}: ${countWords(draft.parts[type]!)} words`)
+            .join('\n');
+
+        let summary = `---\n\nWriting Summary\nParagraphs included: ${includedNames}\n\nWord counts:\n${wordCountLines}`;
+
+        if (options?.recentType && options?.timeSpentSeconds != null) {
+            summary += `\n\nTime spent on ${labels[options.recentType]}: ${formatSeconds(options.timeSpentSeconds)}`;
+        }
+
+        return `${draft.name}\n\n${paragraphsText}\n\n${summary}`;
     }
 
-    // Fallback if no specific parts are found (e.g. legacy drafts or single-pasted essays)
+    // Fallback for legacy drafts or single-pasted essays
     if (draft.fullText) return `${draft.name}\n\n${draft.fullText}`;
 
     return `${draft.name}\n\n(No content found)`;

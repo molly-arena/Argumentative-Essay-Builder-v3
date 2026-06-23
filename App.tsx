@@ -792,7 +792,7 @@ const App: React.FC = () => {
             
             const draftToExport = savedDraft; 
             if (draftToExport) {
-                const fullExportText = formatEssayForExport(draftToExport);
+                const fullExportText = formatEssayForExport(draftToExport, { recentType: currentParagraphType ?? undefined, timeSpentSeconds: timerSeconds });
                 exportToGoogleDocs(draftToExport.name, fullExportText, draftToExport.statsImages).catch(err => {
                     const errorMsg = typeof err === 'string' ? err : err?.message || '';
                     if (!errorMsg.includes('Popup window closed') && err?.error !== 'popup_closed_by_user') {
