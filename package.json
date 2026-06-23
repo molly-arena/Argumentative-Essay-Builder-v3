@@ -8,7 +8,10 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "deploy": "gh-pages -d dist"
+    "deploy": "gh-pages -d dist",
+    "generate-audio": "node scripts/generate-audio.mjs",
+    "generate-audio:dry-run": "node scripts/generate-audio.mjs --dry-run",
+    "generate-audio:clean": "node scripts/generate-audio.mjs --clean"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

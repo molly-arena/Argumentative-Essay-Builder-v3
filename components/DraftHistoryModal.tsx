@@ -12,6 +12,7 @@ interface DraftHistoryModalProps {
   onRevise?: (id: number) => void;
   onRename?: (id: number, newName: string) => void;
   onArchive?: (id: number, archived: boolean) => void;
+  onViewHistory?: (id: number) => void;
   autoAudio: boolean;
 }
 
@@ -40,7 +41,7 @@ const ReviseIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
     </svg>
 );
 
-const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, onArchive, autoAudio }) => {
+const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, onArchive, onViewHistory, autoAudio }) => {
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
@@ -244,6 +245,14 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                                 )}
                             </div>
                             <div className="flex items-center gap-2">
+                                {onViewHistory && (
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); onViewHistory(draft.id); }}
+                                        className="text-sm font-bold px-4 py-2 rounded-lg border-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center gap-1.5"
+                                    >
+                                        ✏️ Writing History
+                                    </button>
+                                )}
                                 {onRevise && (
                                     <button
                                         onClick={(e) => { e.stopPropagation(); onRevise(draft.id); }}

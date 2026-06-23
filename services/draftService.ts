@@ -1,4 +1,4 @@
-import { EssayDraft, ParagraphType, OutlineDraft } from '../types';
+import { EssayDraft, ParagraphType, OutlineDraft, WritingSnapshot } from '../types';
 
 const DRAFTS_KEY = 'argumentativeEssayDrafts_v2';
 const OUTLINES_KEY = 'argumentativeEssayOutlines';
@@ -54,11 +54,12 @@ export const createNewDraft = (customName?: string): EssayDraft => {
 };
 
 export const saveParagraphToDraft = (
-    draftId: number | null, 
-    type: ParagraphType, 
-    content: string, 
+    draftId: number | null,
+    type: ParagraphType,
+    content: string,
     customName?: string,
-    statsImage?: string
+    statsImage?: string,
+    newSnapshots?: WritingSnapshot[]
 ): EssayDraft[] => {
   const currentDrafts = getSavedDrafts();
   let updatedDrafts: EssayDraft[] = [];
@@ -78,7 +79,11 @@ export const saveParagraphToDraft = (
           statsImages: {
               ...draftToUpdate.statsImages,
               ...(statsImage ? { [type]: statsImage } : {})
-          }
+          },
+          versionHistory: [
+              ...(draftToUpdate.versionHistory ?? []),
+              ...(newSnapshots ?? []),
+          ],
       };
       // Reconstruct fullText from parts to ensure consistency
       const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
@@ -91,6 +96,9 @@ export const saveParagraphToDraft = (
       newDraft.parts[type] = content;
       if (statsImage) {
           newDraft.statsImages![type] = statsImage;
+      }
+      if (newSnapshots?.length) {
+          newDraft.versionHistory = newSnapshots;
       }
       updatedDrafts = [newDraft, ...currentDrafts];
   }

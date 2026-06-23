@@ -58,6 +58,17 @@ export interface ParagraphContent {
 
 export type ParagraphType = 'introduction' | 'body1' | 'body2' | 'body3' | 'conclusion';
 
+export interface WritingSnapshot {
+    id: string;
+    timestamp: number;
+    stepId: string;
+    stepTitle: string;
+    paragraphType: ParagraphType | null;
+    draftText: string;
+    wordCount: number;
+    trigger: 'next' | 'save' | 'complete' | 'autosave';
+}
+
 export interface EssayDraft {
   id: number;
   name: string;
@@ -71,6 +82,7 @@ export interface EssayDraft {
   statsImages?: {
     [key in ParagraphType]?: string;
   };
+  versionHistory?: WritingSnapshot[];
 }
 
 export interface RevisionStats {

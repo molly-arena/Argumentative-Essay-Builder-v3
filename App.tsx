@@ -2,11 +2,13 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import GuidancePanel from './components/GuidancePanel';
 import DraftPanel from './components/DraftPanel';
 import DraftHistoryModal from './components/DraftHistoryModal';
+import WritingHistoryModal from './components/WritingHistoryModal';
 import OutlineHistoryModal from './components/OutlineHistoryModal';
 import WelcomeScreen from './components/WelcomeScreen';
 import OutlineBuilder from './components/OutlineBuilder';
 import RetrievalPractice from './components/RetrievalPractice';
 import HelpPopup from './components/HelpPopup';
+import ReportProblemModal, { AppStateSnapshot } from './components/ReportProblemModal';
 import { SpeakerWaveIcon } from './components/icons';
 import { 
     content, 
@@ -36,7 +38,7 @@ import {
 import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport, renameDraft, archiveDraft, archiveOutline } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
-import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats } from './types';
+import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats, WritingSnapshot } from './types';
 import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence, normalizeQuotes, identifyEvidenceSentences, findMissingSpaceIndices, findCapitalizationIndices, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, getWordCount, getParagraphCount } from './services/textUtils';
 import { getQuestionsForPara, QuizQuestion } from './services/quizService';
 
@@ -370,6 +372,10 @@ const App: React.FC = () => {
     const [savedDrafts, setSavedDrafts] = useState<EssayDraft[]>([]);
     const [currentEssayId, setCurrentEssayId] = useState<number | null>(null);
     const [showHistoryModal, setShowHistoryModal] = useState(false);
+    const [showWritingHistoryModal, setShowWritingHistoryModal] = useState(false);
+    const [viewingHistoryDraft, setViewingHistoryDraft] = useState<EssayDraft | null>(null);
+    const [showReportProblemModal, setShowReportProblemModal] = useState(false);
+    const [currentSnapshots, setCurrentSnapshots] = useState<WritingSnapshot[]>([]);
     const [showDraftSelectionModal, setShowDraftSelectionModal] = useState(false);
     const [pendingParagraphType, setPendingParagraphType] = useState<ParagraphType | null>(null);
     const [showDraftOverlapWarning, setShowDraftOverlapWarning] = useState(false);
@@ -432,6 +438,56 @@ const App: React.FC = () => {
     const [showHelpPopup, setShowHelpPopup] = useState(false);
 
     const prevStepIdRef = useRef<string | null>(null);
+
+    // ── Report-a-problem state snapshot ───────────────────────────────────────
+    const reportAppState = useMemo((): AppStateSnapshot => {
+        const step = paragraphContent?.[currentStepIndex];
+        const subScreenMap: [boolean, string][] = [
+            [showAudioPreference, 'Audio Preference'],
+            [showTimerConfig, 'Timer Config'],
+            [showWritingModeScreen, 'Writing Mode Selection'],
+            [showPostFinishSummary, 'Post-Finish Summary'],
+            [showBody3ReasonWarning, 'Body 3 Type Warning'],
+            [showBody3MixChoice, 'Body 3 Mix Choice'],
+        ];
+        let subScreen = '';
+        if (currentView === 'welcome') {
+            const labels: Record<string, string> = {
+                entry: 'Entry', initial: 'Start Menu', offer_help: 'Help Offer',
+                revise_select: 'Revision: Select Essay', revise_paste: 'Revision: Paste Essay',
+                revise_parts_selection: 'Revision: Select Parts', revise_source: 'Revision: Paragraph Source',
+                revise_label_paragraphs: 'Revision: Label Paragraphs', revise_paste_full: 'Revision: Paste Full',
+            };
+            subScreen = labels[welcomeInitialStep] ?? welcomeInitialStep;
+        } else if (currentView === 'essay') {
+            const found = subScreenMap.find(([flag]) => flag);
+            if (found) {
+                subScreen = found[1];
+            } else if (!currentParagraphType) {
+                subScreen = 'Paragraph Selector';
+            } else if (!paragraphContent) {
+                subScreen = 'Paragraph Initial Question';
+            } else if (revisionPhase) {
+                subScreen = `Revision phase: ${revisionPhase}`;
+            }
+        }
+        const text = cleanArrows(draftText);
+        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+        return {
+            view: currentView,
+            paragraphType: currentParagraphType,
+            stepIndex: currentStepIndex,
+            stepTitle: step?.title ?? '',
+            isRevisionMode,
+            revisionPhase: revisionPhase ?? null,
+            subScreen,
+            draftTextPreview: text.length > 200 ? text.substring(0, 200) + '…' : text,
+            wordCount: words,
+        };
+    }, [currentView, welcomeInitialStep, currentParagraphType, paragraphContent, currentStepIndex,
+        isRevisionMode, revisionPhase, draftText, showAudioPreference, showTimerConfig,
+        showWritingModeScreen, showPostFinishSummary, showBody3ReasonWarning, showBody3MixChoice]);
+    // ─────────────────────────────────────────────────────────────────────────
 
     useEffect(() => { setSavedDrafts(getSavedDrafts()); }, []);
 
@@ -608,7 +664,7 @@ const App: React.FC = () => {
                 if (Date.now() - lastActivityRef.current > 4 * 60 * 1000) {
                     setIsTimerRunning(false);
                     setShowInactivityModal(true);
-                    if (autoAudio) speak("Are you still there? Timer paused.");
+                    // Audio disabled: too invasive for inactivity popup
                 }
             }, 1000);
         } else {
@@ -643,6 +699,7 @@ const App: React.FC = () => {
         setPendingParagraphType(null);
         setQuizPending(false);
         setShowPerformanceSummary(false);
+        setCurrentSnapshots([]);
         setIsTimerRunning(false);
         setIsTimerInitialized(false);
         setTimerSeconds(0);
@@ -725,7 +782,9 @@ const App: React.FC = () => {
         }
 
         if (currentParagraphType && writingMode === 'type') {
-            const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, textToSave, nameOverride, currentStatsImage || undefined);
+            const snapshotsToSave = currentSnapshots.length > 0 ? currentSnapshots : undefined;
+            const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, textToSave, nameOverride, currentStatsImage || undefined, snapshotsToSave);
+            setCurrentSnapshots([]);
             const savedDraft = updatedDrafts[0];
             setSavedDrafts(updatedDrafts);
             setCurrentEssayId(savedDraft.id);
@@ -760,6 +819,7 @@ const App: React.FC = () => {
     };
 
     const openDraftNamingModal = (type: 'save' | 'saveAndMenu') => {
+        captureSnapshot('save');
         setDraftNameInput(essayDraft?.name || '');
         setPendingSaveType(type);
         setShowDraftNamingModal(true);
@@ -928,6 +988,7 @@ const App: React.FC = () => {
     }
 
     const handleQuizComplete = () => {
+        captureSnapshot('complete');
         setQuizPending(false);
         setDraftNameInput(generateDefaultDraftName());
         setPendingSaveType('quiz');
@@ -1604,7 +1665,26 @@ const App: React.FC = () => {
         if (idx !== -1) setCurrentStepIndex(idx);
     };
 
+    const captureSnapshot = useCallback((trigger: WritingSnapshot['trigger']) => {
+        if (!currentParagraphType || writingMode !== 'type') return;
+        const step = paragraphContent?.[currentStepIndex];
+        const text = cleanArrows(draftText);
+        const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
+        const snapshot: WritingSnapshot = {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            timestamp: Date.now(),
+            stepId: step?.id ?? (trigger === 'complete' ? 'complete' : 'unknown'),
+            stepTitle: step?.title ?? (trigger === 'complete' ? 'Paragraph Complete' : 'Unknown'),
+            paragraphType: currentParagraphType,
+            draftText: text,
+            wordCount,
+            trigger,
+        };
+        setCurrentSnapshots(prev => [...prev, snapshot]);
+    }, [paragraphContent, currentStepIndex, draftText, currentParagraphType, writingMode]);
+
     const handleStepAdvancement = () => {
+        captureSnapshot('next');
         handleRevisionsChecked();
         let nextIdx = currentStepIndex + 1;
         const totalSteps = paragraphContent?.length || 0;
@@ -1866,16 +1946,44 @@ const App: React.FC = () => {
                 }}
                 onRename={handleRenameDraft}
                 onArchive={handleArchiveDraft}
+                onViewHistory={(id) => {
+                    const draft = savedDrafts.find(d => d.id === id) ?? null;
+                    setViewingHistoryDraft(draft);
+                    setShowHistoryModal(false);
+                    setShowWritingHistoryModal(true);
+                }}
                 autoAudio={autoAudio}
             />
-            <OutlineHistoryModal 
-                isOpen={showOutlineModal} 
+            <WritingHistoryModal
+                isOpen={showWritingHistoryModal}
+                onClose={() => setShowWritingHistoryModal(false)}
+                draftName={viewingHistoryDraft?.name ?? ''}
+                snapshots={viewingHistoryDraft?.versionHistory ?? []}
+            />
+            <OutlineHistoryModal
+                isOpen={showOutlineModal}
                 onClose={() => setShowOutlineModal(false)} 
                 outlines={savedOutlines} 
                 autoAudio={autoAudio} 
                 onArchive={handleArchiveOutline}
             />
             <HelpPopup isOpen={showHelpPopup} onClose={() => setShowHelpPopup(false)} autoAudio={autoAudio} />
+            <ReportProblemModal
+                isOpen={showReportProblemModal}
+                onClose={() => setShowReportProblemModal(false)}
+                appState={reportAppState}
+            />
+            {/* Floating "Report a problem" button — always visible */}
+            <button
+                onClick={() => setShowReportProblemModal(true)}
+                className="fixed bottom-3 right-3 z-40 bg-white/80 backdrop-blur-sm border border-slate-200 text-slate-400 hover:text-slate-600 hover:border-slate-300 hover:bg-white rounded-full px-2.5 py-1 text-xs font-medium shadow-sm transition-all flex items-center gap-1"
+                title="Report a problem"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                </svg>
+                Report a problem
+            </button>
             {showDraftNamingModal && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[500]">
                     <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
@@ -2037,10 +2145,11 @@ const App: React.FC = () => {
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6"><ParagraphButton type="body1" /><ParagraphButton type="body2" /><ParagraphButton type="body3" /></div>
                                 <div className="flex justify-center"><div className="w-full sm:w-1/3"><ParagraphButton type="conclusion" /></div></div>
                             </div>
-                            <div className="pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-4xl pb-12 px-4">
-                                <button onClick = {() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
+                            <div className="pt-8 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-4 w-full max-w-4xl pb-12 px-4">
+                                <button onClick={() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
                                 <button onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Outlines</button>
                                 <button onClick={() => setShowHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Drafts</button>
+                                <button onClick={() => setShowWritingHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">✏️ Writing History</button>
                             </div>
                             {showDraftSelectionModal && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[200] backdrop-blur-sm">
@@ -2342,7 +2451,7 @@ const App: React.FC = () => {
                                             onDraftChange={setDraftText} 
                                             onViewDrafts={() => setShowHistoryModal(true)} 
                                             onViewOutlines={() => setShowOutlineModal(true)} 
-                                            onReportIssue={() => {}} 
+                                            onReportIssue={() => setShowReportProblemModal(true)}
                                             onSaveOnly={handleSaveOnly}
                                             onSaveAndMenu={handleSaveAndMenu}
                                             highlightedSentenceIndexes={getHighlightIndicesBySentence()} 

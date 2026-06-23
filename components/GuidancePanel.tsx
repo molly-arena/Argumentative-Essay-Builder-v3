@@ -730,8 +730,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     const sentences = getSentences(baseText);
     const lastSentence = sentences[sentences.length - 1] || "";
     const wordCount = lastSentence.split(/\s+/).filter(w => w.length > 0).length;
-    
-    setShowRunOnWarning(wordCount > 32); // Standard threshold for "getting long"
+    const lastSentenceComplete = /(\.\.\.|…|\?\!|\!\?|[\.\!\?])["'"'\)]*$/.test(lastSentence.trim());
+
+    // Only warn if the in-progress sentence is long — clear immediately when the
+    // student ends it with a period/!/? (getSentences splits on punct+space, so a
+    // trailing period with no space yet still reads as the last sentence; checking
+    // for terminal punctuation clears the warning as soon as they type the period).
+    setShowRunOnWarning(wordCount > 32 && !lastSentenceComplete);
 
     // Pulse next when at least one new *complete* sentence has been added since the step started.
     // Only complete sentences (ending in .?!) count — not trailing in-progress fragments.
@@ -1076,7 +1081,17 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       return currentClean !== startClean && currentClean.length > 0;
   }, [draftText, textAtStepStart]);
 
-  const isPunctuationMissing = useMemo(() => writingMode === 'type' && isWritingStep && didTextChangeInThisStep && !checkPunctuation(draftText), [writingMode, isWritingStep, didTextChangeInThisStep, draftText]);
+  const isPunctuationMissing = useMemo(() => {
+    if (writingMode !== 'type' || !isWritingStep || !didTextChangeInThisStep) return false;
+    // Only check punctuation on text added in THIS step — not earlier content the student
+    // already wrote (and which may contain accidental line-breaks from previous steps).
+    const cleanCurrent = cleanArrows(draftText).trim();
+    const cleanStart  = cleanArrows(textAtStepStart).trim();
+    const newText = cleanCurrent.startsWith(cleanStart)
+        ? cleanCurrent.slice(cleanStart.length).trim()
+        : cleanCurrent; // fallback if student edited text non-linearly
+    return newText.length > 0 && !checkPunctuation(newText);
+  }, [writingMode, isWritingStep, didTextChangeInThisStep, draftText, textAtStepStart]);
 
   useEffect(() => {
     if (!isPunctuationMissing) setShowPunctuationMessage(false);
@@ -1271,7 +1286,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             tabIndex={0}
             onClick={onClick} 
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
-            className={`group relative flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none ${getButtonPaddingClass(fontSize)} ${extraClasses}`}
+            className={`group relative flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 ${getButtonPaddingClass(fontSize)} ${extraClasses}`}
           >
               <div className="flex-grow">
                   <TextAsImage text={label} fontSize={fontSize} hideAudioIcon={true} isNested={forceNestedText || extraClasses.includes('bg-indigo-600')} />
@@ -2143,6 +2158,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         } else if (isBang && bangTypeIndex !== null && (step?.suggestions?.length || 0) > 1) {
                             setBangTypeIndex(null);
                             setCurrentSuggestionIndex(0);
+                        } else if (hasMultiple && currentSuggestionIndex > 0) {
+                            setCurrentSuggestionIndex(prev => prev - 1);
                         } else {
                             setSuggestionMode('ask');
                         }
@@ -2176,12 +2193,19 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     }
     if (analysisMode === 'sub_strategy_ask') {
         const strategy = strategies?.find(s => s.purpose === selectedAnalysisStrategy);
+        // Hide evidence-comparison sub-strategies when there is no prior evidence to compare to
+        // (i.e., the very first piece of evidence in body paragraph 1)
+        const isFirstEvidenceInBody1 = currentParagraphType === 'body1' && step?.id === 'analyze1';
+        const COMPARISON_SUBS = new Set(['show how pieces of evidence are similar', 'show how pieces of evidence are different']);
+        const visibleSubStrategies = (strategy?.subStrategies ?? []).filter(
+            sub => !isFirstEvidenceInBody1 || !COMPARISON_SUBS.has(sub.name)
+        );
         return (
             <div className="space-y-4">
                 <p className={`font-bold text-slate-800 ${getFontSizeClass(fontSize)}`}>Choose how to analyze:</p>
                 <div className="grid grid-cols-1 gap-2">
-                    {strategy?.subStrategies.map((sub, i) => (
-                        <div key={i} className="flex">{renderButtonContent(sub.name, () => { setCurrentSubStrategyIndex(i); setCurrentSuggestionIndex(0); if (sub.isEvidenceTypePicker) setAnalysisMode('evidence_type_pick'); else setAnalysisMode('sub_strategy_show'); }, `flex-1 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 shadow-sm`)}</div>
+                    {visibleSubStrategies.map((sub, i) => (
+                        <div key={i} className="flex">{renderButtonContent(sub.name, () => { setCurrentSubStrategyIndex(strategy?.subStrategies.indexOf(sub) ?? i); setCurrentSuggestionIndex(0); if (sub.isEvidenceTypePicker) setAnalysisMode('evidence_type_pick'); else setAnalysisMode('sub_strategy_show'); }, `flex-1 bg-white border border-slate-300 rounded-lg font-medium text-slate-700 shadow-sm`)}</div>
                     ))}
                 </div>
                 <button onClick={() => setAnalysisMode('select')} className="text-indigo-600 text-sm font-bold pt-2">← Back to Options</button>
@@ -3162,15 +3186,6 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               </div>
           </div>
           <div className="mt-4">
-              {showRunOnWarning && (
-                  <div className="mb-4 bg-amber-50 border-2 border-amber-200 p-4 rounded-xl flex items-start gap-3 animate-fadeIn">
-                      <div className="text-amber-600 font-bold text-lg mt-1">⚠️</div>
-                      <div>
-                          <p className="text-amber-900 font-bold text-sm">Sentence getting long?</p>
-                          <p className="text-amber-700 text-xs mt-1">Your sentence is getting quite long. Consider if it should be broken into two sentences to keep your flow clear.</p>
-                      </div>
-                  </div>
-              )}
               {renderStepContent()}
           </div>
       </div>
@@ -3182,6 +3197,13 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           <button onClick={handleBackAction} className={`text-slate-500 font-bold px-4 py-2 rounded hover:bg-slate-200 ${getFontSizeClass(fontSize)}`}>Back</button>
           
           <div className="relative">
+            {showRunOnWarning && (
+                <div className="absolute bottom-full right-0 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
+                    <div className="text-xs font-black mb-1 uppercase tracking-widest">Sentence getting long?</div>
+                    <div className="text-sm mt-1">Consider breaking it into two shorter sentences.</div>
+                    <div className="absolute top-full right-6 border-[12px] border-transparent border-t-amber-500" />
+                </div>
+            )}
             {showPunctuationMessage && (
                 <div className="absolute bottom-full right-0 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
                     <div className="text-xs font-black mb-1 uppercase tracking-widest">End punctuation needed</div>
@@ -3196,7 +3218,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             {!isCheckingFlow && step?.id !== 'bridge_intro' && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && !step?.id?.includes('mixed_evidence_choice') && step?.id !== 'check_more_evidence_standard' && step?.id !== 'check_more_evidence_counter' && step?.id !== 'check_mixed_evidence_final' && step?.id !== 'check_mixed_force_counter' && !(step?.stepType === 'conclusion' && step?.suggestions?.some(s => s.purpose.toLowerCase().includes('transition')) && conclusionStage === 'transition') && !showAnalyzeEvidenceCheck && !showAnalyzeEvidenceStarters && (
               <button 
                 onClick={handleNextClick} 
-                className={`px-6 py-3 rounded-lg font-bold shadow-md transition-all ${(showPunctuationMessage || pulseNext) ? 'bg-amber-500 text-white animate-pulse ring-4 ring-amber-200' : 'bg-indigo-600 text-white hover:brightness-110'} ${getFontSizeClass(fontSize)}`}
+                className={`px-6 py-3 rounded-lg font-bold shadow-md transition-all ${showPunctuationMessage ? 'bg-amber-500 text-white animate-pulse ring-4 ring-amber-200' : pulseNext ? 'bg-indigo-600 text-white animate-pulse ring-4 ring-indigo-200' : 'bg-indigo-600 text-white hover:brightness-110'} ${getFontSizeClass(fontSize)}`}
               >
                 {isLastStep ? 'Finish & Save' : 'Next'}
               </button>
