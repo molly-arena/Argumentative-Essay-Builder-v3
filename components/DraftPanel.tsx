@@ -3,6 +3,8 @@ import { getSentences, cleanArrows } from '../services/textUtils';
 import { WritingMode, EssayDraft } from '../types';
 import { SpeakerWaveIcon } from './icons';
 import { speakBrowserOnly, stopSpeech, pauseBrowserSpeech, resumeBrowserSpeech, subscribe } from '../services/speechService';
+import RichDraftEditor, { RichDraftEditorHandle } from './RichDraftEditor';
+import { analyzeMarked, hasMarks, stripMarks, F_BOLD, F_ITALIC, F_UNDERLINE, F_QUOTE, F_INLINE, F_HIDDEN, BLOCK_QUOTE_INDENT } from '../services/richText';
 
 interface HighlightRange {
     start: number;
@@ -84,7 +86,9 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   bodyParaRevisionType,
   bp3RevisionType
 }) => {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = useRef<HTMLDivElement | null>(null); // the draft box (it scrolls)
+  const editorRef = useRef<RichDraftEditorHandle>(null);
+  const [activeFormats, setActiveFormats] = useState(0);
   const backdropRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const focusParaRef = useRef<HTMLDivElement>(null);
@@ -180,14 +184,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       }
       
       let textToRead = "";
-      const textarea = textareaRef.current;
-      if (textarea) {
-          const selectionStart = textarea.selectionStart;
-          const selectionEnd = textarea.selectionEnd;
-          if (selectionStart !== selectionEnd) {
-              textToRead = textarea.value.substring(selectionStart, selectionEnd);
-          }
-      }
+      textToRead = editorRef.current?.getSelectedText() ?? "";
       if (isRevisionMode) {
           const paragraphs = draftText.split('\n\n');
           const focusPara = paragraphs.find(p => p.includes('➜'));
@@ -262,40 +259,108 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   }, [draftText]);
 
   const renderedContent = React.useMemo(() => {
+    // This layer sits exactly under the draft box, so it has to lay text out the
+    // same way: the same bold / italic / underline, and block quotes indented.
+    const hasFmt = hasMarks(draftText);
+    const fmt = analyzeMarked(draftText);
+
+    // draftText[a, b) with its styles applied (markers are not drawn).
+    const styled = (a: number, b: number, key: string): React.ReactNode => {
+        if (!hasFmt) return draftText.slice(a, b);
+        const out: React.ReactNode[] = [];
+        let i = a;
+        while (i < b) {
+            if (fmt[i] & F_HIDDEN) { i++; continue; }
+            const f = fmt[i] & F_INLINE;
+            let text = draftText[i];
+            let j = i + 1;
+            while (j < b && ((fmt[j] & F_HIDDEN) || (fmt[j] & F_INLINE) === f)) {
+                if (!(fmt[j] & F_HIDDEN)) text += draftText[j];
+                j++;
+            }
+            out.push(f
+                ? <span key={`${key}-s${i}`} style={{ fontWeight: f & F_BOLD ? 700 : undefined, fontStyle: f & F_ITALIC ? 'italic' : undefined, textDecoration: f & F_UNDERLINE ? 'underline' : undefined }}>{text}</span>
+                : <React.Fragment key={`${key}-s${i}`}>{text}</React.Fragment>);
+            i = j;
+        }
+        return out;
+    };
+
+    // Block quotes: each is a run of whole lines.
+    const quoteRanges: { start: number; end: number }[] = [];
+    if (hasFmt) {
+        for (let i = 0; i < fmt.length; i++) {
+            if (fmt[i] & F_QUOTE) {
+                const last = quoteRanges[quoteRanges.length - 1];
+                if (last && last.end === i) last.end = i + 1;
+                else quoteRanges.push({ start: i, end: i + 1 });
+            }
+        }
+    }
+    // Cuts [a, b) wherever a block quote starts or ends. q is the quote's number, or -1.
+    const pieces = (a: number, b: number): { a: number; b: number; q: number }[] => {
+        if (quoteRanges.length === 0 || a >= b) return [{ a, b, q: -1 }];
+        const out: { a: number; b: number; q: number }[] = [];
+        let pos = a;
+        quoteRanges.forEach((r, q) => {
+            if (r.end <= pos || r.start >= b) return;
+            if (r.start > pos) out.push({ a: pos, b: r.start, q: -1 });
+            out.push({ a: Math.max(pos, r.start), b: Math.min(b, r.end), q });
+            pos = Math.min(b, r.end);
+        });
+        if (pos < b) out.push({ a: pos, b, q: -1 });
+        return out;
+    };
+    type Item = { q: number; node: React.ReactNode };
+    // Puts neighbouring pieces of the same block quote inside one indented block.
+    const grouped = (items: Item[], key: string): React.ReactNode[] => {
+        const out: React.ReactNode[] = [];
+        let i = 0;
+        while (i < items.length) {
+            const q = items[i].q;
+            if (q < 0) { out.push(items[i].node); i++; continue; }
+            const group: React.ReactNode[] = [];
+            while (i < items.length && items[i].q === q) group.push(items[i++].node);
+            out.push(<span key={`${key}-bq${q}-${i}`} style={{ display: 'block', marginLeft: BLOCK_QUOTE_INDENT }}>{group}</span>);
+        }
+        return out;
+    };
+    const flatItems = (items: Item[], a: number, b: number, key: string, className?: string) => {
+        pieces(a, b).forEach((p, n) => {
+            items.push({ q: p.q, node: <span key={`${key}-${n}`} className={className}>{styled(p.a, p.b, `${key}-${n}`)}</span> });
+        });
+    };
+
     if (highlightedRanges && highlightedRanges.length > 0 && !isRevisionMode) {
         const sortedRanges = [...highlightedRanges].sort((a, b) => a.start - b.start);
-        const elements: React.ReactNode[] = [];
+        const items: Item[] = [];
         let lastIndex = 0;
         sortedRanges.forEach((range, i) => {
             const start = Math.min(range.start, draftText.length);
             const end = Math.min(range.end, draftText.length);
             if (start > lastIndex) {
-                elements.push(<span key={`text-${i}`}>{draftText.slice(lastIndex, start)}</span>);
+                flatItems(items, lastIndex, start, `text-${i}`);
             }
             if (end > start) {
                 let className = "bg-yellow-200 rounded";
                 if (range.type === 'red-highlight') className = "bg-red-200 rounded";
                 if (range.type === 'blue-highlight') className = "bg-blue-200 rounded";
                 if (range.type === 'yellow-highlight') className = "bg-yellow-200 rounded";
-                elements.push(
-                    <span 
-                        key={`highlight-${i}`} 
-                        className={className}
-                    >
-                        {draftText.slice(start, end)}
-                    </span>
-                );
+                flatItems(items, start, end, `highlight-${i}`, className);
             }
             lastIndex = end;
         });
         if (lastIndex < draftText.length) {
-            elements.push(<span key="text-end">{draftText.slice(lastIndex)}</span>);
+            flatItems(items, lastIndex, draftText.length, 'text-end');
         }
-        return <>{elements}</>;
+        return <>{grouped(items, 'flat')}</>;
     }
     
     if ((highlightedSentenceIndexes === undefined || highlightedSentenceIndexes === null) && !isRevisionMode && !draftText.includes('➜')) {
-      return <span>{draftText}</span>;
+      if (!hasFmt) return <span>{draftText}</span>;
+      const items: Item[] = [];
+      flatItems(items, 0, draftText.length, 'all');
+      return <>{grouped(items, 'all')}</>;
     }
 
     const paragraphs = draftText.split('\n\n');
@@ -330,6 +395,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
           const showFocusOutline = isFocus && isRevisionMode && hasContent;
 
           let currentSentStart = paraStart;
+          const paraItems: Item[] = [];
 
           const renderedPara = (
             <div
@@ -342,7 +408,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   marginBottom: pIdx < paragraphs.length - 1 ? lineHeight : 0
               }}
             >
-                {sentences.map((sent, sIdx) => {
+                {(() => { sentences.forEach((sent, sIdx) => {
                   const globalIdx = sentenceCounter++;
                   const sentStart = currentSentStart;
                   currentSentStart += sent.length;
@@ -391,43 +457,43 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                   // Flow check special highlight for space after sentence
                   const showFlowYellowSpace = isYellow && isFocus;
 
-                  // Handle character-level highlights within the sentence
-                  let content: React.ReactNode = restOfSent;
-                  if (highlightedRanges && highlightedRanges.length > 0) {
-                      const offset = sentStart + arrowPart.length;
-                      const relevantRanges = highlightedRanges.filter(r => r.start < offset + restOfSent.length && r.end > offset);
-                      
-                      if (relevantRanges.length > 0) {
-                          const elements: React.ReactNode[] = [];
-                          let lastIndex = 0;
-                          const sortedRanges = [...relevantRanges].sort((a, b) => a.start - b.start);
+                  // The sentence's text, with character-level highlights inside it.
+                  // (a and b are positions in the whole draft.)
+                  const contentFor = (a: number, b: number, key: string): React.ReactNode => {
+                      const relevantRanges = (highlightedRanges || []).filter(r => r.start < b && r.end > a);
+                      if (relevantRanges.length === 0) return styled(a, b, key);
+                      const elements: React.ReactNode[] = [];
+                      let lastIndex = a;
+                      const sortedRanges = [...relevantRanges].sort((x, y) => x.start - y.start);
 
-                          sortedRanges.forEach((range, i) => {
-                              const start = Math.max(0, range.start - offset);
-                              const end = Math.min(restOfSent.length, range.end - offset);
+                      sortedRanges.forEach((range, i) => {
+                          const start = Math.max(a, range.start);
+                          const end = Math.min(b, range.end);
 
-                              if (start > lastIndex) {
-                                  elements.push(<span key={`text-${i}`}>{restOfSent.slice(lastIndex, start)}</span>);
-                              }
-                              if (end > start) {
-                                  let className = "bg-yellow-200 rounded";
-                                  if (range.type === 'red-highlight') className = "bg-red-200 rounded";
-                                  if (range.type === 'blue-highlight') className = "bg-blue-200 rounded";
-                                  if (range.type === 'yellow-highlight') className = "bg-yellow-200 rounded";
-                                  elements.push(
-                                      <span key={`highlight-${i}`} className={className}>
-                                          {restOfSent.slice(start, end)}
-                                      </span>
-                                  );
-                              }
-                              lastIndex = end;
-                          });
-                          if (lastIndex < restOfSent.length) {
-                              elements.push(<span key="text-end">{restOfSent.slice(lastIndex)}</span>);
+                          if (start > lastIndex) {
+                              elements.push(<span key={`text-${i}`}>{styled(lastIndex, start, `${key}-t${i}`)}</span>);
                           }
-                          content = <>{elements}</>;
+                          if (end > start) {
+                              let className = "bg-yellow-200 rounded";
+                              if (range.type === 'red-highlight') className = "bg-red-200 rounded";
+                              if (range.type === 'blue-highlight') className = "bg-blue-200 rounded";
+                              if (range.type === 'yellow-highlight') className = "bg-yellow-200 rounded";
+                              elements.push(
+                                  <span key={`highlight-${i}`} className={className}>
+                                      {styled(start, end, `${key}-h${i}`)}
+                                  </span>
+                              );
+                          }
+                          lastIndex = end;
+                      });
+                      if (lastIndex < b) {
+                          elements.push(<span key="text-end">{styled(lastIndex, b, `${key}-e`)}</span>);
                       }
-                  }
+                      return <>{elements}</>;
+                  };
+                  const contentStart = sentStart + arrowPart.length;
+                  // A sentence that runs into or out of a block quote is drawn in pieces.
+                  const sentPieces = pieces(contentStart, contentStart + restOfSent.length);
 
                   const isFirstInPart = !sentenceLabels?.[currentPartId]?.includes(globalIdx - 1);
                   const isLastInPart = !sentenceLabels?.[currentPartId]?.includes(globalIdx + 1);
@@ -445,20 +511,25 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
                   const showVisualArrow = arrowIndex === globalIdx;
 
-                  return (
-                    <React.Fragment key={sIdx}>
-                      {(arrowPart || showVisualArrow) && (
-                        <span className={`${activeLabelingPart || showVisualArrow ? 'text-indigo-600' : 'text-transparent'} select-none font-bold mr-1`}>
+                  if (arrowPart || showVisualArrow) {
+                      paraItems.push({ q: sentPieces[0].q, node: (
+                        <span key={`${sIdx}-arrow`} className={`${activeLabelingPart || showVisualArrow ? 'text-indigo-600' : 'text-transparent'} select-none font-bold mr-1`}>
                           ➜
                         </span>
-                      )}
+                      ) });
+                  }
+                  sentPieces.forEach((piece, pieceIdx) => {
+                      const isFirstPiece = pieceIdx === 0;
+                      const isLastPiece = pieceIdx === sentPieces.length - 1;
+                      paraItems.push({ q: piece.q, node: (
                       <span 
+                        key={`${sIdx}-p${pieceIdx}`}
                         className={`
                             ${bgColor} transition-all duration-200 relative
                             ${activeLabelingPart ? 'cursor-pointer hover:bg-indigo-100' : ''}
                             ${isLabeledForCurrent ? `${partBg} shadow-sm z-10 border-t-2 border-b-2 ${partColor}` : ''}
-                            ${isLabeledForCurrent && isFirstInPart ? `border-l-2 rounded-l-sm ml-0.5 pl-0.5` : ''}
-                            ${isLabeledForCurrent && isLastInPart ? `border-r-2 rounded-r-sm mr-0.5 pr-0.5` : ''}
+                            ${isLabeledForCurrent && isFirstInPart && isFirstPiece ? `border-l-2 rounded-l-sm ml-0.5 pl-0.5` : ''}
+                            ${isLabeledForCurrent && isLastInPart && isLastPiece ? `border-r-2 rounded-r-sm mr-0.5 pr-0.5` : ''}
                             ${isLabeledForAny && !isLabeledForCurrent ? 'opacity-60' : ''}
                             ${isThesis && isLabeledForCurrent ? 'text-sm' : ''}
                         `}
@@ -470,17 +541,19 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                             }
                         }}
                       >
-                        {showPartLabels && labelMnemonic && (
+                        {isFirstPiece && showPartLabels && labelMnemonic && (
                             <span className={`absolute -top-6 left-0 ${labelBg} text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow-md z-20 animate-fadeIn border border-white/20`}>
                                 {labelMnemonic}
                             </span>
                         )}
-                        {content}
+                        {contentFor(piece.a, piece.b, `${sIdx}-p${pieceIdx}`)}
                       </span>
-                      {showFlowYellowSpace && <span className="bg-yellow-200">&nbsp;&nbsp;</span>}
-                    </React.Fragment>
-                  );
-                })}
+                      ) });
+                  });
+                  if (showFlowYellowSpace) {
+                      paraItems.push({ q: sentPieces[sentPieces.length - 1].q, node: <span key={`${sIdx}-flow`} className="bg-yellow-200">&nbsp;&nbsp;</span> });
+                  }
+                }); return grouped(paraItems, `p${pIdx}`); })()}
             </div>
           );
           return renderedPara;
@@ -488,6 +561,8 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
       </>
     );
   }, [draftText, highlightedRanges, highlightedSentenceIndexes, isRevisionMode, sentenceLabels, activeLabelingPart, showPartLabels, stepIdToMnemonic, currentParagraphType, bodyParaRevisionType, bp3RevisionType, fontSize]);
+
+  const shortcutKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl+';
 
   const commonStyles: React.CSSProperties = {
       fontFamily: getFontFamilyValue(fontFamily),
@@ -527,6 +602,13 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                         <button onClick={() => handleFontSizeChange('lg')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'lg' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>L</button>
                         <button onClick={() => handleFontSizeChange('xl')} className={`px-2 py-1 text-xs font-bold rounded-md transition-colors ${fontSize === 'xl' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>XL</button>
                     </div>
+                    {/* onMouseDown is cancelled so the selection in the draft box is not lost when a button is clicked */}
+                    <div className="flex bg-slate-100 rounded-lg p-0.5 border border-slate-200" role="toolbar" aria-label="Text formatting">
+                        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editorRef.current?.toggleFormat(F_BOLD)} aria-pressed={!!(activeFormats & F_BOLD)} aria-label="Bold" title={`Bold (${shortcutKey}B)`} className={`w-7 py-1 text-xs font-black rounded-md transition-colors ${activeFormats & F_BOLD ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>B</button>
+                        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editorRef.current?.toggleFormat(F_ITALIC)} aria-pressed={!!(activeFormats & F_ITALIC)} aria-label="Italic" title={`Italic (${shortcutKey}I)`} className={`w-7 py-1 text-xs font-bold italic font-serif rounded-md transition-colors ${activeFormats & F_ITALIC ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>I</button>
+                        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editorRef.current?.toggleFormat(F_UNDERLINE)} aria-pressed={!!(activeFormats & F_UNDERLINE)} aria-label="Underline" title={`Underline (${shortcutKey}U)`} className={`w-7 py-1 text-xs font-bold underline rounded-md transition-colors ${activeFormats & F_UNDERLINE ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>U</button>
+                        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editorRef.current?.toggleBlockQuote()} aria-pressed={!!(activeFormats & F_QUOTE)} title="Block quote: select a long quote, then click here" className={`px-2 py-1 text-xs font-bold rounded-md transition-colors whitespace-nowrap ${activeFormats & F_QUOTE ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}>Block quote</button>
+                    </div>
                 </div>
             )}
         </div>
@@ -543,6 +625,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                 </button>
             ) : (
                 <button 
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={handlePlayAudio}
                     className={`flex items-center gap-1 px-3 py-1.5 ${speechStatus === 'paused' ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white text-indigo-600 border-indigo-200'} rounded-lg font-bold text-xs hover:brightness-110 transition-all shadow-sm`}
                 >
@@ -599,15 +682,21 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
               >
                 {renderedContent}
               </div>
-              <textarea
-                ref={textareaRef}
-                spellCheck="true"
-                className={`absolute inset-0 w-full h-full bg-transparent resize-none outline-none border-none focus:ring-0 z-20 ${activeLabelingPart ? 'opacity-0' : 'opacity-100'}`}
+              {stripMarks(draftText).length === 0 && (
+                <div aria-hidden="true" className="absolute inset-0 z-10 pointer-events-none text-slate-400" style={{ ...commonStyles, position: 'absolute', overflowY: 'hidden' }}>
+                  Start typing your paragraph here...
+                </div>
+              )}
+              <RichDraftEditor
+                ref={editorRef}
+                scrollRef={textareaRef}
+                ariaLabel="Your draft"
+                className={`absolute inset-0 w-full h-full bg-transparent outline-none border-none focus:ring-0 z-20 cursor-text ${activeLabelingPart ? 'opacity-0' : 'opacity-100'}`}
                 style={{ ...commonStyles, color: 'rgb(31, 41, 55)', caretColor: 'rgb(79, 70, 229)', position: 'absolute' }}
                 value={draftText}
-                onChange={(e) => { onDraftChange(e.target.value); }}
+                onChange={onDraftChange}
+                onActiveFormatsChange={setActiveFormats}
                 onScroll={handleScroll}
-                placeholder="Start typing your paragraph here..."
               />
             </div>
           </div>

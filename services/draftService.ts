@@ -1,4 +1,5 @@
 import { EssayDraft, ParagraphType, OutlineDraft, WritingSnapshot } from '../types';
+import { stripMarks } from './richText';
 
 const DRAFTS_KEY = 'argumentativeEssayDrafts_v2';
 const OUTLINES_KEY = 'argumentativeEssayOutlines';
@@ -141,7 +142,7 @@ export const archiveDraft = (draftId: number, archived: boolean = true): EssayDr
     return currentDrafts;
 };
 
-const countWords = (text: string) => text.trim().split(/\s+/).filter(w => w.length > 0).length;
+const countWords = (text: string) => stripMarks(text).trim().split(/\s+/).filter(w => w.length > 0).length;
 
 const formatSeconds = (s: number) => {
     const m = Math.floor(s / 60);

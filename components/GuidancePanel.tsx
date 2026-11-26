@@ -3,11 +3,13 @@ import { Step, WritingMode, ParagraphType, ExamplePair, AnalysisStrategy, Analys
 import { ChevronDownIcon, SpeakerWaveIcon } from './icons';
 import TextAsImage from './TextAsImage';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
-import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, findMissingSpaceIndices, STOP_WORDS, isProperNoun, isEvidenceSentence, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, BrokenQuoteResult, findPunctuationIndices, cleanArrows } from '../services/textUtils';
+import { findRepeatedWords, checkPunctuation, getSentences, findCapitalizationIndices, findMissingSpaceIndices, STOP_WORDS, isProperNoun, isEvidenceSentence, findLongQuotes, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, BrokenQuoteResult, findPunctuationIndices, cleanArrows } from '../services/textUtils';
 import HelpPopup from './HelpPopup';
 import ArgCheckHelpPopup from './ArgCheckHelpPopup';
 import { flowCheckQuestions, SAMPLE_QUOTE } from '../services/contentService';
 import { getStaticSynonyms } from '../services/synonymService';
+import { getRevisionFix, BLOCK_QUOTE_TIP, BLOCK_QUOTE_DONE_TIP } from '../services/revisionGuidance';
+import { formatRangeAsBlockQuote } from '../services/richText';
 
 interface GuidancePanelProps {
   step: Step | null;
@@ -322,6 +324,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   // Checklist states
   const [checkedRevisionIndices, setCheckedRevisionIndices] = useState<Set<number>>(new Set());
   const [revisionBatchStart, setRevisionBatchStart] = useState(0);
+  // Revision questions are asked one at a time. "No" opens a fix for that question.
+  const [revisionQuestionIndex, setRevisionQuestionIndex] = useState(0);
+  const [revisionNeedsFix, setRevisionNeedsFix] = useState(false);
+  const [revisionFixStemIndex, setRevisionFixStemIndex] = useState(0);
+  const [dismissedLongQuoteNotice, setDismissedLongQuoteNotice] = useState(false);
+  const [showBlockQuoteDone, setShowBlockQuoteDone] = useState(false);
 
   useEffect(() => {
       onBodyParaRevisionTypeChange?.(null);
@@ -819,6 +827,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     onHighlightSentence(null);
     setCheckedRevisionIndices(new Set());
     setRevisionBatchStart(0);
+    setRevisionQuestionIndex(0);
+    setRevisionNeedsFix(false);
+    setRevisionFixStemIndex(0);
+    setDismissedLongQuoteNotice(false);
+    setShowBlockQuoteDone(false);
     setHasInitializedFlowIndex(false);
     setFlowSentenceIndex(0);
     setFlowParaStart(0);
@@ -952,6 +965,26 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     }
   }, [draftText, step?.id, writingMode]);
 
+  // Notice quotes that are long enough to need an ellipsis or block-quote formatting.
+  const longQuoteNotice = useMemo(() => {
+      if (writingMode !== 'type' || !step) return null;
+      const isQuoteStep = step.id.includes('evidence') || step.id === 'argumentative_check';
+      if (!isQuoteStep) return null;
+      const paragraphs = draftText.split('\n\n');
+      const focusIdx = paragraphs.findIndex(p => p.includes('➜'));
+      const focusPara = focusIdx === -1 ? draftText : paragraphs[focusIdx];
+      // Where the focus paragraph starts in the whole draft
+      const paraStart = focusIdx === -1 ? 0 : paragraphs.slice(0, focusIdx).reduce((n, p) => n + p.length + 2, 0);
+      const longQuotes = findLongQuotes(focusPara);
+      if (longQuotes.length === 0) return null;
+      const first = longQuotes[0];
+      return {
+          message: `Your quote that starts "${first.preview}..." is ${first.wordCount} words long. ${BLOCK_QUOTE_TIP}`,
+          start: paraStart + first.start,
+          end: paraStart + first.end,
+      };
+  }, [draftText, step?.id, writingMode]);
+
   const handleAnalyzeRepetition = () => {
     const matches = findRepeatedWords(draftText);
     const words = matches.map(m => m.word);
@@ -970,15 +1003,15 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               if (isBody12 && !bodyParaRevisionType) {
                   // Auto-set to standard to show the standard items by default
                   onBodyParaRevisionTypeChange?.('standard');
-                  return "Label each of the parts that you have written, or write any required parts that you skipped.";
+                  return "Match each part of the paragraph to your draft. Click LABEL next to a part, then click the sentence or sentences in your draft that belong to it. If you have not written a required part yet, click WRITE.";
               }
               if (isBP3 && !bp3RevisionType) return "Did you write a counterargument paragraph or did you write about a third reason?";
-              return "Label each of the parts that you have written, or write any required parts that you skipped.";
+              return "Match each part of the paragraph to your draft. Click LABEL next to a part, then click the sentence or sentences in your draft that belong to it. If you have not written a required part yet, click WRITE.";
           }
-          return "Do you need help revising one of these parts?";
+          return "Which part do you want to revise? Pick one.";
       }
       if (isRevisionMode && step?.revisionQuestions && step.revisionQuestions.length > 0 && !writingForced) {
-          return "Check your work against this checklist:";
+          return "Reread the highlighted part of your draft. Then answer each question about it.";
       }
         if (step?.id === 'restate_claim') {
             if (conclusionStage === 'transition') return "Let's start your conclusion. First, pick a transition.";
@@ -1376,39 +1409,89 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       } else if (isBody12) {
           items = [
               { mnemonic: 'T', label: 'Topic sentence', stepId: 'topic_sentence' },
-              { mnemonic: 'I', label: 'Introduce important evidence 1', stepId: 'evidence1' },
-              { mnemonic: 'D', label: 'Detailed analysis 1', stepId: 'analyze1' },
-              { mnemonic: 'I', label: 'important evidence', stepId: 'evidence2' },
-              { mnemonic: 'D', label: 'detailed explanation', stepId: 'analyze2' },
-              { mnemonic: 'I', label: 'important evidence', stepId: 'evidence3', isOptional: true },
-              { mnemonic: 'D', label: 'detailed explanation', stepId: 'analyze3', isOptional: true },
-              { mnemonic: 'I', label: 'Introduce related counterargument', stepId: 'evidence_counter_mixed', isOptional: true },
-              { mnemonic: 'D', label: 'Detailed rebuttal', stepId: 'rebuttal_mixed', isOptional: true },
-              { mnemonic: 'E', label: 'Ending/conclusion sentence', stepId: 'conclusion_sentence' }
+              { mnemonic: 'I', label: 'Important evidence #1', stepId: 'evidence1' },
+              { mnemonic: 'D', label: 'Detailed explanation #1', stepId: 'analyze1' },
+              { mnemonic: 'I', label: 'Important evidence #2', stepId: 'evidence2' },
+              { mnemonic: 'D', label: 'Detailed explanation #2', stepId: 'analyze2' },
+              { mnemonic: 'I', label: 'Important evidence #3', stepId: 'evidence3', isOptional: true },
+              { mnemonic: 'D', label: 'Detailed explanation #3', stepId: 'analyze3', isOptional: true },
+              { mnemonic: 'I', label: 'Important evidence from the other side', stepId: 'evidence_counter_mixed', isOptional: true },
+              { mnemonic: 'D', label: 'Detailed explanation (rebuttal)', stepId: 'rebuttal_mixed', isOptional: true },
+              { mnemonic: 'E', label: 'Ending (concluding sentence)', stepId: 'conclusion_sentence' }
           ];
       } else if (isBP3) {
           if (bp3RevisionType === 'counter') {
               items = [
-                  { mnemonic: 'T', label: 'Topic sentence', stepId: 'topic_sentence' },
-                  { mnemonic: 'I', label: 'Introduce important evidence from the other side', stepId: 'evidence_counter_1' },
-                  { mnemonic: 'D', label: 'Detailed rebuttal', stepId: 'rebuttal_1' },
-                  { mnemonic: 'I', label: 'important evidence', stepId: 'evidence_counter_2' },
-                  { mnemonic: 'D', label: 'detailed explanation', stepId: 'rebuttal_2' },
-                  { mnemonic: 'E', label: 'Ending/conclusion sentence', stepId: 'conclusion_sentence_counter' }
+                  { mnemonic: 'T', label: "Topic sentence (the other side's view)", stepId: 'topic_sentence' },
+                  { mnemonic: 'I', label: 'Important evidence from the other side #1', stepId: 'evidence_counter_1' },
+                  { mnemonic: 'D', label: 'Detailed explanation (rebuttal) #1', stepId: 'rebuttal_1' },
+                  { mnemonic: 'I', label: 'Important evidence from the other side #2', stepId: 'evidence_counter_2' },
+                  { mnemonic: 'D', label: 'Detailed explanation (rebuttal) #2', stepId: 'rebuttal_2' },
+                  { mnemonic: 'E', label: 'Ending (concluding sentence)', stepId: 'conclusion_sentence_counter' }
               ];
           } else {
               items = [
                   { mnemonic: 'T', label: 'Topic sentence', stepId: 'topic_sentence' },
-                  { mnemonic: 'I', label: 'Introduce important evidence 1', stepId: 'evidence1' },
-                  { mnemonic: 'D', label: 'Detailed analysis/rebuttal 1', stepId: 'analyze1' },
-                  { mnemonic: 'I', label: 'important evidence', stepId: 'evidence2' },
-                  { mnemonic: 'D', label: 'detailed explanation', stepId: 'analyze2' },
-                  { mnemonic: 'E', label: 'Ending/conclusion sentence', stepId: 'conclusion_sentence' }
+                  { mnemonic: 'I', label: 'Important evidence #1', stepId: 'evidence1' },
+                  { mnemonic: 'D', label: 'Detailed explanation #1', stepId: 'analyze1' },
+                  { mnemonic: 'I', label: 'Important evidence #2', stepId: 'evidence2' },
+                  { mnemonic: 'D', label: 'Detailed explanation #2', stepId: 'analyze2' },
+                  { mnemonic: 'E', label: 'Ending (concluding sentence)', stepId: 'conclusion_sentence' }
               ];
           }
       }
 
+      // Adds a "[... goes here]." placeholder sentence for a part the student has not written yet,
+      // and labels it. Everything stays inside the paragraph being revised, and sentence numbers
+      // are counted the same way DraftPanel counts them (paragraph by paragraph).
+      const insertPartPlaceholder = (item: StructureItem, itemIdx: number) => {
+          const paragraphs = draftText.split('\n\n');
+          let focusP = paragraphs.findIndex(p => p.includes('➜'));
+          if (focusP === -1) focusP = paragraphs.length - 1;
+          const focusStart = paragraphs.slice(0, focusP).reduce((n, p) => n + getSentences(p).length, 0);
+          const focusSents = getSentences(paragraphs[focusP]);
+          const focusEnd = focusStart + focusSents.length;
+          const labelsInFocus = (stepId: string) =>
+              (sentenceLabels?.[stepId] || []).filter(i => i >= focusStart && i < focusEnd);
+
+          // Where does it go? Right after the nearest labeled part before it; otherwise right
+          // before the nearest labeled part after it; otherwise at the start or end of the paragraph.
+          let insertAt = -1;
+          for (let i = itemIdx - 1; i >= 0 && insertAt === -1; i--) {
+              const found = labelsInFocus(items[i].stepId);
+              if (found.length > 0) insertAt = Math.max(...found) + 1;
+          }
+          for (let i = itemIdx + 1; i < items.length && insertAt === -1; i++) {
+              const found = labelsInFocus(items[i].stepId);
+              if (found.length > 0) insertAt = Math.min(...found);
+          }
+          if (insertAt === -1) {
+              const realItems = items.filter(it => !it.isHeader);
+              const isFirstPart = realItems[0]?.stepId === item.stepId;
+              insertAt = isFirstPart ? focusStart : focusEnd;
+          }
+
+          // The period makes the placeholder count as its own sentence.
+          const placeholder = `[${item.label} goes here].`;
+          const local = insertAt - focusStart;
+          const parts = focusSents.slice();
+          const hadArrow = parts.length > 0 && /^➜\s?/.test(parts[0]);
+          if (hadArrow) parts[0] = parts[0].replace(/^➜\s?/, '');
+          if (local > 0 && !/\s$/.test(parts[local - 1])) parts[local - 1] += ' ';
+          parts.splice(local, 0, placeholder + (local < focusSents.length ? ' ' : ''));
+          const isOnlyArrow = focusSents.length === 1 && focusSents[0].replace('➜', '').trim() === '';
+          paragraphs[focusP] = (hadArrow || paragraphs[focusP].includes('➜') ? '➜ ' : '') + parts.join('').trim();
+
+          onDraftChange?.(paragraphs.join('\n\n'));
+          onHighlightSentence?.(insertAt);
+          // An empty paragraph (just the arrow) already counted as one sentence, so nothing shifts.
+          onLabelSentence?.(item.stepId, insertAt, !isOnlyArrow);
+      };
+
       const allChecked = items.every((item, idx) => item.isHeader || item.isOptional || checkedStructureIndices.has(idx) || (sentenceLabels && sentenceLabels[item.stepId]?.length > 0));
+
+      const nextItemToLabel = items.find((item, idx) => !item.isHeader && !item.isOptional && !checkedStructureIndices.has(idx) && !(sentenceLabels && sentenceLabels[item.stepId]?.length > 0));
+      const goToRevisionMenu = () => { stopSpeech(); setIsStructurePhase(false); onShowPartLabelsChange?.(false); };
 
       if (writingChoiceItem) {
         return (
@@ -1418,7 +1501,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 Ready to write?
               </h3>
               <p className={`text-slate-600 font-medium ${getFontSizeClass(fontSize)}`}>
-                Are you ready to write this part, or do you just want to label where it will go?
+                Are you ready to write this part now, or do you just want to mark the spot where it will go?
               </p>
             </div>
             
@@ -1436,38 +1519,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
               
               <button 
                 onClick={() => {
-                  const sentences = getSentences(draftText);
-                  let insertionSentIdx = -1;
-
-                  // Find the last labeled sentence of any preceding item
-                  for (let i = writingChoiceItem.idx - 1; i >= 0; i--) {
-                      const prevItem = items[i];
-                      if (sentenceLabels && sentenceLabels[prevItem.stepId]?.length > 0) {
-                          insertionSentIdx = Math.max(...sentenceLabels[prevItem.stepId]);
-                          break;
-                      }
-                  }
-
-                  let cleanLabel = writingChoiceItem.item.label;
-                  if (cleanLabel.toLowerCase().startsWith('write the ')) cleanLabel = cleanLabel.slice(10);
-                  else if (cleanLabel.toLowerCase().startsWith('write ')) cleanLabel = cleanLabel.slice(6);
-                  
-                  const placeholder = `[${cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1)}${cleanLabel.toLowerCase().includes('here') ? '' : ' here'}]`;
-                  let newText = "";
-                  let targetIdx = 0;
-                  if (insertionSentIdx === -1) {
-                      const cleanDraft = draftText.replace(/^➜\s*/, '');
-                      newText = "➜ " + placeholder + (cleanDraft ? " " + cleanDraft : "");
-                      targetIdx = 0;
-                  } else {
-                      const before = sentences.slice(0, insertionSentIdx + 1).join("");
-                      const after = sentences.slice(insertionSentIdx + 1).join("");
-                      newText = before.trimEnd() + " " + placeholder + (after ? " " + after.trimStart() : "");
-                      targetIdx = insertionSentIdx + 1;
-                  }
-                  onDraftChange?.(newText);
-                  onHighlightSentence?.(targetIdx);
-                  onLabelSentence?.(writingChoiceItem.item.stepId, targetIdx, true);
+                  insertPartPlaceholder(writingChoiceItem.item, writingChoiceItem.idx);
                   setWritingChoiceItem(null);
                 }}
                 className="w-full bg-white border-2 border-indigo-100 text-indigo-700 py-4 rounded-2xl font-black text-lg hover:bg-indigo-50 transition-all active:scale-[0.98]"
@@ -1488,22 +1540,41 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
       return (
           <div className="space-y-6 animate-fadeIn">
-              {activeLabelingPart && (
-                  <div className="bg-indigo-600 text-white p-4 rounded-xl shadow-lg animate-bounce mb-4">
-                      <div className="flex justify-between items-center">
+              {activeLabelingPart ? (
+                  <div className="bg-indigo-600 text-white p-4 rounded-xl shadow-lg mb-4">
+                      <div className="flex justify-between items-center gap-3">
                           <div>
-                              <p className="text-xs font-black uppercase tracking-widest opacity-80">Labeling Mode</p>
-                              <p className="font-bold">Click on the sentence(s) that are part of the {items.find(it => it.stepId === activeLabelingPart)?.label || 'this part'}.</p>
+                              <p className="text-xs font-black uppercase tracking-widest opacity-80">Labeling: {items.find(it => it.stepId === activeLabelingPart)?.label || 'this part'}</p>
+                              <p className="font-bold">In your draft, click every sentence that belongs to this part. Click a sentence again to undo. Then click Done.</p>
                           </div>
                           <button 
-                            onClick={() => onActiveLabelingPartChange?.(null)}
-                            className="bg-white text-indigo-600 px-3 py-1 rounded-lg font-black text-xs hover:bg-indigo-50 transition-all"
+                            onClick={() => {
+                                onActiveLabelingPartChange?.(null);
+                                // Everything is labeled: move on and ask what to revise.
+                                if (allChecked) goToRevisionMenu();
+                            }}
+                            className="bg-white text-indigo-600 px-4 py-2 rounded-lg font-black text-sm hover:bg-indigo-50 transition-all flex-shrink-0"
                           >
                             Done
                           </button>
                       </div>
                   </div>
-              )}
+              ) : allChecked ? (
+                  <div className="bg-green-50 border-2 border-green-200 p-4 rounded-xl space-y-3">
+                      <p className={`text-green-900 font-bold ${getFontSizeClass(fontSize)}`}>Every part is labeled. Next, choose what you want to revise.</p>
+                      <button onClick={goToRevisionMenu} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-lg hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Choose what to revise</button>
+                  </div>
+              ) : nextItemToLabel ? (
+                  <div className="bg-amber-50 border-2 border-amber-200 p-4 rounded-xl space-y-3">
+                      <p className={`text-amber-900 font-bold ${getFontSizeClass(fontSize)}`}>
+                          Next part to find: <span className="font-black">{nextItemToLabel.mnemonic ? `${nextItemToLabel.mnemonic}: ` : ''}{nextItemToLabel.label}</span>
+                      </p>
+                      <div className="flex gap-2">
+                          <button onClick={() => onActiveLabelingPartChange?.(nextItemToLabel.stepId)} className="flex-1 bg-indigo-600 text-white rounded-lg font-black py-2.5 px-3 hover:bg-indigo-700 transition-all">I wrote it. Let me label it</button>
+                          <button onClick={() => setWritingChoiceItem({ item: nextItemToLabel, idx: items.indexOf(nextItemToLabel) })} className="flex-1 bg-white border-2 border-indigo-100 text-indigo-700 rounded-lg font-black py-2.5 px-3 hover:bg-indigo-50 transition-all">I didn't write it yet</button>
+                      </div>
+                  </div>
+              ) : null}
               <div className="bg-indigo-50 p-6 rounded-2xl border-2 border-indigo-100 shadow-sm">
                   <div className="flex justify-between items-center mb-6">
                       <h4 className="text-indigo-900 font-black text-xs uppercase tracking-[0.2em]">Paragraph Parts</h4>
@@ -1634,10 +1705,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                       })}
                   </div>
               </div>
-              {allChecked ? (
-                  <button onClick={() => { stopSpeech(); setIsStructurePhase(false); onShowPartLabelsChange?.(false); }} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-xl hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Go to Revision Menu</button>
-              ) : (
-                  <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 text-center"><p className="text-amber-800 text-sm font-bold">Label each of the parts that you have written, or write any required parts that you skipped.</p></div>
+              {allChecked && !activeLabelingPart && (
+                  <button onClick={goToRevisionMenu} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-xl hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Choose what to revise</button>
               )}
           </div>
       );
@@ -1825,46 +1894,81 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   const renderRevisionQuestions = () => {
     const questions = randomizedQuestions;
-    const visibleCount = Math.min(revisionBatchStart + 3, questions.length);
-    const visibleQuestions = questions.slice(0, visibleCount);
-    const hasMore = visibleCount < questions.length;
+    const total = questions.length;
+    const finished = revisionQuestionIndex >= total;
+    const goToQuestion = (idx: number) => {
+        stopSpeech();
+        setRevisionQuestionIndex(idx);
+        setRevisionNeedsFix(false);
+        setRevisionFixStemIndex(0);
+        setSuggestionMode('hide');
+    };
+
+    if (finished) {
+        return (
+            <div className="space-y-4 animate-fadeIn">
+                <div className="bg-green-50 p-6 rounded-2xl border-2 border-green-200 text-center space-y-2">
+                    <p className={`text-green-900 font-black ${getFontSizeClass(fontSize)}`}>You checked every question for this part.</p>
+                    <p className={`text-green-800 font-bold ${getLabelSizeClass(fontSize)}`}>Click "Revise next part" to keep going, or "Go to Menu" to pick a different part.</p>
+                </div>
+                <button onClick={() => goToQuestion(0)} className="text-indigo-600 text-sm font-bold">← Go through the questions again</button>
+            </div>
+        );
+    }
+
+    const question = questions[revisionQuestionIndex];
+    const fix = revisionNeedsFix && step ? getRevisionFix(question, step, revisionSteps || []) : null;
+    const fixStems = (fix?.stems || []).slice(0, 12);
+    const currentFixStem = fixStems.length > 0 ? fixStems[revisionFixStemIndex % fixStems.length] : null;
+
     return (
-        <div className="space-y-6 animate-fadeIn">
-            <div className="bg-amber-50 p-6 rounded-2xl border-2 border-amber-100 shadow-sm relative overflow-hidden">
-                <h4 className="text-amber-900 font-black text-xs uppercase tracking-[0.2em] mb-4 flex items-center gap-2"><span className="w-2 h-2 bg-amber-500 rounded-full" />Revision Checklist</h4>
-                <ul className="space-y-4">
-                    {visibleQuestions.map((q, localIdx) => {
-                        const globalIdx = localIdx;
-                        return (
-                            <li key={globalIdx} className="flex gap-3 items-start group">
-                                <input type="checkbox" checked={checkedRevisionIndices.has(globalIdx)} onChange={() => {
-                                    const newSet = new Set(checkedRevisionIndices);
-                                    if (newSet.has(globalIdx)) newSet.delete(globalIdx); else newSet.add(globalIdx);
-                                    setCheckedRevisionIndices(newSet);
-                                }} className="w-5 h-5 rounded border-amber-300 text-amber-600 mt-1 cursor-pointer" />
-                                <button onClick={() => handleAudioToggle(q)} className="mt-1 p-1 rounded-full text-amber-400 hover:text-amber-600 flex-shrink-0"><SpeakerWaveIcon className="w-4 h-4" /></button>
-                                <span className={`text-amber-900 font-bold leading-tight ${getFontSizeClass(fontSize)} ${checkedRevisionIndices.has(globalIdx) ? 'opacity-40 line-through' : ''}`}>{q}</span>
-                            </li>
-                        );
-                    })}
-                </ul>
-                {hasMore && (
-                    <button 
-                        onClick={() => setRevisionBatchStart(prev => prev + 3)} 
-                        className="mt-6 w-full py-2.5 bg-amber-600 text-white rounded-lg font-black text-xs uppercase tracking-widest hover:bg-amber-700 flex items-center justify-center gap-2"
-                    >
-                        See More Questions
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
-                    </button>
-                )}
+        <div className="space-y-5 animate-fadeIn">
+            <div className="bg-amber-50 p-6 rounded-2xl border-2 border-amber-100 shadow-sm">
+                <div className="flex items-center justify-between mb-3">
+                    <h4 className="text-amber-900 font-black text-xs uppercase tracking-[0.2em] flex items-center gap-2"><span className="w-2 h-2 bg-amber-500 rounded-full" />Question {revisionQuestionIndex + 1} of {total}</h4>
+                    <button onClick={() => handleAudioToggle(question)} className={`p-1.5 rounded-full flex-shrink-0 ${playingText === question ? 'bg-amber-200 text-amber-800' : 'text-amber-500 hover:text-amber-700'}`} aria-label="Read the question aloud"><SpeakerWaveIcon className="w-5 h-5" /></button>
+                </div>
+                <p className={`text-amber-900 font-bold leading-snug ${getFontSizeClass(fontSize)}`}>{question}</p>
             </div>
-            <div className="pt-4 flex flex-col gap-3">
-                <button onClick={() => setSuggestionMode(suggestionMode === 'show' ? 'hide' : 'show')} className={`w-full rounded-xl font-black transition-all flex items-center justify-center gap-2 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)} ${suggestionMode === 'show' ? 'bg-indigo-100 text-indigo-800' : 'bg-white text-indigo-600 border border-indigo-100'}`}>
-                    {suggestionMode === 'show' ? "Close Ideas" : "Show me ideas"}
-                    <ChevronDownIcon className={`w-5 h-5 transition-transform ${suggestionMode === 'show' ? 'rotate-180' : ''}`} />
-                </button>
-            </div>
-            {suggestionMode === 'show' && <div className="animate-fadeIn mt-4">{renderStemsOrStrategies()}</div>}
+
+            {!revisionNeedsFix ? (
+                <div className="grid grid-cols-2 gap-3">
+                    <button onClick={() => goToQuestion(revisionQuestionIndex + 1)} className={`bg-indigo-600 text-white rounded-xl font-black shadow-md hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Yes</button>
+                    <button onClick={() => { stopSpeech(); setRevisionNeedsFix(true); setRevisionFixStemIndex(0); }} className={`bg-white border-2 border-indigo-200 text-indigo-700 rounded-xl font-black shadow-sm hover:bg-indigo-50 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>No / Not sure</button>
+                </div>
+            ) : fix && (
+                <div className="space-y-4 animate-fadeIn">
+                    <div className="bg-indigo-50 p-5 rounded-2xl border-2 border-indigo-100">
+                        <div className="flex items-center justify-between mb-2">
+                            <h4 className="text-indigo-900 font-black text-xs uppercase tracking-[0.2em]">How to fix it</h4>
+                            <button onClick={() => handleAudioToggle(fix.tip)} className={`p-1.5 rounded-full flex-shrink-0 ${playingText === fix.tip ? 'bg-indigo-200 text-indigo-800' : 'text-indigo-400 hover:text-indigo-600'}`} aria-label="Read the tip aloud"><SpeakerWaveIcon className="w-5 h-5" /></button>
+                        </div>
+                        <p className={`text-indigo-900 font-bold leading-snug ${getFontSizeClass(fontSize)}`}>{fix.tip}</p>
+                    </div>
+
+                    {currentFixStem && (
+                        <div className="space-y-3">
+                            <p className={`font-black text-slate-700 ${getLabelSizeClass(fontSize)}`}>{fix.stemsLabel || 'Sentence starters'} ({(revisionFixStemIndex % fixStems.length) + 1} of {fixStems.length})</p>
+                            <div className="bg-white p-6 rounded-xl border-2 border-indigo-100 shadow-sm">
+                                <TextAsImage text={currentFixStem.stem} example={currentFixStem.example} fontSize={fontSize} />
+                            </div>
+                            {fixStems.length > 1 && (
+                                <button onClick={() => setRevisionFixStemIndex(prev => (prev + 1) % fixStems.length)} className={`w-full bg-indigo-50 text-indigo-700 rounded-lg font-bold border border-indigo-200 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>New Idea</button>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-3">
+                        <button onClick={() => goToQuestion(revisionQuestionIndex + 1)} className={`bg-indigo-600 text-white rounded-xl font-black shadow-md hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I fixed it</button>
+                        <button onClick={() => goToQuestion(revisionQuestionIndex + 1)} className={`bg-white border-2 border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Skip this question</button>
+                    </div>
+                    <button onClick={() => setRevisionNeedsFix(false)} className="text-indigo-600 text-sm font-bold">← Back to the question</button>
+                </div>
+            )}
+
+            {revisionQuestionIndex > 0 && !revisionNeedsFix && (
+                <button onClick={() => goToQuestion(revisionQuestionIndex - 1)} className="text-indigo-600 text-sm font-bold">← Previous question</button>
+            )}
         </div>
     );
   };
@@ -2788,7 +2892,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         const issues = findMissingSpaceIndices(draftText);
         return (
             <div className="space-y-6 animate-fadeIn">
-                {issues.length === 0 ? <div className="bg-green-50 p-6 rounded-xl text-green-800 font-bold text-center">Good work! You used spaces correctly with all punctuation.</div> : <div className="text-center"><p className={getFontSizeClass(fontSize)}>Check for incorrect spaces BEFORE a punctuation mark, or missing spaces AFTER punctuation.</p></div>}
+                {issues.length === 0 ? <div className="bg-green-50 p-6 rounded-xl text-green-800 font-bold text-center">Good work! You used spaces correctly with all punctuation.</div> : <div className="text-center"><p className={`text-slate-600 font-bold ${getFontSizeClass(fontSize)}`}>{issues.length === 1 ? 'There is 1 spot to check. It is highlighted in yellow.' : `There are ${issues.length} spots to check. They are highlighted in yellow.`}</p></div>}
                 <button onClick={onNextStep} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finished checking spaces</button>
             </div>
         );
@@ -3185,6 +3289,39 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 <TextAsImage text={currentInstruction} hideAudioIcon fontSize={fontSize} />
               </div>
           </div>
+          {longQuoteNotice && !dismissedLongQuoteNotice && (
+              <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 space-y-2 animate-fadeIn">
+                  <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-amber-900 font-black text-xs uppercase tracking-[0.2em]">Long quote</h4>
+                      <button onClick={() => handleAudioToggle(longQuoteNotice.message)} className="p-1 rounded-full text-amber-500 hover:text-amber-700 flex-shrink-0" aria-label="Read aloud"><SpeakerWaveIcon className="w-4 h-4" /></button>
+                  </div>
+                  <p className={`text-amber-900 font-bold ${getFontSizeClass(fontSize)}`}>{longQuoteNotice.message}</p>
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                      {onDraftChange && (
+                          <button
+                              onClick={() => {
+                                  onDraftChange(formatRangeAsBlockQuote(draftText, longQuoteNotice.start, longQuoteNotice.end));
+                                  setShowBlockQuoteDone(true);
+                              }}
+                              className="bg-amber-600 hover:bg-amber-700 text-white font-black text-sm px-4 py-2 rounded-xl shadow-sm"
+                          >
+                              Make it a block quote
+                          </button>
+                      )}
+                      <button onClick={() => setDismissedLongQuoteNotice(true)} className="text-amber-700 font-black text-sm underline">OK, got it</button>
+                  </div>
+              </div>
+          )}
+          {showBlockQuoteDone && (
+              <div className="bg-green-50 border-2 border-green-200 rounded-2xl p-4 space-y-2 animate-fadeIn">
+                  <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-green-900 font-black text-xs uppercase tracking-[0.2em]">Block quote</h4>
+                      <button onClick={() => handleAudioToggle(BLOCK_QUOTE_DONE_TIP)} className="p-1 rounded-full text-green-600 hover:text-green-800 flex-shrink-0" aria-label="Read aloud"><SpeakerWaveIcon className="w-4 h-4" /></button>
+                  </div>
+                  <p className={`text-green-900 font-bold ${getFontSizeClass(fontSize)}`}>{BLOCK_QUOTE_DONE_TIP}</p>
+                  <button onClick={() => setShowBlockQuoteDone(false)} className="text-green-700 font-black text-sm underline">OK, got it</button>
+              </div>
+          )}
           <div className="mt-4">
               {renderStepContent()}
           </div>

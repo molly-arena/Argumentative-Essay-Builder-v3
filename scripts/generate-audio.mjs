@@ -233,6 +233,18 @@ function extractStemsAndExamples(src) {
     return [...strings];
 }
 
+// Revision "How to fix it" tips: every full-sentence string literal in revisionGuidance.ts
+function extractRevisionTips(src) {
+    const strings = new Set();
+    const rx = /'((?:[^'\\\n]|\\.)*)'/g;
+    let m;
+    while ((m = rx.exec(src)) !== null) {
+        const s = m[1].replace(/\\'/g, "'").trim();
+        if (s.length > 40 && /[.!?)]$/.test(s)) strings.add(s);
+    }
+    return [...strings];
+}
+
 // ─── Collect all strings ──────────────────────────────────────────────────────
 function collectAllStrings() {
     const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -242,6 +254,7 @@ function collectAllStrings() {
 
     add(extractFromContentService(read('services/contentService.ts')));
     add(extractStemsAndExamples(read('services/contentService.ts')));
+    add(extractRevisionTips(read('services/revisionGuidance.ts')));
     add(extractSpeakCalls(read('App.tsx')));
     add(extractSpeakCalls(read('components/GuidancePanel.tsx')));
     add(extractSpeakCalls(read('components/WelcomeScreen.tsx')));

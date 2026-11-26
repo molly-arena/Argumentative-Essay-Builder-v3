@@ -33,7 +33,8 @@ import {
     flowCheckStep,
     restateBody1Suggestions,
     restateBody2Suggestions,
-    restateBody3Suggestions
+    restateBody3Suggestions,
+    easyModeSteps
 } from './services/contentService';
 import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport, renameDraft, archiveDraft, archiveOutline } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
@@ -389,6 +390,9 @@ const App: React.FC = () => {
     const [showPostFinishSummary, setShowPostFinishSummary] = useState(false);
     const [showWritingModeScreen, setShowWritingModeScreen] = useState(false);
     const [writingMode, setWritingMode] = useState<WritingMode>('type');
+    const [isEasyMode, setIsEasyMode] = useState(false);
+    const [showModeSelection, setShowModeSelection] = useState(false);
+    const [showEasyModeConfirm, setShowEasyModeConfirm] = useState(false);
     const [isCheckingFlow, setIsCheckingFlow] = useState(false);
     const [manualHighlightIndex, setManualHighlightIndex] = useState<number | number[] | { yellow?: number[]; blue?: number[] } | null>(null);
     const [manualHighlightRanges, setManualHighlightRanges] = useState<{ start: number; end: number; type?: string; suggestion?: string }[] | null>(null);
@@ -446,6 +450,7 @@ const App: React.FC = () => {
             [showAudioPreference, 'Audio Preference'],
             [showTimerConfig, 'Timer Config'],
             [showWritingModeScreen, 'Writing Mode Selection'],
+            [showModeSelection, 'Mode Selection'],
             [showPostFinishSummary, 'Post-Finish Summary'],
             [showBody3ReasonWarning, 'Body 3 Type Warning'],
             [showBody3MixChoice, 'Body 3 Mix Choice'],
@@ -518,11 +523,16 @@ const App: React.FC = () => {
     useEffect(() => { setCompletedBridgeParts([]); }, [currentParagraphType]);
 
     const prevSentencesRef = useRef<string[]>([]);
+    // Set when a placeholder sentence is inserted and its labels were already moved by
+    // handleLabelSentence, so the automatic shift below must not move them a second time.
+    const labelsAlreadyShiftedRef = useRef(false);
     useEffect(() => {
         const newSentences = getSentences(draftText);
         const oldSentences = prevSentencesRef.current;
-        
-        if (oldSentences.length > 0 && newSentences.length !== oldSentences.length) {
+        const skipShift = labelsAlreadyShiftedRef.current;
+        labelsAlreadyShiftedRef.current = false;
+
+        if (!skipShift && oldSentences.length > 0 && newSentences.length !== oldSentences.length) {
             setSentenceLabels(prev => {
                 const next = { ...prev };
                 const diff = newSentences.length - oldSentences.length;
@@ -580,10 +590,10 @@ const App: React.FC = () => {
     }, [autoAudio, showTimerConfig]);
 
     useEffect(() => {
-        if (autoAudio && currentView === 'essay' && !currentParagraphType && !showAudioPreference && !showTimerConfig) {
+        if (autoAudio && currentView === 'essay' && !currentParagraphType && !showAudioPreference && !showModeSelection && !showTimerConfig) {
             speak("Which paragraph are you writing?");
         }
-    }, [autoAudio, currentView, currentParagraphType, showAudioPreference, showTimerConfig]);
+    }, [autoAudio, currentView, currentParagraphType, showAudioPreference, showModeSelection, showTimerConfig]);
 
     useEffect(() => {
         if (autoAudio && showWritingModeScreen) {
@@ -604,11 +614,11 @@ const App: React.FC = () => {
     }, [autoAudio, showBody3MixChoice]);
 
     useEffect(() => {
-        if (autoAudio && currentView === 'essay' && currentParagraphType && !paragraphContent && !showAudioPreference && !showTimerConfig && !showWritingModeScreen && !showBody3ReasonWarning && !showBody3MixChoice) {
+        if (autoAudio && currentView === 'essay' && currentParagraphType && !paragraphContent && !showAudioPreference && !showModeSelection && !showEasyModeConfirm && !showTimerConfig && !showWritingModeScreen && !showBody3ReasonWarning && !showBody3MixChoice) {
             const prompt = content[currentParagraphType]?.initialQuestion?.prompt;
             if (prompt) speak(prompt);
         }
-    }, [autoAudio, currentView, currentParagraphType, paragraphContent, showAudioPreference, showTimerConfig, showWritingModeScreen, showBody3ReasonWarning, showBody3MixChoice]);
+    }, [autoAudio, currentView, currentParagraphType, paragraphContent, showAudioPreference, showModeSelection, showEasyModeConfirm, showTimerConfig, showWritingModeScreen, showBody3ReasonWarning, showBody3MixChoice]);
 
     useEffect(() => {
         if (autoAudio && revisionPhase === 'audio_prompt') {
@@ -690,6 +700,9 @@ const App: React.FC = () => {
         setParagraphContent(null);
         setIsCheckingFlow(false);
         setShowAudioPreference(false);
+        setShowModeSelection(false);
+        setShowEasyModeConfirm(false);
+        setIsEasyMode(false);
         setShowWritingModeScreen(false);
         setIsRevisionMode(false);
         setManualHighlightIndex(null);
@@ -947,18 +960,8 @@ const App: React.FC = () => {
                 
                 setIsRevisionMode(false);
                 setCurrentParagraphType(nextType);
-                
-                // For paragraphs with set steps (like Intro/Conclusion), initialize content directly
-                if (nextType === 'introduction' || nextType === 'conclusion') {
-                    setParagraphContent(nextType === 'conclusion' ? getDynamicConclusionSteps(existingDraft) : content[nextType].steps);
-                    setCurrentStepIndex(0);
-                    setShowWritingModeScreen(false); // Skip selection screen
-                    setShowTimerConfig(true); // Still show timer config for new paragraph
-                } else {
-                    setParagraphContent(null);
-                    setShowAudioPreference(true);
-                }
-                
+                setShowAudioPreference(true);
+
                 setDraftText(buildFullEssayString(existingDraft, nextType, true));
             } else {
                 handleParagraphTypeSelection(nextType);
@@ -1011,10 +1014,8 @@ const App: React.FC = () => {
 
         if (isRevisionMode) {
             setShowWritingModeScreen(false);
-        } else if (currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') {
-            setShowWritingModeScreen(true);
         } else {
-            setShowWritingModeScreen(false);
+            setShowWritingModeScreen(true);
         }
     };
 
@@ -1300,7 +1301,16 @@ const App: React.FC = () => {
     const handleWritingModeChoice = (mode: WritingMode) => {
         setWritingMode(mode);
         setShowWritingModeScreen(false);
-        if (currentParagraphType && !content[currentParagraphType].initialQuestion) {
+        setShowModeSelection(true);
+    };
+
+    const handleModeSelected = (easy: boolean) => {
+        setIsEasyMode(easy);
+        setShowModeSelection(false);
+        if (easy && currentParagraphType) {
+            setParagraphContent(easyModeSteps[currentParagraphType]);
+            setCurrentStepIndex(0);
+        } else if (currentParagraphType && !content[currentParagraphType].initialQuestion) {
             setParagraphContent(
                 currentParagraphType === 'conclusion'
                     ? getDynamicConclusionSteps(essayDraft)
@@ -1683,6 +1693,13 @@ const App: React.FC = () => {
         setCurrentSnapshots(prev => [...prev, snapshot]);
     }, [paragraphContent, currentStepIndex, draftText, currentParagraphType, writingMode]);
 
+    // True for spelling-mechanics checks that currently have no problems to show.
+    const checkStepHasNothingToFix = (stepId: string) => {
+        if (stepId === 'spaces_check') return writingMode === 'handwrite' || findMissingSpaceIndices(draftText).length === 0;
+        if (stepId === 'capitalization_check') return findCapitalizationIndices(draftText).length === 0;
+        return false;
+    };
+
     const handleStepAdvancement = () => {
         captureSnapshot('next');
         handleRevisionsChecked();
@@ -1838,6 +1855,13 @@ const App: React.FC = () => {
             return;
         }
 
+        if (showModeSelection) {
+            setShowModeSelection(false);
+            setShowEasyModeConfirm(false);
+            setShowWritingModeScreen(true);
+            return;
+        }
+
         if (showAudioPreference) {
             setShowAudioPreference(false);
             setCurrentParagraphType(null);
@@ -1864,7 +1888,10 @@ const App: React.FC = () => {
                     setPendingParagraphType(null);
                 }
             } else {
-                setCurrentStepIndex(currentStepIndex - 1);
+                // Don't send the student back to a check that has nothing to fix
+                let prev = currentStepIndex - 1;
+                while (prev > 0 && paragraphContent && checkStepHasNothingToFix(paragraphContent[prev].id)) prev--;
+                setCurrentStepIndex(prev);
             }
         } else {
             let prevIdx = currentStepIndex - 1;
@@ -1880,7 +1907,12 @@ const App: React.FC = () => {
             if (isRevisionMode && !hasCompletedPreRevisionChecks && paragraphContent) {
                 while (prevIdx >= 0) {
                     const prevStep = paragraphContent[prevIdx];
-                    if (prevStep.id === 'spaces_check' && writingMode === 'handwrite') {
+                    // Don't send the student back to a check that has nothing to fix
+                    if (prevStep.id === 'spaces_check' && (writingMode === 'handwrite' || findMissingSpaceIndices(draftText).length === 0)) {
+                        prevIdx--;
+                        continue;
+                    }
+                    if (prevStep.id === 'capitalization_check' && findCapitalizationIndices(draftText).length === 0) {
                         prevIdx--;
                         continue;
                     }
@@ -1893,7 +1925,9 @@ const App: React.FC = () => {
                 // Go back to pre-checks
                 setHasCompletedPreRevisionChecks(false);
                 setParagraphContent(initialCheckingSequence);
-                setCurrentStepIndex(initialCheckingSequence.length - 1);
+                let lastCheck = initialCheckingSequence.length - 1;
+                while (lastCheck > 0 && checkStepHasNothingToFix(initialCheckingSequence[lastCheck].id)) lastCheck--;
+                setCurrentStepIndex(lastCheck);
             }
             else if (currentStepIndex === 0 && !isRevisionMode) {
                 // Back from first writing step — return to pre-writing setup screens
@@ -1916,6 +1950,7 @@ const App: React.FC = () => {
     };
 
     const handleLabelSentence = (partId: string, sentenceIndex: number, shift: boolean = false) => {
+        if (shift) labelsAlreadyShiftedRef.current = true;
         setSentenceLabels(prev => {
             const next = { ...prev };
             if (sentenceIndex === -1) {
@@ -2128,14 +2163,93 @@ const App: React.FC = () => {
                                     <button onClick={() => speak("Do you want to hear the directions read out loud?")} className="flex-shrink-0 p-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-all" aria-label="Read question aloud"><SpeakerWaveIcon className="w-6 h-6" /></button>
                                 </div>
                                 <div className="flex gap-4">
-                                  <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); if (isRevisionMode || currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Yes</button>
-                                  <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); if (isRevisionMode || currentParagraphType === 'introduction' || currentParagraphType === 'conclusion') setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">No</button>
+                                  <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); setShowTimerConfig(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Yes</button>
+                                  <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); setShowTimerConfig(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">No</button>
                                 </div>
                             </div>
                             <NavigationFooter />
                         </div>
                     ) : showTimerConfig ? (
                         <TimerConfigScreen />
+                    ) : showWritingModeScreen ? (
+                        <div className="flex-grow flex flex-col items-center justify-center">
+                            <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
+                                {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
+                                <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">How will you write your paragraph?</p>
+                                <div className="flex gap-4">
+                                  <button onClick={() => { stopSpeech(); handleWritingModeChoice('type'); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Type it here</button>
+                                  <button onClick={() => { stopSpeech(); handleWritingModeChoice('handwrite'); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">On paper</button>
+                                </div>
+                            </div>
+                            <NavigationFooter />
+                        </div>
+                    ) : showModeSelection ? (
+                        <div className="flex-grow flex flex-col items-center justify-center">
+                            <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-lg w-full mx-4">
+                                {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
+                                <p className="text-2xl text-slate-700 font-bold mb-8 leading-relaxed">How would you like to write?</p>
+                                <div className="flex flex-col gap-4">
+                                    <button
+                                        onClick={() => handleModeSelected(false)}
+                                        className="w-full bg-indigo-600 text-white px-8 py-5 rounded-xl font-black text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95"
+                                    >
+                                        Normal Mode
+                                    </button>
+                                    <p className="text-sm text-slate-500 font-medium -mt-1">Choose your own strategies and sentence starters</p>
+                                    <button
+                                        onClick={() => setShowEasyModeConfirm(true)}
+                                        className="w-full bg-white border-2 border-slate-200 text-slate-700 px-8 py-5 rounded-xl font-black text-xl hover:bg-slate-50 hover:border-slate-300 transition-all active:scale-95 mt-2"
+                                    >
+                                        Easy Mode
+                                    </button>
+                                    <p className="text-sm text-slate-500 font-medium -mt-1">
+                                        One simple sentence starter per step — no choices to make.<br/>
+                                        <span className="text-amber-600 font-bold">Only use this if it is your first time writing this type of paragraph, or if you haven't written one in a long time and aren't ready to make creative choices yet.</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <NavigationFooter />
+                            {showEasyModeConfirm && (
+                                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[500] backdrop-blur-sm">
+                                    <div className="bg-white rounded-[2rem] shadow-2xl p-10 w-full max-w-md text-center">
+                                        <div className="w-16 h-16 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-8 h-8 text-amber-500">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+                                            </svg>
+                                        </div>
+                                        <div className="flex items-center justify-center gap-3 mb-4">
+                                            <h3 className="text-2xl font-black text-slate-800">Use Easy Mode?</h3>
+                                            <button
+                                                onClick={() => speak("Use Easy Mode? Easy Mode gives you one simple sentence starter per step — no choices to make. It is designed for students who are writing this type of paragraph for the very first time, or who haven't written one in a long time and are not yet ready to make creative choices. If you have written this type of paragraph before and are ready to make your own choices, use Normal Mode instead.")}
+                                                className="flex-shrink-0 p-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-all"
+                                                aria-label="Read aloud"
+                                            >
+                                                <SpeakerWaveIcon className="w-6 h-6" />
+                                            </button>
+                                        </div>
+                                        <p className="text-slate-600 font-medium leading-relaxed mb-8">
+                                            Easy Mode gives you one simple sentence starter per step — no choices to make. It is designed for students who are writing this type of paragraph for the very first time, or who haven't written one in a long time and are not yet ready to make creative choices.
+                                            <br /><br />
+                                            If you have written this type of paragraph before and are ready to make your own choices, use <strong>Normal Mode</strong> instead.
+                                        </p>
+                                        <div className="flex flex-col gap-3">
+                                            <button
+                                                onClick={() => { setShowEasyModeConfirm(false); handleModeSelected(true); }}
+                                                className="w-full bg-indigo-600 text-white py-4 rounded-xl font-black text-lg hover:bg-indigo-700 shadow-md"
+                                            >
+                                                Yes, use Easy Mode
+                                            </button>
+                                            <button
+                                                onClick={() => { setShowEasyModeConfirm(false); handleModeSelected(false); }}
+                                                className="w-full bg-white border-2 border-slate-200 text-slate-600 py-4 rounded-xl font-black text-lg hover:bg-slate-50"
+                                            >
+                                                Use Normal Mode instead
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     ) : !currentParagraphType ? (
                         <div className="flex-grow flex flex-col items-center justify-center p-4 overflow-y-auto">
                             <button onClick={() => resetState()} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back to Menu</button>
@@ -2224,19 +2338,7 @@ const App: React.FC = () => {
                             )}
                         </div>
                     ) : (
-                        showWritingModeScreen ? (
-                            <div className="flex-grow flex flex-col items-center justify-center">
-                                <div className="bg-white p-10 rounded-xl shadow-xl text-center max-w-md w-full mx-4">
-                                    {currentParagraphType && <ParagraphReinforcement type={currentParagraphType} />}
-                                    <p className="mb-8 text-2xl text-slate-700 font-bold leading-relaxed">How will you write your paragraph?</p>
-                                    <div className="flex gap-4">
-                                      <button onClick={() => { stopSpeech(); handleWritingModeChoice('type'); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Type it here</button>
-                                      <button onClick={() => { stopSpeech(); handleWritingModeChoice('handwrite'); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">On paper</button>
-                                    </div>
-                                </div>
-                                <NavigationFooter />
-                            </div>
-                        ) : showBody3ReasonWarning ? (
+                        showBody3ReasonWarning ? (
                             <div className="flex-grow flex flex-col items-center justify-center z-50 p-4">
                                 <div className="bg-white rounded-3xl shadow-2xl p-10 max-w-lg w-full text-center border-4 border-amber-100">
                                     <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6">

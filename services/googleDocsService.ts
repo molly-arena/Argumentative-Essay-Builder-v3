@@ -1,3 +1,5 @@
+import { parseMarked, blockQuoteRanges, F_BOLD, F_ITALIC, F_UNDERLINE, F_INLINE } from './richText';
+
 // We declare google and gapi here to avoid TypeScript errors without installing @types/google.accounts or @types/gapi
 declare const google: any;
 declare const gapi: any;
@@ -229,6 +231,53 @@ const uploadImageToDrive = async (accessToken: string, base64Data: string, fileN
   return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${process.env.API_KEY || ''}`;
 };
 
+/**
+ * Turns draft text into the text to insert in the Google Doc plus the requests
+ * that format it: bold / italic / underline, and block quotes indented half an
+ * inch (MLA). Text with no formatting produces no extra requests.
+ */
+export const buildFormattedInsert = (content: string): { text: string; requests: any[] } => {
+  const doc = parseMarked(content);
+  const requests: any[] = [];
+  const DOC_START = 1; // the first character of a new Google Doc is at index 1
+
+  let i = 0;
+  while (i < doc.plain.length) {
+    const f = doc.flags[i] & F_INLINE;
+    let j = i + 1;
+    while (j < doc.plain.length && (doc.flags[j] & F_INLINE) === f) j++;
+    if (f) {
+      const textStyle: Record<string, boolean> = {};
+      if (f & F_BOLD) textStyle.bold = true;
+      if (f & F_ITALIC) textStyle.italic = true;
+      if (f & F_UNDERLINE) textStyle.underline = true;
+      requests.push({
+        updateTextStyle: {
+          range: { startIndex: DOC_START + i, endIndex: DOC_START + j },
+          textStyle,
+          fields: Object.keys(textStyle).join(','),
+        },
+      });
+    }
+    i = j;
+  }
+
+  blockQuoteRanges(doc).forEach(q => {
+    requests.push({
+      updateParagraphStyle: {
+        range: { startIndex: DOC_START + q.start, endIndex: DOC_START + q.end },
+        paragraphStyle: {
+          indentStart: { magnitude: 36, unit: 'PT' },
+          indentFirstLine: { magnitude: 36, unit: 'PT' },
+        },
+        fields: 'indentStart,indentFirstLine',
+      },
+    });
+  });
+
+  return { text: doc.plain, requests };
+};
+
 const createDocument = async (accessToken: string, title: string, content: string, statsImages?: Record<string, string>) => {
   const createResponse = await fetch('https://docs.googleapis.com/v1/documents', {
     method: 'POST',
@@ -244,14 +293,17 @@ const createDocument = async (accessToken: string, title: string, content: strin
   const docData = await createResponse.json();
   const documentId = docData.documentId;
 
-  // Initial text insertion
+  // Initial text insertion, then its formatting (positions are counted from the
+  // start of the document, so this has to come before anything else is added)
+  const formatted = buildFormattedInsert(content);
   const requests: any[] = [
     {
       insertText: {
-        text: content + "\n\n",
+        text: formatted.text + "\n\n",
         location: { index: 1 },
       },
     },
+    ...formatted.requests,
   ];
 
   // Process stats images if provided

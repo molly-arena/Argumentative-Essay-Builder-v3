@@ -3,6 +3,7 @@ import { EssayDraft, ParagraphType } from '../types';
 import { ClipboardIcon, CheckIcon, ChevronDownIcon, GoogleDocsIcon, SpeakerWaveIcon } from './icons';
 import { formatEssayForExport } from '../services/draftService';
 import { exportToGoogleDocs } from '../services/googleDocsService';
+import { toPlainText } from '../services/richText';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 
 interface DraftHistoryModalProps {
@@ -82,13 +83,13 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
   };
 
   const handleCopy = (text: string, uniqueId: string) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(toPlainText(text));
     setCopiedId(uniqueId);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleDownload = (draft: EssayDraft) => {
-      const text = formatEssayForExport(draft);
+      const text = toPlainText(formatEssayForExport(draft));
       const blob = new Blob([text], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
