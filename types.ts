@@ -46,6 +46,18 @@ export interface Step {
   moreEvidenceType?: 'standard' | 'counter' | 'mixed_evidence_2';
 }
 
+// The prompt bar under the draft box while a student is typing a new paragraph.
+// locked = the student has not yet picked "Give me ideas" or "I'll write it myself",
+// idle = nothing new yet, ready = at least one new finished sentence, extra = 3 or more.
+export interface NextNudge {
+  level: 'locked' | 'idle' | 'ready' | 'extra';
+  prompt: string;
+  buttonLabel: string;
+  isLastStep: boolean;
+  showNext: boolean;
+  warning: 'runon' | 'punctuation' | null;
+}
+
 export interface ParagraphContent {
   title: string;
   initialQuestion?: {
@@ -113,6 +125,7 @@ export interface OutlineDraft {
   lastModified: string;
   archived?: boolean;
   rows: OutlineRow[];
+  googleDocId?: string; // the Google Doc this outline is saved to, if any
 }
 
 export type WritingMode = 'type' | 'handwrite';

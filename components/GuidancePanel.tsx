@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Step, WritingMode, ParagraphType, ExamplePair, AnalysisStrategy, AnalysisSubStrategy, EssayDraft } from '../types';
+import { Step, WritingMode, ParagraphType, ExamplePair, AnalysisStrategy, AnalysisSubStrategy, EssayDraft, NextNudge } from '../types';
 import { ChevronDownIcon, SpeakerWaveIcon } from './icons';
 import TextAsImage from './TextAsImage';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
@@ -60,6 +60,9 @@ interface GuidancePanelProps {
   onBp3RevisionTypeChange?: (type: 'counter' | 'reason' | null) => void;
   essayDraft?: EssayDraft | null;
   completedBridgeParts?: string[];
+  onNextNudgeChange?: (nudge: NextNudge | null) => void;
+  isEasyMode?: boolean;
+  nextActionRef?: React.MutableRefObject<(() => void) | null>;
   onNavigateToBridgePart?: (stepId: string) => void;
 }
 
@@ -123,6 +126,33 @@ const ArgumentativeExample = ({ onShowHelp, fontSizeClass = "text-xl" }: { onSho
 const countCompleteSentences = (text: string): number =>
   getSentences(text).filter(s => /[.?!]["'"'\)]*$/.test(s.trim())).length;
 
+// Wording for the prompt bar under the draft box: what the student does in this part.
+// base fits "After you ___, click Next."  doing fits "Did you finish ___?"
+const partPhrases = (step: Step): { base: string; doing: string } => {
+  const id = step.id;
+  const num = step.title.match(/#(\d+)/)?.[1];
+  const n = num ? ` #${num}` : '';
+  if (id === 'hook') return { base: 'write your hook', doing: 'writing your hook' };
+  if (id === 'bridge_background') return { base: 'write your background information', doing: 'writing your background information' };
+  if (id === 'bridge_counter' || id === 'evidence_counter_mixed') return { base: 'introduce the counterargument', doing: 'introducing the counterargument' };
+  if (id === 'bridge_debate') return { base: 'sum up the debate', doing: 'summing up the debate' };
+  if (id.startsWith('bridge')) return { base: 'write your bridge', doing: 'writing your bridge' };
+  if (id === 'thesis') return { base: 'write your thesis statement', doing: 'writing your thesis statement' };
+  if (id === 'topic_sentence' || /topic sentence/i.test(step.title)) return { base: 'write your topic sentence', doing: 'writing your topic sentence' };
+  if (id.startsWith('evidence_counter')) return { base: `introduce your counter-evidence${n}`, doing: `introducing counter-evidence${n}` };
+  if (id.startsWith('evidence')) return { base: `introduce your evidence${n}`, doing: `introducing evidence${n}` };
+  if (step.stepType === 'analysis' || id.startsWith('analyze')) return { base: `analyze your evidence${n}`, doing: `analyzing evidence${n}` };
+  if (step.stepType === 'rebuttal' || id.startsWith('rebuttal')) return { base: `write your rebuttal${n}`, doing: `writing your rebuttal${n}` };
+  if (id.startsWith('conclusion_sentence')) return { base: 'write your concluding sentence', doing: 'writing your concluding sentence' };
+  if (id === 'restate_claim') return { base: 'restate your claim', doing: 'restating your claim' };
+  if (id === 'restate_points_body1') return { base: 'summarize your first body paragraph', doing: 'summarizing your first body paragraph' };
+  if (id === 'restate_points_body2') return { base: 'summarize your second body paragraph', doing: 'summarizing your second body paragraph' };
+  if (id === 'restate_points_body3') return { base: 'summarize your third body paragraph', doing: 'summarizing your third body paragraph' };
+  if (id.startsWith('restate_points')) return { base: 'restate your main points', doing: 'restating your main points' };
+  if (id === 'end_with_bang') return { base: 'write your ending', doing: 'writing your ending' };
+  return { base: `write this part (${step.title})`, doing: `writing this part (${step.title})` };
+};
+
 const GuidancePanel: React.FC<GuidancePanelProps> = ({
   step,
   paragraphTitle,
@@ -172,6 +202,9 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   essayDraft,
   completedBridgeParts,
   onNavigateToBridgePart,
+  onNextNudgeChange,
+  nextActionRef,
+  isEasyMode,
 }) => {
   const [playingText, setPlayingText] = useState<string | null>(null);
   const [suggestionMode, setSuggestionMode] = useState<'ask' | 'show' | 'hide'>('ask');
@@ -717,6 +750,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
   const [showRunOnWarning, setShowRunOnWarning] = useState(false);
   const [pulseNext, setPulseNext] = useState(false);
+  // How many complete sentences the student has added since this step started.
+  const [newSentenceCount, setNewSentenceCount] = useState(0);
   // Tracks the sentence count when student clicks "I'll write it myself" on bridge_intro.
   // null = not clicked yet (Next won't show). non-null = baseline for counting 3 new sentences.
   const [selfWriteBaselineSentences, setSelfWriteBaselineSentences] = useState<number | null>(null);
@@ -732,6 +767,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     if (baseText.length === 0) {
         setShowRunOnWarning(false);
         setPulseNext(false);
+        setNewSentenceCount(0);
         return;
     }
 
@@ -751,6 +787,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     const startSentCount = countCompleteSentences(cleanArrows(textAtStepStart).trim());
     const currentSentCount = countCompleteSentences(baseText);
     setPulseNext(currentSentCount > startSentCount);
+    setNewSentenceCount(Math.max(0, currentSentCount - startSentCount));
   }, [draftText, textAtStepStart]);
 
   useEffect(() => {
@@ -1013,7 +1050,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
       if (isRevisionMode && step?.revisionQuestions && step.revisionQuestions.length > 0 && !writingForced) {
           return "Reread the highlighted part of your draft. Then answer each question about it.";
       }
-        if (step?.id === 'restate_claim') {
+        if (step?.id === 'restate_claim' && !isEasyMode) {
             if (conclusionStage === 'transition') return "Let's start your conclusion. First, pick a transition.";
             return "Step 2: Restate the claim from your thesis statement. Now, restate your claim in a new way. Try not to use the exact same wording as your thesis statement.";
         }
@@ -1067,7 +1104,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           }
       }
       return step?.instruction || "";
-  }, [step, isRevisionMode, isStructurePhase, repetitionMode, repetitionWords, currentRepetitionWordIndex, writingMode, argCheckStage, argSentenceIndex, argIsCheckingCurrentSentence, argWarningType, draftText, flowCheckMode, flowSentenceIndex, repetitionModeHelp, conclusionStage, showArgAnalysisPrompt, showArgAnalysisIdeas, paragraphTitle, writingForced, bodyParaRevisionType, bp3RevisionType, suggestionMode]);
+  }, [step, isRevisionMode, isStructurePhase, repetitionMode, repetitionWords, currentRepetitionWordIndex, writingMode, argCheckStage, argSentenceIndex, argIsCheckingCurrentSentence, argWarningType, draftText, flowCheckMode, flowSentenceIndex, repetitionModeHelp, conclusionStage, showArgAnalysisPrompt, showArgAnalysisIdeas, paragraphTitle, writingForced, bodyParaRevisionType, bp3RevisionType, suggestionMode, isEasyMode]);
 
   useEffect(() => {
      if (autoAudio && currentInstruction) speak(currentInstruction);
@@ -1201,6 +1238,55 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
     if (isLastStep) onFinish(); else onNextStep();
   };
+
+  // Whether the main Next button is on screen for this step.
+  const showMainNext = !isCheckingFlow && step?.id !== 'bridge_intro' && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && !step?.id?.includes('mixed_evidence_choice') && step?.id !== 'check_more_evidence_standard' && step?.id !== 'check_more_evidence_counter' && step?.id !== 'check_mixed_evidence_final' && step?.id !== 'check_mixed_force_counter' && !(step?.stepType === 'conclusion' && step?.suggestions?.some(s => s.purpose.toLowerCase().includes('transition')) && conclusionStage === 'transition') && !showAnalyzeEvidenceCheck && !showAnalyzeEvidenceStarters;
+
+  // Prompt bar under the draft box. Only while typing a new paragraph, on steps where the student writes.
+  const typingNewParagraph = !!step && writingMode === 'type' && isWritingStep && !isRevisionMode;
+  const nudgeActive = showMainNext && typingNewParagraph;
+  // Set while drawing the step, when the "Give me ideas / I'll write it myself" choice is on screen.
+  const askChoiceShownRef = useRef(false);
+  askChoiceShownRef.current = false;
+  const lastNudgeSent = useRef<string>('null');
+
+  useEffect(() => {
+    if (!onNextNudgeChange) return;
+    // The draft box stays locked until the student makes that choice (unless they already wrote something here).
+    const locked = typingNewParagraph && askChoiceShownRef.current && !didTextChangeInThisStep;
+    let nudge: NextNudge | null = null;
+    if (step && (locked || nudgeActive)) {
+      const buttonLabel = isLastStep ? 'Finish & Save' : 'Next';
+      const { base, doing } = partPhrases(step);
+      const level: NextNudge['level'] = locked ? 'locked' : newSentenceCount >= 3 ? 'extra' : newSentenceCount >= 1 ? 'ready' : 'idle';
+      const prompt = level === 'locked'
+        ? 'To start typing, click "Give me ideas" or "I\'ll write it myself."'
+        : level === 'idle'
+          ? `After you ${base}, click ${buttonLabel}.`
+          : isLastStep
+            ? `Did you finish ${doing}? If so, click ${buttonLabel}.`
+            : `Did you finish ${doing}? If so, click ${buttonLabel} to write the next part.`;
+      nudge = {
+        level, prompt, buttonLabel, isLastStep,
+        showNext: nudgeActive,
+        warning: !nudgeActive ? null : showPunctuationMessage ? 'punctuation' : showRunOnWarning ? 'runon' : null,
+      };
+    }
+    const key = JSON.stringify(nudge);
+    if (key !== lastNudgeSent.current) {
+      lastNudgeSent.current = key;
+      onNextNudgeChange(nudge);
+    }
+  });
+
+  useEffect(() => () => { lastNudgeSent.current = 'null'; onNextNudgeChange?.(null); }, [onNextNudgeChange]);
+
+  // Lets the Next button under the draft box do exactly what the main Next button does.
+  useEffect(() => {
+    if (!nextActionRef) return;
+    nextActionRef.current = handleNextClick;
+    return () => { nextActionRef.current = null; };
+  });
 
   const handleBackAction = () => {
     if (writingForced) { setWritingForced(false); onBackToRevisionMenu?.(); return; }
@@ -2026,6 +2112,30 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
     if (step?.stepType === 'analysis') return renderAnalysisInteraction();
 
+    // Easy Mode: one starter for each part, shown straight away. No "Give me ideas",
+    // no "New Idea", no choosing a type.
+    if (isEasyMode && !isRevisionMode && isWritingStep && step?.suggestions && step.suggestions.length > 0) {
+        const groups = step.suggestions.filter(g => g.stems && g.stems.length > 0);
+        return (
+            <div className="space-y-5 animate-fadeIn">
+                {groups.map((group, gi) => {
+                    const item: any = (group.stems || [])[0];
+                    return (
+                        <div key={gi}>
+                            {groups.length > 1 && (
+                                <p className={`font-black text-indigo-900 mb-2 ${getLabelSizeClass(fontSize)}`}>{group.purpose}</p>
+                            )}
+                            <div className="bg-white p-6 rounded-xl border-2 border-indigo-100 shadow-sm relative">
+                                {gi === 0 && <button onClick={() => setShowHelpPopup(true)} className="absolute -top-4 -left-4 text-indigo-600 bg-white rounded-full w-10 h-10 flex items-center justify-center border-2 border-indigo-100 shadow-md font-black text-xl z-10">?</button>}
+                                <TextAsImage text={typeof item === 'string' ? item : item.stem} example={typeof item === 'object' ? item.example : undefined} fontSize={fontSize} />
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        );
+    }
+
     if (suggestionMode === 'show' && step?.id === 'hook' && hookTypeIndex === null && step.suggestions) {
       return (
         <div className="space-y-4 animate-fadeIn">
@@ -2109,6 +2219,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         <div className="space-y-4 animate-fadeIn">
             {suggestionMode === 'ask' ? (
                 <div className="flex flex-col gap-3">
+                    {(askChoiceShownRef.current = true) && null}
                     <button onClick={() => setSuggestionMode('show')} className={`w-full bg-indigo-600 text-white rounded-lg font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Give me ideas</button>
                     <button onClick={() => setSuggestionMode('hide')} className={`w-full bg-white border border-slate-300 text-slate-700 rounded-lg font-bold hover:bg-slate-50 ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I'll write it myself</button>
                 </div>
@@ -2228,6 +2339,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     }
 
     if (suggestionMode === 'ask' && step?.suggestions && step.suggestions.length > 0) {
+        askChoiceShownRef.current = true;
         return (
             <div className="flex flex-col gap-3">
                 <button onClick={() => setSuggestionMode('show')} className={`w-full bg-indigo-600 text-white rounded-lg font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Give me ideas</button>
@@ -3334,14 +3446,14 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
           <button onClick={handleBackAction} className={`text-slate-500 font-bold px-4 py-2 rounded hover:bg-slate-200 ${getFontSizeClass(fontSize)}`}>Back</button>
           
           <div className="relative">
-            {showRunOnWarning && (
+            {showRunOnWarning && !nudgeActive && (
                 <div className="absolute bottom-full right-0 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
                     <div className="text-xs font-black mb-1 uppercase tracking-widest">Sentence getting long?</div>
                     <div className="text-sm mt-1">Consider breaking it into two shorter sentences.</div>
                     <div className="absolute top-full right-6 border-[12px] border-transparent border-t-amber-500" />
                 </div>
             )}
-            {showPunctuationMessage && (
+            {showPunctuationMessage && !nudgeActive && (
                 <div className="absolute bottom-full right-0 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
                     <div className="text-xs font-black mb-1 uppercase tracking-widest">End punctuation needed</div>
                     <div className="flex justify-center gap-4 text-2xl font-bold">
@@ -3352,7 +3464,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                     <div className="absolute top-full right-6 border-[12px] border-transparent border-t-amber-500" />
                 </div>
             )}
-            {!isCheckingFlow && step?.id !== 'bridge_intro' && step?.id !== 'repetition_check' && step?.id !== 'argumentative_check' && step?.id !== 'flow_check' && step?.id !== 'capitalization_check' && step?.id !== 'spaces_check' && (!isRevisionMode || (isRevisionMode && !step && !isStructurePhase)) && !writingForced && !step?.id?.includes('mixed_evidence_choice') && step?.id !== 'check_more_evidence_standard' && step?.id !== 'check_more_evidence_counter' && step?.id !== 'check_mixed_evidence_final' && step?.id !== 'check_mixed_force_counter' && !(step?.stepType === 'conclusion' && step?.suggestions?.some(s => s.purpose.toLowerCase().includes('transition')) && conclusionStage === 'transition') && !showAnalyzeEvidenceCheck && !showAnalyzeEvidenceStarters && (
+            {showMainNext && !nudgeActive && (
               <button 
                 onClick={handleNextClick} 
                 className={`px-6 py-3 rounded-lg font-bold shadow-md transition-all ${showPunctuationMessage ? 'bg-amber-500 text-white animate-pulse ring-4 ring-amber-200' : pulseNext ? 'bg-indigo-600 text-white animate-pulse ring-4 ring-indigo-200' : 'bg-indigo-600 text-white hover:brightness-110'} ${getFontSizeClass(fontSize)}`}

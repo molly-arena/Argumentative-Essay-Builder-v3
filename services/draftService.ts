@@ -217,7 +217,8 @@ export const saveOutline = (outline: Omit<OutlineDraft, 'lastModified' | 'id'> &
         topic: outline.topic,
         thesis: outline.thesis,
         rows: outline.rows,
-        lastModified: now
+        lastModified: now,
+        ...(outline.googleDocId ? { googleDocId: outline.googleDocId } : {})
     };
 
     const existingIndex = outlines.findIndex(o => o.id === id);

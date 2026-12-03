@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { getSentences, cleanArrows } from '../services/textUtils';
-import { WritingMode, EssayDraft } from '../types';
+import { WritingMode, EssayDraft, NextNudge } from '../types';
 import { SpeakerWaveIcon } from './icons';
 import { speakBrowserOnly, stopSpeech, pauseBrowserSpeech, resumeBrowserSpeech, subscribe } from '../services/speechService';
 import RichDraftEditor, { RichDraftEditorHandle } from './RichDraftEditor';
@@ -38,6 +38,8 @@ interface DraftPanelProps {
   essayDraft?: EssayDraft;
   bodyParaRevisionType?: 'standard' | 'mixed' | null;
   bp3RevisionType?: 'counter' | 'reason' | null;
+  nextNudge?: NextNudge | null;
+  onNextPart?: () => void;
 }
 
 const getFontSizeValue = (size: string) => {
@@ -84,11 +86,16 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   showPartLabels,
   currentParagraphType,
   bodyParaRevisionType,
-  bp3RevisionType
+  bp3RevisionType,
+  nextNudge,
+  onNextPart
 }) => {
   const textareaRef = useRef<HTMLDivElement | null>(null); // the draft box (it scrolls)
   const editorRef = useRef<RichDraftEditorHandle>(null);
   const [activeFormats, setActiveFormats] = useState(0);
+  // The box is locked until the student picks "Give me ideas" or "I'll write it myself".
+  const draftLocked = nextNudge?.level === 'locked' && !activeLabelingPart;
+  const [lockFlash, setLockFlash] = useState(false);
   const backdropRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const focusParaRef = useRef<HTMLDivElement>(null);
@@ -682,9 +689,9 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
               >
                 {renderedContent}
               </div>
-              {stripMarks(draftText).length === 0 && (
+              {stripMarks(draftText).trim().length === 0 && (
                 <div aria-hidden="true" className="absolute inset-0 z-10 pointer-events-none text-slate-400" style={{ ...commonStyles, position: 'absolute', overflowY: 'hidden' }}>
-                  Start typing your paragraph here...
+                  {draftLocked ? 'Click "Give me ideas" or "I\'ll write it myself" to start typing.' : 'Start typing your paragraph here...'}
                 </div>
               )}
               <RichDraftEditor
@@ -697,8 +704,59 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
                 onChange={onDraftChange}
                 onActiveFormatsChange={setActiveFormats}
                 onScroll={handleScroll}
+                readOnly={draftLocked}
               />
+              {draftLocked && (
+                <div
+                  className="absolute inset-0 z-30 cursor-not-allowed"
+                  title={'Click "Give me ideas" or "I\'ll write it myself" first.'}
+                  onMouseDown={(e) => { e.preventDefault(); setLockFlash(true); window.setTimeout(() => setLockFlash(false), 1200); }}
+                />
+              )}
             </div>
+            {nextNudge && !activeLabelingPart && (() => {
+              const { level, prompt, buttonLabel, isLastStep, showNext, warning } = nextNudge;
+              const needsPunctuation = warning === 'punctuation';
+              const amber = level === 'extra' || needsPunctuation;
+              const tone = amber
+                ? 'bg-amber-50 border-amber-300 text-amber-900'
+                : level === 'ready'
+                  ? 'bg-indigo-600 border-indigo-700 text-white'
+                  : level === 'locked'
+                    ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                    : 'bg-slate-50 border-slate-200 text-slate-700';
+              const button = amber
+                ? 'bg-amber-500 text-white hover:bg-amber-600 ring-4 ring-amber-200 animate-pulse'
+                : level === 'ready'
+                  ? 'bg-white text-indigo-700 hover:bg-indigo-50 ring-4 ring-indigo-300 animate-pulse'
+                  : 'bg-indigo-600 text-white hover:brightness-110';
+              return (
+                <div role="status" aria-live="polite" className={`relative flex-shrink-0 border-t-2 px-4 pt-3 pb-7 flex items-center gap-4 transition-colors ${tone} ${lockFlash ? 'ring-4 ring-inset ring-indigo-400' : ''}`}>
+                  {amber && <div aria-hidden="true" className="absolute inset-0 bg-amber-200 animate-pulse" />}
+                  <div className="relative flex-grow min-w-0 font-bold text-base leading-snug">
+                    {needsPunctuation ? 'Add end punctuation ( .  !  ? ) to your last sentence first.' : prompt}
+                  </div>
+                  {showNext && onNextPart && (
+                    <div className="relative flex-shrink-0">
+                      {warning === 'runon' && (
+                        <div className="absolute bottom-full right-0 mb-4 w-64 bg-amber-500 text-white p-3 rounded-2xl shadow-2xl text-center animate-bounce ring-4 ring-amber-100 z-[100]">
+                          <div className="text-xs font-black mb-1 uppercase tracking-widest">Sentence getting long?</div>
+                          <div className="text-sm mt-1">Consider breaking it into two shorter sentences.</div>
+                          <div className="absolute top-full right-6 border-[12px] border-transparent border-t-amber-500" />
+                        </div>
+                      )}
+                      <button
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={onNextPart}
+                        className={`px-6 py-3 text-base rounded-lg font-black shadow-md transition-all ${button}`}
+                      >
+                        {buttonLabel}{isLastStep ? '' : ' →'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center overflow-y-auto">

@@ -35,6 +35,8 @@ interface RichDraftEditorProps {
     className?: string;
     style?: React.CSSProperties;
     ariaLabel?: string;
+    /** When true the box shows the draft but cannot be typed in. */
+    readOnly?: boolean;
 }
 
 const BLOCK_TAGS = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'ARTICLE']);
@@ -198,7 +200,7 @@ const scrollCursorIntoView = (root: HTMLElement) => {
 interface Snapshot { marked: string; start: number; end: number; }
 
 const RichDraftEditor = forwardRef<RichDraftEditorHandle, RichDraftEditorProps>(({
-    value, onChange, onScroll, onActiveFormatsChange, scrollRef, className, style, ariaLabel,
+    value, onChange, onScroll, onActiveFormatsChange, scrollRef, className, style, ariaLabel, readOnly,
 }, ref) => {
     const elRef = useRef<HTMLDivElement | null>(null);
     const lastEmitted = useRef<string | null>(null);
@@ -392,13 +394,19 @@ const RichDraftEditor = forwardRef<RichDraftEditorHandle, RichDraftEditorProps>(
         history.current = { stack: [{ marked: value, start: at.start, end: at.end }], index: 0, typingSince: 0 };
     }, [value]);
 
+    // Same fallback as below, for when the box is unlocked after it was first shown locked.
+    useEffect(() => {
+        const el = elRef.current;
+        if (el && !readOnly && el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+    }, [readOnly]);
+
     useEffect(() => {
         const el = elRef.current;
         if (!el) return;
 
         // Browsers without plain-text editing fall back to ordinary editing; pasted
         // text and style shortcuts are handled by this component either way.
-        if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+        if (!readOnly && el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
 
         const onBeforeInput = (ev: InputEvent) => {
             if (ev.isComposing || composing.current) return;
@@ -515,7 +523,8 @@ const RichDraftEditor = forwardRef<RichDraftEditorHandle, RichDraftEditorProps>(
     return (
         <div
             ref={(node) => { elRef.current = node; if (scrollRef) scrollRef.current = node; }}
-            contentEditable={'plaintext-only' as any}
+            contentEditable={(readOnly ? 'false' : 'plaintext-only') as any}
+            aria-readonly={readOnly || undefined}
             suppressContentEditableWarning
             role="textbox"
             aria-multiline="true"

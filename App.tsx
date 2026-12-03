@@ -39,7 +39,7 @@ import {
 import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport, renameDraft, archiveDraft, archiveOutline } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
-import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats, WritingSnapshot } from './types';
+import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats, WritingSnapshot, NextNudge } from './types';
 import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence, normalizeQuotes, identifyEvidenceSentences, findMissingSpaceIndices, findCapitalizationIndices, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, getWordCount, getParagraphCount } from './services/textUtils';
 import { getQuestionsForPara, QuizQuestion } from './services/quizService';
 
@@ -395,6 +395,9 @@ const App: React.FC = () => {
     const [showEasyModeConfirm, setShowEasyModeConfirm] = useState(false);
     const [isCheckingFlow, setIsCheckingFlow] = useState(false);
     const [manualHighlightIndex, setManualHighlightIndex] = useState<number | number[] | { yellow?: number[]; blue?: number[] } | null>(null);
+    // "Time to click Next?" hint: the guidance panel works it out, the draft panel shows it.
+    const [nextNudge, setNextNudge] = useState<NextNudge | null>(null);
+    const nextActionRef = useRef<(() => void) | null>(null);
     const [manualHighlightRanges, setManualHighlightRanges] = useState<{ start: number; end: number; type?: string; suggestion?: string }[] | null>(null);
     const [showOutlineModal, setShowOutlineModal] = useState(false);
     const [savedOutlines, setSavedOutlines] = useState<OutlineDraft[]>([]);
@@ -2545,6 +2548,9 @@ const App: React.FC = () => {
                                             onBp3RevisionTypeChange={setBp3RevisionType}
                                             completedBridgeParts={completedBridgeParts}
                                             onNavigateToBridgePart={handleNavigateToBridgePart}
+                                            onNextNudgeChange={setNextNudge}
+                                            isEasyMode={isEasyMode}
+                                            nextActionRef={nextActionRef}
                                         />
                                     </div>
                                     <div className="w-full md:w-1/2 overflow-hidden p-4 bg-slate-200 h-full relative z-10">
@@ -2571,6 +2577,8 @@ const App: React.FC = () => {
                                             currentParagraphType={currentParagraphType}
                                             bodyParaRevisionType={bodyParaRevisionType}
                                             bp3RevisionType={bp3RevisionType}
+                                            nextNudge={nextNudge}
+                                            onNextPart={() => nextActionRef.current?.()}
                                         />
                                     </div>
                                 </div>

@@ -170,6 +170,108 @@ export const exportToGoogleDocs = async (title: string, content: string, statsIm
   });
 };
 
+// ---- Saving the same Google Doc again and again (used by the Outline Builder) ----
+
+const DOC_SCOPE = 'https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file';
+
+// Google's permission lasts about an hour. It is kept in memory only (never stored),
+// so the student is asked again after a reload or once it runs out.
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+/**
+ * Gets permission to write Google Docs. Uses the permission from earlier in this
+ * visit when it is still good; otherwise opens Google's pop-up, which only works
+ * when this is called from a click.
+ */
+const getDocsAccessToken = (): Promise<string> => {
+  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return Promise.resolve(cachedToken.value);
+
+  const CLIENT_ID = getClientId();
+  if (!CLIENT_ID || !CLIENT_ID.includes(".apps.googleusercontent.com")) {
+    return Promise.reject(new Error("Setup Required: A valid Google Cloud Client ID is missing."));
+  }
+  if (typeof google === 'undefined' || !google.accounts) {
+    return Promise.reject(new Error("Google sign-in did not load. Check your internet connection."));
+  }
+
+  return new Promise((resolve, reject) => {
+    try {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: DOC_SCOPE,
+        prompt: '',
+        callback: (tokenResponse: any) => {
+          if (tokenResponse && tokenResponse.access_token) {
+            const seconds = Number(tokenResponse.expires_in) || 3600;
+            cachedToken = { value: tokenResponse.access_token, expiresAt: Date.now() + seconds * 1000 };
+            resolve(tokenResponse.access_token);
+          } else {
+            reject(new Error(tokenResponse?.error_description || tokenResponse?.error || 'Google sign-in failed.'));
+          }
+        },
+        error_callback: (err: any) => {
+          reject(new Error(typeof err === 'string' ? err : err?.message || 'Google sign-in was closed.'));
+        },
+      });
+      client.requestAccessToken();
+    } catch (err) {
+      reject(err);
+    }
+  });
+};
+
+export const googleDocUrl = (documentId: string) => `https://docs.google.com/document/d/${documentId}/edit`;
+
+/**
+ * Saves text to a Google Doc. The first time (no documentId) it makes a new doc.
+ * After that, pass the documentId back in and the same doc is rewritten with the
+ * new text. If that doc can no longer be found (for example the student deleted
+ * it), a new one is made. Does not open the doc; use googleDocUrl for a link.
+ */
+export const saveTextToGoogleDoc = async (
+  title: string,
+  content: string,
+  documentId?: string | null
+): Promise<{ documentId: string; created: boolean }> => {
+  const accessToken = await getDocsAccessToken();
+  const headers = { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
+  const text = content.trimEnd() + "\n";
+
+  if (documentId) {
+    const getResponse = await fetch(`https://docs.googleapis.com/v1/documents/${documentId}?fields=body(content(endIndex))`, { headers });
+    if (getResponse.ok) {
+      const docData = await getResponse.json();
+      const elements: { endIndex?: number }[] = docData?.body?.content || [];
+      const endIndex = elements.length ? (elements[elements.length - 1].endIndex || 1) : 1;
+      const requests: any[] = [];
+      // The very last line break of a Google Doc cannot be removed, so stop one short of it.
+      if (endIndex - 1 > 1) requests.push({ deleteContentRange: { range: { startIndex: 1, endIndex: endIndex - 1 } } });
+      requests.push({ insertText: { text, location: { index: 1 } } });
+      const updateResponse = await fetch(`https://docs.googleapis.com/v1/documents/${documentId}:batchUpdate`, {
+        method: 'POST', headers, body: JSON.stringify({ requests }),
+      });
+      if (!updateResponse.ok) throw new Error('Failed to update the Google Doc');
+      return { documentId, created: false };
+    }
+    if (getResponse.status === 401) { cachedToken = null; throw new Error('Google sign-in ran out. Click the button again.'); }
+    if (getResponse.status !== 404 && getResponse.status !== 403) throw new Error('Failed to open the Google Doc');
+    // 404 / 403: the doc is gone or not ours any more; fall through and make a new one.
+  }
+
+  const createResponse = await fetch('https://docs.googleapis.com/v1/documents', {
+    method: 'POST', headers, body: JSON.stringify({ title }),
+  });
+  if (createResponse.status === 401) { cachedToken = null; throw new Error('Google sign-in ran out. Click the button again.'); }
+  if (!createResponse.ok) throw new Error('Failed to create the Google Doc');
+  const newId: string = (await createResponse.json()).documentId;
+
+  const fillResponse = await fetch(`https://docs.googleapis.com/v1/documents/${newId}:batchUpdate`, {
+    method: 'POST', headers, body: JSON.stringify({ requests: [{ insertText: { text, location: { index: 1 } } }] }),
+  });
+  if (!fillResponse.ok) throw new Error('Failed to fill in the Google Doc');
+  return { documentId: newId, created: true };
+};
+
 /**
  * Uploads a base64 image to Google Drive as a public-by-link file so Docs API can fetch it.
  */

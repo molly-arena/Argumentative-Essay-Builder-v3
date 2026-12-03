@@ -957,108 +957,87 @@ export const glossary: Record<string, string> = {
 
 // ─── Easy Mode Step Arrays ────────────────────────────────────────────────────
 
+// Easy Mode gives ONE starter for each part, shown straight away (no "Give me ideas",
+// no "New Idea"). A step with more than one group (the bridge, the two-sentence "D"
+// steps) shows one starter per group. Keep exactly one stem in each group here.
+
 const easyAnalysisSuggestions1 = [
-    { purpose: "Sentence 1 — explain why this matters:", stems: [
-        { stem: "This is important because ___.", example: pairWithQuote("This is important because it shows that even moderate wealth dramatically improves everyday life.") },
-        { stem: "This shows that ___.", example: pairWithQuote("This shows that financial stability reduces the daily stress that makes people unhappy.") },
-        { stem: "This supports the claim that placeholder_claim because ___.", example: pairWithQuote("This supports the claim that money leads to a better life because it shows that financial security directly improves daily wellbeing.") },
-        { stem: "In other words, this demonstrates that ___.", example: pairWithQuote2("In other words, this demonstrates that the real value of money is measured not in what you own, but in what you experience.") }
+    { purpose: "Sentence 1: explain why this matters", stems: [
+        { stem: "This supports the claim that placeholder_claim because ___.", example: pairWithQuote("This supports the claim that money leads to a better life because it shows that financial security directly improves daily wellbeing.") }
     ]},
-    { purpose: "Sentence 2 — go deeper:", stems: [
-        { stem: "Without this, ___.", example: pairWithQuote("Without this financial security, many families face constant stress that prevents them from enjoying life.") },
-        { stem: "This is especially significant because ___.", example: pairWithQuote("This is especially significant because it applies to people at every income level, not just the very poor.") },
-        { stem: "As a result, ___.", example: pairWithQuote("As a result, people who can cover their basic needs report much higher levels of daily happiness.") },
-        { stem: "What this really means is ___.", example: pairWithQuote2("What this really means is that money is not just about buying things — it is about removing the barriers that stand in the way of a better life.") }
+    { purpose: "Sentence 2: go deeper", stems: [
+        { stem: "This is especially significant because ___.", example: pairWithQuote("This is especially significant because it applies to people at every income level, not just the very poor.") }
     ]}
 ];
 
 const easyAnalysisSuggestions2 = [
-    { purpose: "Sentence 1 — explain why this matters:", stems: [
-        { stem: "This is important because ___.", example: pairWithQuote("This is important because it shows that money can directly shape a person's day-to-day happiness.") },
-        { stem: "This shows that ___.", example: pairWithQuote("This shows that the way we spend money matters just as much as how much we have.") },
-        { stem: "This supports the claim that placeholder_claim because ___.", example: pairWithQuote2("This supports the claim that money can buy happiness because it shows that spending on experiences leads to real, lasting joy.") },
-        { stem: "In other words, ___.", example: pairWithQuote2("In other words, the value of money comes not from having it, but from using it to create meaningful moments.") }
+    { purpose: "Sentence 1: explain why this matters", stems: [
+        { stem: "This shows that ___.", example: pairWithQuote("This shows that the way we spend money matters just as much as how much we have.") }
     ]},
-    { purpose: "Sentence 2 — draw a conclusion:", stems: [
-        { stem: "Therefore, it is clear that ___.", example: pairWithQuote("Therefore, it is clear that money is a tool, not the final goal.") },
-        { stem: "Because of this, we can conclude that ___.", example: pairWithQuote2("Because of this, we can conclude that we should prioritize experiences over material goods when deciding how to spend our money.") },
-        { stem: "This proves that ___.", example: pairWithQuote("This proves that spending wisely on the right things can lead to lasting happiness.") },
-        { stem: "This confirms that ___.", example: pairWithQuote("This confirms that money, when spent on experiences, truly can buy happiness.") }
+    { purpose: "Sentence 2: draw a conclusion", stems: [
+        { stem: "Therefore, it is clear that ___.", example: pairWithQuote("Therefore, it is clear that money is a tool, not the final goal.") }
     ]}
 ];
 
-// Two-sentence starters: first 4 are for examining the evidence (sentence 1),
-// last 4 are for rebutting it (sentence 2). Kept as one group so the rebuttal
-// suggestion-picker logic (which requires suggestions.length === 1) works correctly.
-const easyRebuttalSuggestions = [{ purpose: "Sentence starters", stems: [
-    { stem: "A closer look at this claim reveals that ___.", example: pairWithCounter("A closer look at this claim reveals that the evidence applies only to extreme situations, not to typical households.") },
-    { stem: "Notice, however, that ___.", example: pairWithCounter("Notice, however, that this source does not account for the many ways financial security actually reduces stress on families.") },
-    { stem: "This argument overlooks the fact that ___.", example: pairWithCounter("This argument overlooks the fact that having more money gives parents the option to work less and spend more time with their children.") },
-    { stem: "What this evidence does not address is ___.", example: pairWithCounter("What this evidence does not address is how wealth can actually create more family time, not less.") },
-    { stem: "That is plainly incorrect; the truth is that ___.", example: pairWithCounter("That is plainly incorrect; the truth is that having money actually gives parents the choice to work less and spend more quality time with their children.") },
-    { stem: "While this position is popular, it is not supported by facts such as ___.", example: pairWithCounter("While this position is popular, it is not supported by facts such as the rise in life satisfaction seen in Source 1.") },
-    { stem: "Despite its accuracy, this cannot compete with the reality that ___.", example: pairWithCounter("Despite its accuracy, the $75,000 limit cannot compete with the reality that a higher GDP leads to better hospitals and schools.") },
-    { stem: "That may be true, but it is a minor point compared with ___.", example: pairWithCounter("That may be true, but the fear of being stereotyped is a minor point compared with the security of knowing a family's needs are met.") }
-]}];
+const easyRebuttalSuggestions1 = [
+    { purpose: "Rebut it", stems: [
+        { stem: "That is a reasonable claim, but it is ((pick one: not actually true / not completely true / not a strong enough point)) because ___.", example: pairWithCounter("That is a reasonable claim, but it is not a strong enough point because the fear of being stereotyped is minor compared with the security of knowing a family's needs are met.") }
+    ]}
+];
+
+const easyRebuttalSuggestions2 = [
+    { purpose: "Sentence 1: look closely at the evidence", stems: [
+        { stem: "Notice, however, that ___.", example: pairWithCounter("Notice, however, that this source does not account for the many ways financial security actually reduces stress on families.") }
+    ]},
+    { purpose: "Sentence 2: rebut it", stems: [
+        { stem: "This argument overlooks the fact that ___.", example: pairWithCounter("This argument overlooks the fact that having more money gives parents the option to work less and spend more time with their children.") }
+    ]}
+];
 
 export const easyModeIntroSteps: Step[] = [
-    { id: 'hook', title: 'Hook Your Reader', instruction: "Start with a hook that grabs your reader's attention.", acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [{ purpose: "Start with a question", stems: [
-        { stem: "Have you ever considered ___?", example: pairWithThesis("Have you ever considered if a high salary is really the key to a joyful life?") },
-        { stem: "What if the world placeholder_did~something?", example: pairWithThesis("What if the world cared about memories more than money?") },
-        { stem: "Picture this: ___.", example: pairWithThesis("Picture this: a family sitting together, laughing, without worrying about a single bill.") }
+    { id: 'hook', title: 'Hook Your Reader', instruction: "Start with a hook that grabs your reader's attention.", acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [{ purpose: "Hook", stems: [
+        { stem: "Have you ever considered ___?", example: pairWithThesis("Have you ever considered if a high salary is really the key to a joyful life?") }
     ]}] },
-    { id: 'bridge', title: 'The Bridge', instruction: "Write 2–3 sentences to connect your hook to your thesis. Try to include:\n\n1. Background info — What does the reader need to know about your topic?\n2. Sum up the debate — What are people arguing about?\n3. Introduce the counterargument — What does the other side think?", acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [
+    { id: 'bridge', title: 'The Bridge', instruction: "Write 3 sentences to connect your hook to your thesis:\n\n1. Background info — What does the reader need to know about your topic?\n2. Sum up the debate — What are people arguing about?\n3. Introduce the counterargument — What does the other side think?", acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [
         { purpose: "1. Background info", stems: [
-            { stem: "The definition of placeholder_topic is ___.", example: pairWithThesis("The definition of money in this debate is wealth used to buy goods, services, and experiences.") },
-            { stem: "Over time, ___.", note: "State how something has changed or stayed the same.", example: pairWithThesis("Over time, researchers have found that while money helps at first, it does not solve every problem.") }
+            { stem: "placeholder_topic means ___.", example: pairWithThesis("GDP means Gross Domestic Product, which is a way to measure how much money a whole country is making.") }
         ]},
         { purpose: "2. Sum up the debate", stems: [
-            { stem: "In conversations about placeholder_topic, a noteworthy dispute is ___.", example: pairWithThesis("In conversations about wealth, a noteworthy dispute is whether a high income actually leads to a better life.") },
             { stem: "There has been an ongoing debate about whether placeholder_claim.", example: pairWithThesis("There has been an ongoing debate about whether money can truly buy happiness.") }
         ]},
         { purpose: "3. Introduce the counterargument", stems: [
-            { stem: "One common stance is placeholder_counterclaim.", example: pairWithThesis("One common stance is that money cannot buy happiness.") },
             { stem: "There are those who feel placeholder_counterclaim because ___.", example: pairWithThesis("There are those who feel money is the root of all evil because it causes people to be stereotyped or judged.") }
         ]}
     ] },
     { id: 'thesis', title: 'State Your Thesis', instruction: "End your introduction with your thesis statement. State your claim and the reasons you will prove.", acronymLetter: 'C', acronymTooltip: 'Claim (thesis statement)', suggestions: [
-        { purpose: "Agreement transition", stems: [
-            { stem: "Taking all evidence into consideration, placeholder_thesis~statement.", example: pairWithThesis("Taking all evidence into consideration, money can buy happiness because it provides the security needed for a better life and allows people to pay for meaningful experiences.") },
-            { stem: "Thus, placeholder_thesis~statement.", example: pairWithThesis("Thus, money is a valuable tool for happiness since it removes the stress of poverty and pays for positive memories.") }
-        ]},
-        { purpose: "Disagreement transition", stems: [
-            { stem: "In fact, however, placeholder_thesis~statement.", example: pairWithThesis("In fact, however, money cannot buy happiness because it often leads to less time with family and creates social stereotypes.") },
-            { stem: "Nevertheless, the facts clearly show that placeholder_thesis~statement.", example: pairWithThesis("Nevertheless, the facts clearly show that true joy comes from quality time and personal character, not a high GDP.") }
+        { purpose: "Thesis statement", stems: [
+            { stem: "Yet placeholder_thesis~statement.", example: pairWithThesis("Yet money is a valuable tool for happiness since it removes the stress of poverty and pays for positive memories.") }
         ]}
     ] },
     ...checkingSequence
 ];
 
 export const easyModeBody1Steps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. State the first reason for your argument.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [
-        { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useless / useful / necessary / the right move / the wrong move)) is ____.", example: pairWithThesis("One reason money is helpful is that it provides the resources necessary for a higher quality of life.") },
-        { stem: "First and foremost, placeholder_reason demonstrates that placeholder_claim.", example: pairWithThesis("First and foremost, lower stress over cost of living demonstrates that money can buy happiness.") }
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. State the first reason for your argument.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence", stems: [
+        { stem: "One reason placeholder_topic is ((pick one: harmful / helpful / useless / useful / necessary / the right move / the wrong move)) is ____.", example: pairWithThesis("One reason money is helpful is that it provides the resources necessary for a higher quality of life.") }
     ]}] },
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence. Use your own words, include the quote, and cite the source.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [{ purpose: "Quote introduction", stems: [
         { stem: 'For instance, "______" (Source #, line #).', example: pairWithThesis('For instance, "income satiate fully at an annual income of 75000" (Source 1, line 11).') }
     ]}] },
     { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Write 2 sentences. First, explain why this evidence matters and how it supports your reason. Then add a second thought to go deeper.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions1 },
     { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce a second piece of evidence to strengthen your argument.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [{ purpose: "Quote introduction", stems: [
-        { stem: 'In addition, Source # states that "______" (line #).', example: pairWithThesis('In addition, Source 3 states that "spending money on experiences will give you many moments of happiness" (line 15).') }
+        { stem: 'Additionally, Source # notes that "______" (line #).', example: pairWithThesis('Additionally, Source 1 notes that "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (line 23).') }
     ]}] },
     { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Write 2 sentences. First, explain why this second piece of evidence matters. Then draw a conclusion.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2 },
-    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Wrap up your paragraph. Start with a transition and restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: [{ purpose: "Conclusion transitions", stems: [
-        { stem: "In sum, ...", example: pairWithThesis("In sum, money is a vital resource for building a joyful life.") },
-        { stem: "With all of this in mind, ...", example: pairWithThesis("With all of this in mind, it is clear that wealth and happiness are linked.") },
-        { stem: "Altogether, ...", example: pairWithThesis("Altogether, these points show that while money is not everything, it is a key part of happiness.") }
+    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Wrap up your paragraph. Restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: [{ purpose: "Concluding sentence", stems: [
+        { stem: "In sum, ...", example: pairWithThesis("In sum, money is a vital resource for building a joyful life.") }
     ]}] },
     ...checkingSequence
 ];
 
 export const easyModeBody2Steps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. State your second reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence examples", stems: [
-        { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useless / useful / necessary / the right move / the wrong move)) is ____.", example: pairWithThesis("A second reason money is useful is that it can increase a whole country's life satisfaction as the GDP rises.") },
-        { stem: "Moreover, placeholder_reason demonstrates that placeholder_claim.", example: pairWithThesis("Moreover, the difference in wealthier countries' happiness demonstrates that money can buy happiness.") }
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start with a topic sentence. State your second reason.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Topic sentence", stems: [
+        { stem: "A second reason placeholder_topic is ((pick one: harmful / helpful / useless / useful / necessary / the right move / the wrong move)) is ____.", example: pairWithThesis("A second reason money is useful is that it can increase a whole country's life satisfaction as the GDP rises.") }
     ]}] },
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence. Use your own words, include the quote, and cite the source.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [{ purpose: "Quote introduction", stems: [
         { stem: 'For example, "______" (Source #, line #).', example: pairWithThesis('For example, "being able to go to the dentist without worrying about the bill is a sign of a better life" (Source 3, line 10).') }
@@ -1068,50 +1047,38 @@ export const easyModeBody2Steps: Step[] = [
         { stem: 'Moreover, Source # notes that "______" (line #).', example: pairWithThesis('Moreover, Source 1 notes that "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (line 23).') }
     ]}] },
     { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Write 2 sentences. First, explain why this second piece of evidence matters. Then draw a conclusion.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2 },
-    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Wrap up your paragraph. Start with a transition and restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: [{ purpose: "Conclusion transitions", stems: [
-        { stem: "Consequently, ...", example: pairWithThesis("Consequently, a stable income leads to a higher quality of life.") },
-        { stem: "Accordingly, ...", example: pairWithThesis("Accordingly, we should focus on careers that provide both security and time.") },
-        { stem: "In essence, ...", example: pairWithThesis("In essence, money buys the freedom to enjoy your life.") }
+    { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Wrap up your paragraph. Restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: [{ purpose: "Concluding sentence", stems: [
+        { stem: "In sum, ...", example: pairWithThesis("In sum, a stable income leads to a higher quality of life.") }
     ]}] },
     ...checkingSequence
 ];
 
 export const easyModeBody3Steps: Step[] = [
-    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start by stating the opposing view — the side you are NOT on.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Counter-argument topic sentences", stems: [
-        { stem: "The opposing view suggests that placeholder_counterargument.", example: pairWithThesis("The opposing view suggests that wealth creates a 'rich kid' stereotype that can be harmful to children.") },
-        { stem: "It is often claimed by others that placeholder_counterargument.", example: pairWithThesis("It is often claimed by others that happiness satiates, or stops growing, once you have enough for your basic needs.") },
-        { stem: "A common argument against this position is that placeholder_counterargument.", example: pairWithThesis("A common argument against this position is that material items provide only short-term satisfaction.") }
+    { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Start by stating the opposing view — the side you are NOT on.', acronymLetter: 'T', acronymTooltip: 'Topic introduction', suggestions: [{ purpose: "Counterargument topic sentence", stems: [
+        { stem: "Some people argue that placeholder_counterargument.", example: pairWithThesis("Some people argue that money doesn't make your family happy because you have to give them time.") }
     ]}] },
-    { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce a piece of evidence that supports the opposing view.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: [
-        { stem: 'A naysayer might suggest, "______________" (Source #, line #).', example: pairWithThesis("A naysayer might suggest, \"money doesn't make your family happy because you have to give them time\" (Source 2, line 8).") }
+    { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Introduce a piece of evidence that supports the opposing view.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introduction", stems: [
+        { stem: 'Admittedly, many argue that “______” (Source #, line #). ', example: pairWithThesis('Admittedly, many argue that "you have to give them time" to have a happy family (Source 2, line 8).') }
     ]}] },
-    { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Write 2 sentences. First, look closely at what the opposing evidence really shows. Then explain why this point is wrong or weak.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: easyRebuttalSuggestions },
-    { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Introduce a second piece of evidence for the opposing view.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introductions", stems: [
-        { stem: 'Additionally, placeholder_someone argues that "______" (Source #, line #).', example: pairWithThesis('Additionally, Source 2 argues that "money doesn\'t make your family happy because you have to give them time" (Source 2, line 8).') }
+    { id: 'rebuttal_1', title: 'Rebuttal #1', stepType: 'rebuttal', instruction: 'Explain why this point is wrong or weak.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: easyRebuttalSuggestions1 },
+    { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Introduce a second piece of evidence for the opposing view.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introduction", stems: [
+        { stem: 'Furthermore, some people are swayed by evidence such as this: "______" (Source #, line #).', example: pairWithThesis('Furthermore, some people are swayed by evidence such as this: "children would be treated by others and stereotyped as rich kids" (Source 2, line 11).') }
     ]}] },
-    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Write 2 sentences. First, look closely at what this opposing evidence really shows. Then explain why this second point is also wrong or weak.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: easyRebuttalSuggestions },
-    { id: 'conclusion_sentence_counter', title: 'Concluding Sentence', instruction: 'Wrap up by reinforcing YOUR own claim.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End (Bring it back to your side)', suggestions: [{ purpose: "Conclusion transitions", stems: [
-        { stem: "Therefore, ...", example: pairWithCounter("Therefore, wealth remains a key factor in improving our quality of life.") },
-        { stem: "Thus,", example: pairWithCounter("Thus, the evidence proves that money can indeed buy happiness.") },
-        { stem: "With all of this in mind, ...", example: pairWithCounter("With all of this in mind, the benefits of wealth clearly outweigh the social concerns.") }
+    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Write 2 sentences. First, look closely at what this opposing evidence really shows. Then explain why this second point is also wrong or weak.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: easyRebuttalSuggestions2 },
+    { id: 'conclusion_sentence_counter', title: 'Concluding Sentence', instruction: 'Wrap up by reinforcing YOUR own claim.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End (Bring it back to your side)', suggestions: [{ purpose: "Concluding sentence", stems: [
+        { stem: "In sum, these arguments cannot outweigh the strengths of those for [your claim].", example: pairWithCounter("In sum, these arguments cannot outweigh the strengths of those for spending money on positive memories.") }
     ]}] },
     ...checkingSequence
 ];
 
 export const easyModeConclusionSteps: Step[] = [
-    { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Start your conclusion by restating your thesis in new words. Begin with a transition.", acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [{ purpose: "Transition options", stems: [
-        { stem: "With all of this in mind, ...", example: pairWithThesis("With all of this in mind, it is clear that wealth and happiness are linked.") },
-        { stem: "In sum, ...", example: pairWithThesis("In sum, money is a vital resource for building a joyful life.") },
-        { stem: "Altogether, ...", example: pairWithThesis("Altogether, these points show that while money is not everything, it is a key part of happiness.") }
+    { id: 'restate_claim', title: 'Restate Your Claim', stepType: 'conclusion', instruction: "Start your conclusion by restating your thesis in new words.", acronymLetter: 'X', acronymTooltip: 'EXplain the thesis again', suggestions: [{ purpose: "Restate your claim", stems: [
+        { stem: "To reiterate, ...", example: pairWithThesis("To reiterate, money is a vital resource for building a joyful life.") }
     ]}] },
-    { id: 'restate_points', title: 'Restate Main Points', stepType: 'conclusion', instruction: "Briefly summarize the main reasons from your body paragraphs in 1–3 sentences.", acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Transition starters", stems: [
-        { stem: "First of all," },
-        { stem: "Additionally," },
-        { stem: "Finally," }
+    { id: 'restate_points', title: 'Restate Main Points', stepType: 'conclusion', instruction: "Briefly summarize the main reasons from your body paragraphs in 1–3 sentences.", acronymLetter: 'Y', acronymTooltip: 'Why is your claim true and important?', suggestions: [{ purpose: "Restate your main points", stems: [
+        { stem: "Furthermore, ...", example: pairWithThesis("Furthermore, money removes the stress of poverty and pays for experiences that become lasting memories.") }
     ]}] },
-    { id: 'end_with_bang', title: 'End with a Bang!', stepType: 'conclusion', instruction: "End with a lasting thought that makes your reader keep thinking about your essay.", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "Ending options", stems: [
-        { stem: "Just as ___, we can now see that ___.", example: pairWithThesis("Just as I asked at the beginning whether money could buy happiness, we can now see that, used wisely, it absolutely can.") },
-        { stem: "Looking back at ___, it is clear that ___.", example: pairWithThesis("Looking back at the question I opened with, it is clear that the link between financial security and happiness is undeniable.") },
+    { id: 'end_with_bang', title: 'End with a Bang!', stepType: 'conclusion', instruction: "End with a lasting thought that makes your reader keep thinking about your essay.", acronymLetter: 'Z', acronymTooltip: 'Zing them with a lasting thought', suggestions: [{ purpose: "Ending", stems: [
         { stem: "Placeholder_topic matters deeply because ___.", example: pairWithThesis("Money matters deeply because it determines if a person has access to the basic needs of a healthy life.") }
     ]}] },
     ...checkingSequence
