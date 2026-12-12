@@ -36,9 +36,12 @@ import {
     restateBody3Suggestions,
     easyModeSteps
 } from './services/contentService';
-import { getSavedDrafts, saveParagraphToDraft, getSavedOutlines, formatEssayForExport, renameDraft, archiveDraft, archiveOutline } from './services/draftService';
+import { getSavedDrafts, saveParagraphToDraft, saveDraftWithPart, getSavedOutlines, formatEssayForExport, renameDraft, archiveDraft, archiveOutline } from './services/draftService';
 import { exportToGoogleDocs } from './services/googleDocsService';
 import { speak, stopSpeech, subscribe, prefetch } from './services/speechService';
+import RecoverWorkModal from './components/RecoverWorkModal';
+import { toPlainText } from './services/richText';
+import { addWorkVersion, WorkVersion } from './services/workHistory';
 import { ParagraphType, Step, EssayDraft, WritingMode, AppView, OutlineDraft, RevisionStats, WritingSnapshot, NextNudge } from './types';
 import { getSentences, cleanArrows, calculateRevisionStats, isEvidenceSentence, normalizeQuotes, identifyEvidenceSentences, findMissingSpaceIndices, findCapitalizationIndices, findBrokenQuoteIndices, findNestedDoubleQuoteIndices, findCitationPunctuationErrors, getWordCount, getParagraphCount } from './services/textUtils';
 import { getQuestionsForPara, QuizQuestion } from './services/quizService';
@@ -220,7 +223,8 @@ const TideBanner: React.FC<{
 
             return sequence.map((item, idx) => {
                 let isActive = !isPreCheck && item.index === currentStepIndex;
-                const currId = currentStep?.id;
+                // "_b" steps are the second sentence of a D part in Easy Mode
+                const currId = currentStep?.id?.replace(/_b$/, '');
                 if (!isPreCheck && item.id === 'I1' && currId === 'mixed_evidence_choice_1') isActive = true;
                 if (!isPreCheck && item.id === 'I2' && currId === 'mixed_evidence_choice_2') isActive = true;
                 if (!isPreCheck && item.id === 'I3' && currId === 'check_mixed_evidence_final') isActive = true;
@@ -346,6 +350,9 @@ const stepIdToMnemonic: Record<string, string> = {
     'topic_sentence': 'T',
     'evidence1': 'I',
     'analyze1': 'D',
+    'analyze1_b': 'D',
+    'analyze2_b': 'D',
+    'rebuttal_2_b': 'D',
     'evidence2': 'I',
     'analyze2': 'D',
     'conclusion_sentence': 'E',
@@ -377,8 +384,16 @@ const App: React.FC = () => {
     const [viewingHistoryDraft, setViewingHistoryDraft] = useState<EssayDraft | null>(null);
     const [showReportProblemModal, setShowReportProblemModal] = useState(false);
     const [currentSnapshots, setCurrentSnapshots] = useState<WritingSnapshot[]>([]);
+    // Lost-work safety net (see services/workHistory.ts)
+    const [showRecoverModal, setShowRecoverModal] = useState(false);
+    const [removedTextOffer, setRemovedTextOffer] = useState<string | null>(null);
+    const lastDraftRef = useRef<{ text: string; type: ParagraphType | null }>({ text: '', type: null });
+    const skipRemovalCheckRef = useRef(false);
+    const stepTitleRef = useRef('');
     const [showDraftSelectionModal, setShowDraftSelectionModal] = useState(false);
     const [pendingParagraphType, setPendingParagraphType] = useState<ParagraphType | null>(null);
+    // True while writing a missing paragraph that was picked from the Revision Mode paragraph list.
+    const [writingFromReviseSelect, setWritingFromReviseSelect] = useState(false);
     const [showDraftOverlapWarning, setShowDraftOverlapWarning] = useState(false);
     const [showDraftNamingModal, setShowDraftNamingModal] = useState(false);
     const [draftNameInput, setDraftNameInput] = useState('');
@@ -733,7 +748,8 @@ const App: React.FC = () => {
         stopSpeech();
     }, [draftText]);
 
-    const performSave = async (nameOverride?: string) => {
+    // Works out which text belongs to the paragraph being written right now.
+    const getCurrentParagraphText = (): string => {
         const cleaned = cleanArrows(draftText);
         
         let textToSave = cleaned;
@@ -797,6 +813,40 @@ const App: React.FC = () => {
             }
         }
 
+        return textToSave;
+    };
+
+    // Quietly saves the current paragraph to this browser each time the student clicks
+    // Next while writing, so a closed tab loses at most the sentence in progress.
+    // No naming box and no Google Docs export; the normal Save still does those.
+    const autoSaveParagraph = () => {
+        if (!currentParagraphType || writingMode !== 'type') return;
+
+        if (isRevisionMode && essayDraft) {
+            // Revising a whole essay: save every paragraph, with this one updated.
+            // Only save when it is clear which paragraph is being revised.
+            const paragraphCount = draftText.split(/\n\s*\n/).filter(p => p.trim().length > 0).length;
+            if (!draftText.includes('➜') && paragraphCount !== 1) return;
+            const revisedText = getCurrentParagraphText();
+            if (!revisedText.trim()) return;
+            const id = currentEssayId || essayDraft.id;
+            const updatedDrafts = saveDraftWithPart({ ...essayDraft, id }, currentParagraphType, revisedText);
+            setSavedDrafts(updatedDrafts);
+            setCurrentEssayId(id);
+            setEssayDraft(updatedDrafts[0]);
+            return;
+        }
+
+        const textToSave = getCurrentParagraphText();
+        if (!textToSave.trim()) return;
+        const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, textToSave);
+        setSavedDrafts(updatedDrafts);
+        setCurrentEssayId(updatedDrafts[0].id);
+    };
+
+    const performSave = async (nameOverride?: string) => {
+        const textToSave = getCurrentParagraphText();
+
         if (currentParagraphType && writingMode === 'type') {
             const snapshotsToSave = currentSnapshots.length > 0 ? currentSnapshots : undefined;
             const updatedDrafts = saveParagraphToDraft(currentEssayId, currentParagraphType, textToSave, nameOverride, currentStatsImage || undefined, snapshotsToSave);
@@ -825,18 +875,23 @@ const App: React.FC = () => {
         const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
         const labels: Record<ParagraphType, string> = { introduction: 'Intro', body1: 'BP1', body2: 'BP2', body3: 'BP3', conclusion: 'Conc' };
         const parts = order.filter(t => essayDraft?.parts[t]?.trim()).map(t => labels[t]);
-        const firstText = cleanArrows(
-            essayDraft?.parts.introduction || essayDraft?.parts.body1 || draftText || ''
-        ).trim();
+        const firstText = toPlainText(cleanArrows(
+            order.map(t => essayDraft?.parts[t]).find(p => p?.trim()) || draftText || ''
+        )).trim();
         const firstFiveWords = firstText.split(/\s+/).slice(0, 5).join(' ');
         return parts.length > 0
             ? `${firstFiveWords} — ${parts.join(', ')}`
             : firstFiveWords || 'My Essay';
     };
 
+    // Names the app made up ("Essay Draft - date" from a silent save, or "My Essay").
+    const isPlaceholderDraftName = (name?: string) => !name || /^Essay Draft - /.test(name) || name === 'My Essay';
+
     const openDraftNamingModal = (type: 'save' | 'saveAndMenu') => {
         captureSnapshot('save');
-        setDraftNameInput(essayDraft?.name || '');
+        // Keep a name the student chose. Otherwise suggest one from the first words.
+        const storedName = savedDrafts.find(d => d.id === (currentEssayId ?? essayDraft?.id))?.name ?? essayDraft?.name;
+        setDraftNameInput(isPlaceholderDraftName(storedName) ? generateDefaultDraftName() : storedName!);
         setPendingSaveType(type);
         setShowDraftNamingModal(true);
     };
@@ -1015,11 +1070,8 @@ const App: React.FC = () => {
             return;
         }
 
-        if (isRevisionMode) {
-            setShowWritingModeScreen(false);
-        } else {
-            setShowWritingModeScreen(true);
-        }
+        // The clock choice is now the last setup screen, so writing starts next.
+        setShowWritingModeScreen(false);
     };
 
     const buildFullEssayString = (draft: EssayDraft, activePara: ParagraphType | null, insertArrow: boolean) => {
@@ -1260,9 +1312,11 @@ const App: React.FC = () => {
     };
 
     const handleStartFullRevision = (parts: Partial<Record<ParagraphType, string>>) => {
+        const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
         const newDraft: EssayDraft = {
             id: currentEssayId || Date.now(),
-            name: essayDraft?.name || "My Essay",
+            // A pasted essay is named after its first words.
+            name: essayDraft?.name || toPlainText(order.map(t => parts[t]).find(p => p?.trim()) || '').trim().split(/\s+/).slice(0, 5).join(' ') || "My Essay",
             parts: {
                 introduction: parts.introduction || '',
                 body1: parts.body1 || '',
@@ -1282,18 +1336,32 @@ const App: React.FC = () => {
 
     const startParagraph = (type: ParagraphType) => {
         setIsRevisionMode(false);
+        setWritingFromReviseSelect(false);
         setCurrentParagraphType(type);
         setShowAudioPreference(true);
         setDraftText('➜ ');
         setHasAddedCounterEvidence(false);
     };
 
+    // A student in Revision Mode picked a paragraph that is not in their draft yet. There is
+    // nothing to revise, so this runs the normal "Write a paragraph" flow (same setup screens,
+    // same steps), adding the new paragraph to the essay they are revising.
     const handleStartWritingPara = (type: ParagraphType) => {
-        setIsRevisionMode(true);
+        setIsRevisionMode(false);
+        setWritingFromReviseSelect(true);
+        setParagraphContent(null);
+        setCurrentStepIndex(0);
+        setSentenceLabels({});
+        setActiveLabelingPart(null);
         setCurrentParagraphType(type);
         setCurrentView('essay');
         setShowAudioPreference(true);
         if (essayDraft) {
+            // Make sure the whole essay is stored, so the new paragraph is saved into it
+            // instead of into a separate draft.
+            const updatedDrafts = saveDraftWithPart({ ...essayDraft }, type, essayDraft.parts[type] || '');
+            setSavedDrafts(updatedDrafts);
+            setCurrentEssayId(essayDraft.id);
             setDraftText(buildFullEssayString(essayDraft, type, true));
         } else {
             setDraftText('➜ \n\n');
@@ -1313,7 +1381,16 @@ const App: React.FC = () => {
         if (easy && currentParagraphType) {
             setParagraphContent(easyModeSteps[currentParagraphType]);
             setCurrentStepIndex(0);
+            // Easy Mode skips the clock choice: the clock is hidden automatically.
+            setTimerMode('up');
+            setTimerVisible(false);
+            setTimerLimitSeconds(0);
+            setTimerSeconds(0);
+            setShowTimerConfig(false);
         } else if (currentParagraphType && !content[currentParagraphType].initialQuestion) {
+            // Normal Mode: the clock choice comes next. (Paragraphs that ask a setup
+            // question first show the clock choice after that question is answered.)
+            setShowTimerConfig(true);
             setParagraphContent(
                 currentParagraphType === 'conclusion'
                     ? getDynamicConclusionSteps(essayDraft)
@@ -1375,7 +1452,17 @@ const App: React.FC = () => {
         
         if (type === 'counter') setHasAddedCounterEvidence(true);
 
-        const subSteps = (type === 'standard' || type === 'mixed_evidence_2') ? standardEvidence3Steps : counterEvidence3Steps;
+        const baseSteps = (type === 'standard' || type === 'mixed_evidence_2') ? standardEvidence3Steps : counterEvidence3Steps;
+        // The first extra piece is #3. After that, keep counting (#4, #5...) instead of
+        // calling every extra piece "the third".
+        const alreadyAdded = paragraphContent.filter(s => s.id === baseSteps[0].id).length;
+        const n = 3 + alreadyAdded;
+        const ordinal = ['third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][alreadyAdded] || 'next';
+        const subSteps = alreadyAdded === 0 ? baseSteps : baseSteps.map(s => ({
+            ...s,
+            title: s.title.replace('#3', `#${n}`),
+            instruction: s.instruction.replace(/\bthird\b/g, ordinal),
+        }));
         const newContent = [...paragraphContent];
         newContent.splice(currentStepIndex, 0, ...subSteps);
         setParagraphContent(newContent);
@@ -1628,6 +1715,7 @@ const App: React.FC = () => {
     };
 
     const handleStartFinalChecks = () => {
+        autoSaveParagraph();
         setRevisionPhase('checking');
         setParagraphContent(finalCheckingSequence);
         setCurrentStepIndex(0);
@@ -1668,6 +1756,15 @@ const App: React.FC = () => {
         setRevisionPhase('menu');
         setCurrentStepIndex(-1);
         setShowPartLabels(true);
+        // Load the revision steps, the same as when the checks are completed. Without this,
+        // picking a part after skipping the checks opened the Basic Checks step again.
+        if (currentParagraphType && content[currentParagraphType]) {
+            setParagraphContent(
+                currentParagraphType === 'conclusion'
+                    ? getDynamicConclusionSteps(essayDraft)
+                    : (content[currentParagraphType].revisionSteps || content[currentParagraphType].steps)
+            );
+        }
     };
 
     const BRIDGE_PARTS = ['bridge_background', 'bridge_debate', 'bridge_counter'];
@@ -1676,6 +1773,47 @@ const App: React.FC = () => {
         if (!paragraphContent) return;
         const idx = paragraphContent.findIndex(s => s.id === stepId);
         if (idx !== -1) setCurrentStepIndex(idx);
+    };
+
+    stepTitleRef.current = paragraphContent?.[currentStepIndex]?.title ?? '';
+
+    // Keeps copies of the draft box as the student works, and notices when a lot of writing
+    // disappears at once (a slip of the keyboard or a bug) so it can be put straight back.
+    useEffect(() => {
+        const active = currentView === 'essay' && !!currentParagraphType && writingMode === 'type';
+        const prev = lastDraftRef.current;
+        lastDraftRef.current = { text: active ? draftText : '', type: active ? currentParagraphType : null };
+        const plain = (t: string) => t.replace(/➜\s?/g, '').trim();
+
+        if (!active || prev.type !== currentParagraphType) {
+            // Leaving a paragraph: keep its last state.
+            if (prev.type) addWorkVersion(prev.text, 'typing', prev.type, '');
+            setRemovedTextOffer(null);
+            if (!active) return;
+        } else if (!skipRemovalCheckRef.current && plain(prev.text).length - plain(draftText).length >= 40) {
+            addWorkVersion(prev.text, 'before-delete', currentParagraphType, stepTitleRef.current);
+            setRemovedTextOffer(prev.text);
+        }
+        skipRemovalCheckRef.current = false;
+
+        const timer = window.setTimeout(() => {
+            addWorkVersion(draftText, 'typing', currentParagraphType, stepTitleRef.current);
+        }, 1500);
+        return () => window.clearTimeout(timer);
+    }, [draftText, currentParagraphType, currentView, writingMode]);
+
+    // The "put it back" offer goes away by itself; the copy stays in "Lost work?".
+    useEffect(() => {
+        if (removedTextOffer === null) return;
+        const timer = window.setTimeout(() => setRemovedTextOffer(null), 60000);
+        return () => window.clearTimeout(timer);
+    }, [removedTextOffer]);
+
+    const restoreDraftText = (text: string) => {
+        addWorkVersion(draftText, 'before-restore', currentParagraphType, stepTitleRef.current);
+        skipRemovalCheckRef.current = true;
+        setRemovedTextOffer(null);
+        setDraftText(text);
     };
 
     const captureSnapshot = useCallback((trigger: WritingSnapshot['trigger']) => {
@@ -1705,6 +1843,8 @@ const App: React.FC = () => {
 
     const handleStepAdvancement = () => {
         captureSnapshot('next');
+        if (currentView === 'essay' && writingMode === 'type') addWorkVersion(draftText, 'next', currentParagraphType, stepTitleRef.current);
+        autoSaveParagraph();
         handleRevisionsChecked();
         let nextIdx = currentStepIndex + 1;
         const totalSteps = paragraphContent?.length || 0;
@@ -1849,12 +1989,20 @@ const App: React.FC = () => {
     const handleGuidancePrevious = () => {
         if (showWritingModeScreen) {
             setShowWritingModeScreen(false);
-            setShowTimerConfig(true);
+            setShowAudioPreference(true);
             return;
         }
         if (showTimerConfig) {
             setShowTimerConfig(false);
-            setShowAudioPreference(true);
+            if (isRevisionMode) {
+                setShowAudioPreference(true);
+            } else if (currentParagraphType && content[currentParagraphType].initialQuestion) {
+                // Back to the paragraph's setup question
+                setParagraphContent(null);
+            } else {
+                setParagraphContent(null);
+                setShowModeSelection(true);
+            }
             return;
         }
 
@@ -1867,6 +2015,14 @@ const App: React.FC = () => {
 
         if (showAudioPreference) {
             setShowAudioPreference(false);
+            if (writingFromReviseSelect) {
+                // Back to the Revision Mode list of paragraphs
+                setWritingFromReviseSelect(false);
+                setIsRevisionMode(true);
+                setWelcomeInitialStep('revise_select');
+                setCurrentView('welcome');
+                return;
+            }
             setCurrentParagraphType(null);
             return;
         }
@@ -1898,6 +2054,13 @@ const App: React.FC = () => {
             }
         } else {
             let prevIdx = currentStepIndex - 1;
+            // Write mode: Back from the first end-of-paragraph check returns to the last writing
+            // step. (The basic checks in between move forward by themselves when there is
+            // nothing to fix, which used to bounce the student straight back to this check.)
+            if (!isRevisionMode && paragraphContent && paragraphContent[currentStepIndex]?.id === 'flow_check') {
+                const firstCheckIdx = paragraphContent.findIndex(s => s.id === 'pre_revision_check');
+                if (firstCheckIdx > 0) { setCurrentStepIndex(firstCheckIdx - 1); return; }
+            }
             // Bridge parts always go Back to the bridge_intro overview
             if (currentParagraphType === 'introduction' && paragraphContent) {
                 const currentStep = paragraphContent[currentStepIndex];
@@ -1976,6 +2139,7 @@ const App: React.FC = () => {
             <DraftHistoryModal 
                 isOpen={showHistoryModal} 
                 onClose={() => setShowHistoryModal(false)} 
+                onRecoverWork={() => { setShowHistoryModal(false); setShowRecoverModal(true); }}
                 drafts={savedDrafts} 
                 onRevise={(id) => {
                     handleReviseDraft(id);
@@ -1992,6 +2156,19 @@ const App: React.FC = () => {
                 }}
                 autoAudio={autoAudio}
             />
+            <RecoverWorkModal
+                isOpen={showRecoverModal}
+                onClose={() => setShowRecoverModal(false)}
+                currentParagraphType={currentView === 'essay' && writingMode === 'type' ? currentParagraphType : null}
+                onRestore={(v: WorkVersion) => restoreDraftText(v.text)}
+            />
+            {removedTextOffer !== null && (
+                <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[650] bg-slate-900 text-white rounded-2xl shadow-2xl px-5 py-4 flex items-center gap-4 max-w-[92vw]">
+                    <span className="font-bold">Some of your writing was just removed.</span>
+                    <button onClick={() => restoreDraftText(removedTextOffer)} className="bg-amber-400 text-slate-900 font-black px-4 py-2 rounded-lg hover:bg-amber-300 whitespace-nowrap">Put it back</button>
+                    <button onClick={() => setRemovedTextOffer(null)} className="text-slate-300 font-bold hover:text-white whitespace-nowrap">I meant to</button>
+                </div>
+            )}
             <WritingHistoryModal
                 isOpen={showWritingHistoryModal}
                 onClose={() => setShowWritingHistoryModal(false)}
@@ -2166,8 +2343,8 @@ const App: React.FC = () => {
                                     <button onClick={() => speak("Do you want to hear the directions read out loud?")} className="flex-shrink-0 p-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-all" aria-label="Read question aloud"><SpeakerWaveIcon className="w-6 h-6" /></button>
                                 </div>
                                 <div className="flex gap-4">
-                                  <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); setShowTimerConfig(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Yes</button>
-                                  <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); setShowTimerConfig(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">No</button>
+                                  <button onClick={() => { stopSpeech(); setAutoAudio(true); setShowAudioPreference(false); if (isRevisionMode) setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md transition-all active:scale-95">Yes</button>
+                                  <button onClick={() => { stopSpeech(); setAutoAudio(false); setShowAudioPreference(false); if (isRevisionMode) setShowTimerConfig(true); else setShowWritingModeScreen(true); }} className="flex-1 border-2 border-slate-200 text-slate-600 px-8 py-4 rounded-lg font-bold text-xl hover:bg-slate-50 transition-all active:scale-95">No</button>
                                 </div>
                             </div>
                             <NavigationFooter />
@@ -2527,6 +2704,7 @@ const App: React.FC = () => {
                                             onJumpToChecking={handleJumpToChecking} 
                                             onBackToRevisionMenu={() => { 
                                                 handleRevisionsChecked(); 
+                                                autoSaveParagraph();
                                                 setHasCompletedPreRevisionChecks(true); 
                                                 setCurrentStepIndex(-1); 
                                             }} 
@@ -2558,6 +2736,7 @@ const App: React.FC = () => {
                                             draftText={draftText} 
                                             onDraftChange={setDraftText} 
                                             onViewDrafts={() => setShowHistoryModal(true)} 
+                                            onRecoverWork={() => setShowRecoverModal(true)}
                                             onViewOutlines={() => setShowOutlineModal(true)} 
                                             onReportIssue={() => setShowReportProblemModal(true)}
                                             onSaveOnly={handleSaveOnly}

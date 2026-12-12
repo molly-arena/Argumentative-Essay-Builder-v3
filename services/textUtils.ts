@@ -10,6 +10,23 @@ const onPlainText = <T extends { start: number; end: number }>(text: string, fin
     return find(plain).map(r => mapRangeToMarked(r, p2m));
 };
 
+// When the draft box holds several paragraphs and one is marked with the ➜ arrow (the
+// paragraph being written or revised), the basic checks should only report problems in
+// that paragraph. Ranges in other paragraphs are dropped.
+const onlyInFocusParagraph = <T extends { start: number; end: number }>(text: string, ranges: T[]): T[] => {
+    const arrowAt = text.indexOf('➜');
+    if (arrowAt === -1 || ranges.length === 0) return ranges;
+    let paraStart = 0;
+    let paraEnd = text.length;
+    const breakRegex = /\n\s*\n/g;
+    let m: RegExpExecArray | null;
+    while ((m = breakRegex.exec(text)) !== null) {
+        if (m.index + m[0].length <= arrowAt) paraStart = m.index + m[0].length;
+        else if (m.index > arrowAt) { paraEnd = m.index; break; }
+    }
+    return ranges.filter(r => r.start >= paraStart && r.start < paraEnd);
+};
+
 export const checkPunctuation = (text: string): boolean => {
   text = stripMarks(text);
   const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim().length > 0);
@@ -373,7 +390,7 @@ export const findNestedDoubleQuoteIndices = (sentences: string[]): number[] => {
  * Highlights the first letter of every sentence for manual student verification.
  */
 export const findCapitalizationIndices = (text: string): { start: number; end: number }[] =>
-    onPlainText(text, findCapitalizationIndicesPlain);
+    onlyInFocusParagraph(text, onPlainText(text, findCapitalizationIndicesPlain));
 
 const findCapitalizationIndicesPlain = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];
@@ -469,7 +486,7 @@ export const findCitationPunctuationErrors = (sentences: string[]): number[] => 
  * Identifies where punctuation is immediately followed by a word character.
  */
 export const findMissingSpaceIndices = (text: string): { start: number; end: number }[] =>
-    onPlainText(text, findMissingSpaceIndicesPlain);
+    onlyInFocusParagraph(text, onPlainText(text, findMissingSpaceIndicesPlain));
 
 const findMissingSpaceIndicesPlain = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];

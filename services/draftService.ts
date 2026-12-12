@@ -112,6 +112,42 @@ export const saveParagraphToDraft = (
   return updatedDrafts;
 };
 
+// Saves a whole essay (all of its paragraphs) with one paragraph updated. Used by the
+// silent save in Revision Mode, where the essay may have been pasted in and never
+// stored: saving only the one paragraph would leave the rest of the essay out.
+export const saveDraftWithPart = (draft: EssayDraft, type: ParagraphType, content: string): EssayDraft[] => {
+  const currentDrafts = getSavedDrafts();
+  const existingIndex = currentDrafts.findIndex(d => d.id === draft.id);
+  const stored = existingIndex >= 0 ? currentDrafts[existingIndex] : undefined;
+  const order: ParagraphType[] = ['introduction', 'body1', 'body2', 'body3', 'conclusion'];
+
+  const parts: EssayDraft['parts'] = {};
+  order.forEach(t => {
+      const text = draft.parts[t]?.trim() ? draft.parts[t] : stored?.parts[t];
+      if (text) parts[t] = text;
+  });
+  parts[type] = content;
+
+  const updatedDraft: EssayDraft = {
+      ...stored,
+      ...draft,
+      name: stored?.name || draft.name,
+      lastModified: new Date().toISOString(),
+      parts,
+      statsImages: { ...stored?.statsImages, ...draft.statsImages },
+      versionHistory: stored?.versionHistory ?? draft.versionHistory,
+  };
+  updatedDraft.fullText = order.map(t => updatedDraft.parts[t] || '').filter(t => t.length > 0).join('\n\n');
+
+  const updatedDrafts = [updatedDraft, ...currentDrafts.filter((_, i) => i !== existingIndex)];
+  try {
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(updatedDrafts));
+  } catch (error) {
+    console.error('Error saving draft to localStorage', error);
+  }
+  return updatedDrafts;
+};
+
 export const renameDraft = (draftId: number, newName: string): EssayDraft[] => {
     const currentDrafts = getSavedDrafts();
     const index = currentDrafts.findIndex(d => d.id === draftId);

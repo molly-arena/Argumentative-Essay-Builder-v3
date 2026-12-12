@@ -14,6 +14,7 @@ interface DraftHistoryModalProps {
   onRename?: (id: number, newName: string) => void;
   onArchive?: (id: number, archived: boolean) => void;
   onViewHistory?: (id: number) => void;
+  onRecoverWork?: () => void;
   autoAudio: boolean;
 }
 
@@ -42,7 +43,7 @@ const ReviseIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
     </svg>
 );
 
-const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, onArchive, onViewHistory, autoAudio }) => {
+const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, onArchive, onViewHistory, onRecoverWork, autoAudio }) => {
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
@@ -141,6 +142,9 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                   {showArchived ? 'Show Active Drafts' : 'Show Archived Drafts'}
                 </button>
                 <p className="text-slate-500 text-xs">Download or export your work to be safe!</p>
+                {onRecoverWork && (
+                  <button onClick={onRecoverWork} className="text-xs font-bold px-3 py-1 rounded-full border bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100">Lost work?</button>
+                )}
               </div>
             </div>
             <button 

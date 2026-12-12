@@ -17,6 +17,7 @@ interface DraftPanelProps {
   draftText: string;
   onDraftChange: (text: string) => void;
   onViewDrafts: () => void;
+  onRecoverWork?: () => void;
   onViewOutlines: () => void;
   onReportIssue: () => void;
   onSaveOnly: () => void;
@@ -68,6 +69,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
   draftText, 
   onDraftChange, 
   onViewDrafts,
+  onRecoverWork,
   onViewOutlines,
   onSaveOnly,
   onSaveAndMenu,
@@ -652,6 +654,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
 
         <div className="flex gap-2 relative">
             <button onClick={onViewDrafts} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Drafts</button>
+            {onRecoverWork && <button onClick={onRecoverWork} title="Get back writing that was deleted" className="text-xs font-bold text-amber-700 hover:text-amber-900 bg-amber-50 px-3 py-1.5 rounded border border-amber-200 transition-colors">Lost work?</button>}
             <button onClick={handleSaveOnlyClick} className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded border border-indigo-200 hover:bg-indigo-100 transition-colors flex items-center gap-1">
                 Save
                 {showSavedToast && <span className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-2 py-1 rounded text-[10px] animate-bounce">Saved!</span>}

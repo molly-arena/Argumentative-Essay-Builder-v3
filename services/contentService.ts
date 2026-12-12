@@ -453,9 +453,9 @@ const sharedBody3TopicSentenceSteps = [
 export const thirdReasonSteps: Step[] = [
     ...sharedBody3TopicSentenceSteps,
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Is the citation accurate and in the right spot?", "Did you introduce the quote smoothly?", "Does the whole sentence, including your introduction starter, make sense and flow?", "Does this evidence directly support your reason and fit in this paragraph?", "Is this the best quote to put first in the paragraph? (Think about whether to switch it with another quote and analysis section.)", "Check the source. Did you write the quote exactly as it is in the source?", "Is the quote short enough? (If it is long, cut some words and replace them with an ellipsis, or format it as a block quote.)"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason in your topic sentence?", "Is everything in the quote and your explanation clear and easy to understand?", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Did you spell out everything the reader needs, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this specific evidence matters?", "Did you connect it back to the reason in your topic sentence?", "Is everything in the quote and your explanation clear and easy to understand?", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Did you spell out everything the reader needs, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
     { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence different from the first piece? Does it add something new even though they are connected?", "Does the whole sentence, including your introduction starter, make sense and flow?", "Are your quotes in the best order? (Think about whether this quote and analysis section should come before the first one.)", "Check the source. Did you write the quote exactly as it is in the source?", "Is the quote short enough? (If it is long, cut some words and replace them with an ellipsis, or format it as a block quote.)", "Did you add the citation in the right spot?", ], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: subsequentEvidenceQuoteStems } ] },
-    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason in your topic sentence?", "Did you comment on what has happened or what might happen because of this?", "Is the analysis deep enough for someone else to understand your full thought process?", "Is everything in the quote and your explanation clear and easy to understand?", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this specific evidence matters?", "Did you connect it back to the reason in your topic sentence?", "Did you comment on what has happened or what might happen because of this?", "Is the analysis deep enough for someone else to understand your full thought process?", "Is everything in the quote and your explanation clear and easy to understand?", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
     { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
     { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Did you avoid using the exact same words as your topic sentence?", "Is there a clear transition word or phrase at the start, with a comma after it?", "Does this give a sense of wrapping things up?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
     ...checkingSequence
@@ -709,7 +709,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you use a transition so this sentence flows from the topic sentence?", "Is this evidence clearly related to the reason in the topic sentence?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Is the quote as short as it can be without losing important details? (Use ... to replace any deleted words.)", "Are all the terms in the quote clear, now that it's out of context? (You can add clarifications in brackets. For example, 'He [the mayor] said...')", "Did you use an accurate citation in the right place?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
       { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Analyze it. Different people see evidence in different ways. Show the reader WHY you think this evidence supports YOUR side. Do not just repeat the evidence; share your thought process.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Did you connect this quote to your topic sentence to prove how it shows the reason and the claim?", "Is everything in the quote and your explanation clear and easy to understand?", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Did you spell out everything the reader needs, like why something is good or bad?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce your second piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Is this evidence different enough from the first, but still related to the reason?", "Did you use a transition so this sentence flows from the last sentence and is clearly an additional detail?", "Is the quote integrated into your own sentence so that the whole thing flows smoothly?", "Is the quote as short as it can be without losing important details? (Use ... to replace any deleted words.)", "Are all the terms in the quote clear, now that it's out of context? (You can add clarifications in brackets. For example, 'He [the mayor] said...')", "Did you use an accurate citation in the right place?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: subsequentEvidenceQuoteStems } ] },
-      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific detail matter?", "Did you connect it to the main point?", "Did you explain the importance of this detail?", "Did you keep your analysis related to the reason in your topic sentence?", "Did you avoid repeating yourself too heavily from your other analysis?", "Is everything in the quote and your explanation clear and easy to understand?", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Did you spell out everything the reader needs, like why something is good or bad?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Analyze this second piece of evidence.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this specific detail matters?", "Did you connect it to the main point?", "Did you explain the importance of this detail?", "Did you keep your analysis related to the reason in your topic sentence?", "Did you avoid repeating yourself too heavily from your other analysis?", "Is everything in the quote and your explanation clear and easy to understand?", "Is it obvious how you feel about the quote, from your response? For example, if the quote says something really bad, do your words match that energy?", "Something can be obvious to us but not to others. Did you spell out everything the reader needs, like why something is good or bad?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'check_more_evidence_standard', title: 'More Evidence?', instruction: 'Do you want to add more evidence?', isCheckMoreEvidenceStep: true, moreEvidenceType: 'standard' },
       { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Start with a transition, then restate your topic sentence in new words.', revisionQuestions: ["Did you restate your claim and reason in a new way?", "Did you use a conclusive transition word or phrase at the start, with a comma after it?", "Does the paragraph feel complete?", "Does the sentence reflect the details and analysis from this paragraph, without being too detailed?"], stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: conclusionSentenceSuggestions },
       ...checkingSequence
@@ -719,7 +719,7 @@ export const content: Record<ParagraphType, ParagraphContent> = {
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Revise your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you use a transition?", "Is the quote integrated smoothly?", "Is your citation correct?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
       { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Revise your analysis.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this matters?", "Did you connect this quote clearly to your topic sentence?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Revise your second piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Is it different from the first?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: subsequentEvidenceQuoteStems } ] },
-      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Revise your second analysis.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific detail matter?", "Did you connect it to the main point?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Revise your second analysis.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this specific detail matters?", "Did you connect it to the main point?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Revise your third piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Did you use a transition?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: subsequentEvidenceQuoteStems } ] },
       { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Revise your third analysis.', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Did you explain the importance of this detail?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence_counter_mixed', title: 'Related Counterargument', instruction: 'Revise your counterargument.', revisionQuestions: ["Did you present the other side fairly?", "Is it clear you disagree?"], acronymLetter: 'I', acronymTooltip: 'Counterargument', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
@@ -734,9 +734,9 @@ export const content: Record<ParagraphType, ParagraphContent> = {
     revisionSteps: [
       { id: 'topic_sentence', title: 'Topic Sentence', instruction: 'Revise your topic sentence.', revisionQuestions: ["Is the topic sentence clear and strong?", "Does it introduce the main point of this paragraph?"], acronymLetter: 'T', acronymTooltip: 'Topic introduction' },
       { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Revise your first piece of evidence.', revisionQuestions: ["Is the quote accurate?", "Did you use a transition?", "Is your citation correct?"], acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some quote introductions", stems: standardQuoteStems } ] },
-      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Revise your analysis.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Revise your analysis.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this specific evidence matters?", "Did you connect it back to the reason?"], acronymLetter: 'D', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Revise your second piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: subsequentEvidenceQuoteStems } ] },
-      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Revise your second analysis.', stepType: 'analysis', revisionQuestions: ["So what? Why does this specific evidence matter?", "Did you connect it back to the reason?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
+      { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Revise your second analysis.', stepType: 'analysis', revisionQuestions: ["So what? Did you explain why this specific evidence matters?", "Did you connect it back to the reason?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence3', title: 'Introduce Evidence #3', instruction: 'Revise your third piece of evidence.', revisionQuestions: ["Is this evidence strong?", "Did you use a transition?", "Is your citation correct?"], acronymLetter: '', acronymTooltip: 'Important evidence', suggestions: [ { purpose: "Some more quote introductions", stems: subsequentEvidenceQuoteStems } ] },
       { id: 'analyze3', title: 'Analyze Evidence #3', instruction: 'Revise your third analysis.', stepType: 'analysis', revisionQuestions: ["Did you draw a clear conclusion?", "Did you explain the importance of this detail?"], acronymLetter: '', acronymTooltip: 'Detailed explanation', analysisStrategies: analysisStrategies },
       { id: 'evidence_counter_1', title: 'Introduce Counter-Evidence #1', instruction: 'Revise your first counter-evidence.', revisionQuestions: ["Did you make it clear that this is the other side's view?", "Is your citation correct?"], acronymLetter: 'I', acronymTooltip: 'Counter-evidence', suggestions: [{ purpose: "Counter-evidence introductions", stems: counterQuoteStems }] },
@@ -961,20 +961,26 @@ export const glossary: Record<string, string> = {
 // no "New Idea"). A step with more than one group (the bridge, the two-sentence "D"
 // steps) shows one starter per group. Keep exactly one stem in each group here.
 
-const easyAnalysisSuggestions1 = [
-    { purpose: "Sentence 1: explain why this matters", stems: [
+const easyAnalysisSuggestions1a = [
+    { purpose: "Explain why this matters", stems: [
         { stem: "This supports the claim that placeholder_claim because ___.", example: pairWithQuote("This supports the claim that money leads to a better life because it shows that financial security directly improves daily wellbeing.") }
-    ]},
-    { purpose: "Sentence 2: go deeper", stems: [
+    ]}
+];
+
+const easyAnalysisSuggestions1b = [
+    { purpose: "Go deeper", stems: [
         { stem: "This is especially significant because ___.", example: pairWithQuote("This is especially significant because it applies to people at every income level, not just the very poor.") }
     ]}
 ];
 
-const easyAnalysisSuggestions2 = [
-    { purpose: "Sentence 1: explain why this matters", stems: [
+const easyAnalysisSuggestions2a = [
+    { purpose: "Explain why this matters", stems: [
         { stem: "This shows that ___.", example: pairWithQuote("This shows that the way we spend money matters just as much as how much we have.") }
-    ]},
-    { purpose: "Sentence 2: draw a conclusion", stems: [
+    ]}
+];
+
+const easyAnalysisSuggestions2b = [
+    { purpose: "Draw a conclusion", stems: [
         { stem: "Therefore, it is clear that ___.", example: pairWithQuote("Therefore, it is clear that money is a tool, not the final goal.") }
     ]}
 ];
@@ -985,11 +991,14 @@ const easyRebuttalSuggestions1 = [
     ]}
 ];
 
-const easyRebuttalSuggestions2 = [
-    { purpose: "Sentence 1: look closely at the evidence", stems: [
+const easyRebuttalSuggestions2a = [
+    { purpose: "Look closely at the evidence", stems: [
         { stem: "Notice, however, that ___.", example: pairWithCounter("Notice, however, that this source does not account for the many ways financial security actually reduces stress on families.") }
-    ]},
-    { purpose: "Sentence 2: rebut it", stems: [
+    ]}
+];
+
+const easyRebuttalSuggestions2b = [
+    { purpose: "Rebut it", stems: [
         { stem: "This argument overlooks the fact that ___.", example: pairWithCounter("This argument overlooks the fact that having more money gives parents the option to work less and spend more time with their children.") }
     ]}
 ];
@@ -998,14 +1007,18 @@ export const easyModeIntroSteps: Step[] = [
     { id: 'hook', title: 'Hook Your Reader', instruction: "Start with a hook that grabs your reader's attention.", acronymLetter: 'A', acronymTooltip: 'Attention getter (hook)', suggestions: [{ purpose: "Hook", stems: [
         { stem: "Have you ever considered ___?", example: pairWithThesis("Have you ever considered if a high salary is really the key to a joyful life?") }
     ]}] },
-    { id: 'bridge', title: 'The Bridge', instruction: "Write 3 sentences to connect your hook to your thesis:\n\n1. Background info — What does the reader need to know about your topic?\n2. Sum up the debate — What are people arguing about?\n3. Introduce the counterargument — What does the other side think?", acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [
-        { purpose: "1. Background info", stems: [
+    { id: 'bridge_background', title: 'Bridge: Background Info', instruction: "Write sentence 1 of 3 that will connect your hook to your thesis: background info.\n\nWhat does the reader need to know about your topic?", acronymLetter: 'B', acronymTooltip: 'Bridge / background', suggestions: [
+        { purpose: "Background info", stems: [
             { stem: "placeholder_topic means ___.", example: pairWithThesis("GDP means Gross Domestic Product, which is a way to measure how much money a whole country is making.") }
-        ]},
-        { purpose: "2. Sum up the debate", stems: [
+        ]}
+    ] },
+    { id: 'bridge_debate', title: 'Bridge: Sum Up the Debate', instruction: "Write sentence 2 of 3 that will connect your hook to your thesis: sum up the debate.\n\nWhat are people arguing about?", acronymLetter: '', acronymTooltip: 'Bridge / background', suggestions: [
+        { purpose: "Sum up the debate", stems: [
             { stem: "There has been an ongoing debate about whether placeholder_claim.", example: pairWithThesis("There has been an ongoing debate about whether money can truly buy happiness.") }
-        ]},
-        { purpose: "3. Introduce the counterargument", stems: [
+        ]}
+    ] },
+    { id: 'bridge_counter', title: 'Bridge: Introduce the Counterargument', instruction: "Write sentence 3 of 3 that will connect your hook to your thesis: introduce the counterargument.\n\nWhat does the other side think?", acronymLetter: '', acronymTooltip: 'Bridge / background', suggestions: [
+        { purpose: "Introduce the counterargument", stems: [
             { stem: "There are those who feel placeholder_counterclaim because ___.", example: pairWithThesis("There are those who feel money is the root of all evil because it causes people to be stereotyped or judged.") }
         ]}
     ] },
@@ -1024,11 +1037,13 @@ export const easyModeBody1Steps: Step[] = [
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence. Use your own words, include the quote, and cite the source.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [{ purpose: "Quote introduction", stems: [
         { stem: 'For instance, "______" (Source #, line #).', example: pairWithThesis('For instance, "income satiate fully at an annual income of 75000" (Source 1, line 11).') }
     ]}] },
-    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Write 2 sentences. First, explain why this evidence matters and how it supports your reason. Then add a second thought to go deeper.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions1 },
+    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Write sentence 1 of 2 that will analyze this evidence: explain why it matters and how it supports your reason.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions1a },
+    { id: 'analyze1_b', title: 'Analyze Evidence #1', instruction: 'Write sentence 2 of 2 that will analyze this evidence: add a second thought to go deeper.', acronymLetter: '', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions1b },
     { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce a second piece of evidence to strengthen your argument.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [{ purpose: "Quote introduction", stems: [
         { stem: 'Additionally, Source # notes that "______" (line #).', example: pairWithThesis('Additionally, Source 1 notes that "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (line 23).') }
     ]}] },
-    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Write 2 sentences. First, explain why this second piece of evidence matters. Then draw a conclusion.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2 },
+    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Write sentence 1 of 2 that will analyze this evidence: explain why this second piece of evidence matters.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2a },
+    { id: 'analyze2_b', title: 'Analyze Evidence #2', instruction: 'Write sentence 2 of 2 that will analyze this evidence: draw a conclusion.', acronymLetter: '', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2b },
     { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Wrap up your paragraph. Restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: [{ purpose: "Concluding sentence", stems: [
         { stem: "In sum, ...", example: pairWithThesis("In sum, money is a vital resource for building a joyful life.") }
     ]}] },
@@ -1042,11 +1057,13 @@ export const easyModeBody2Steps: Step[] = [
     { id: 'evidence1', title: 'Introduce Evidence #1', instruction: 'Introduce your first piece of evidence. Use your own words, include the quote, and cite the source.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [{ purpose: "Quote introduction", stems: [
         { stem: 'For example, "______" (Source #, line #).', example: pairWithThesis('For example, "being able to go to the dentist without worrying about the bill is a sign of a better life" (Source 3, line 10).') }
     ]}] },
-    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Write 2 sentences. First, explain why this evidence matters and how it supports your reason. Then add a second thought to go deeper.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions1 },
+    { id: 'analyze1', title: 'Analyze Evidence #1', instruction: 'Write sentence 1 of 2 that will analyze this evidence: explain why it matters and how it supports your reason.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions1a },
+    { id: 'analyze1_b', title: 'Analyze Evidence #1', instruction: 'Write sentence 2 of 2 that will analyze this evidence: add a second thought to go deeper.', acronymLetter: '', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions1b },
     { id: 'evidence2', title: 'Introduce Evidence #2', instruction: 'Introduce a second piece of evidence to strengthen your argument.', acronymLetter: 'I', acronymTooltip: 'Important evidence', suggestions: [{ purpose: "Quote introduction", stems: [
         { stem: 'Moreover, Source # notes that "______" (line #).', example: pairWithThesis('Moreover, Source 1 notes that "the paper showed a rise in life satisfaction over countries worldwide as GDP rose" (line 23).') }
     ]}] },
-    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Write 2 sentences. First, explain why this second piece of evidence matters. Then draw a conclusion.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2 },
+    { id: 'analyze2', title: 'Analyze Evidence #2', instruction: 'Write sentence 1 of 2 that will analyze this evidence: explain why this second piece of evidence matters.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2a },
+    { id: 'analyze2_b', title: 'Analyze Evidence #2', instruction: 'Write sentence 2 of 2 that will analyze this evidence: draw a conclusion.', acronymLetter: '', acronymTooltip: 'Detailed explanation', suggestions: easyAnalysisSuggestions2b },
     { id: 'conclusion_sentence', title: 'Concluding Sentence', instruction: 'Wrap up your paragraph. Restate your topic sentence in new words.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End', suggestions: [{ purpose: "Concluding sentence", stems: [
         { stem: "In sum, ...", example: pairWithThesis("In sum, a stable income leads to a higher quality of life.") }
     ]}] },
@@ -1064,7 +1081,8 @@ export const easyModeBody3Steps: Step[] = [
     { id: 'evidence_counter_2', title: 'Introduce Counter-Evidence #2', instruction: 'Introduce a second piece of evidence for the opposing view.', acronymLetter: 'I', acronymTooltip: 'Important evidence (for the other side)', suggestions: [{ purpose: "Counter-evidence introduction", stems: [
         { stem: 'Furthermore, some people are swayed by evidence such as this: "______" (Source #, line #).', example: pairWithThesis('Furthermore, some people are swayed by evidence such as this: "children would be treated by others and stereotyped as rich kids" (Source 2, line 11).') }
     ]}] },
-    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Write 2 sentences. First, look closely at what this opposing evidence really shows. Then explain why this second point is also wrong or weak.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: easyRebuttalSuggestions2 },
+    { id: 'rebuttal_2', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Write sentence 1 of 2 that will rebut this evidence: look closely at what it really shows.', acronymLetter: 'D', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: easyRebuttalSuggestions2a },
+    { id: 'rebuttal_2_b', title: 'Rebuttal #2', stepType: 'rebuttal', instruction: 'Write sentence 2 of 2 that will rebut this evidence: explain why this second point is also wrong or weak.', acronymLetter: '', acronymTooltip: 'Detailed explanation (Rebuttal)', suggestions: easyRebuttalSuggestions2b },
     { id: 'conclusion_sentence_counter', title: 'Concluding Sentence', instruction: 'Wrap up by reinforcing YOUR own claim.', stepType: 'conclusion', acronymLetter: 'E', acronymTooltip: 'End (Bring it back to your side)', suggestions: [{ purpose: "Concluding sentence", stems: [
         { stem: "In sum, these arguments cannot outweigh the strengths of those for [your claim].", example: pairWithCounter("In sum, these arguments cannot outweigh the strengths of those for spending money on positive memories.") }
     ]}] },
@@ -1090,4 +1108,37 @@ export const easyModeSteps: Record<string, Step[]> = {
     body2: easyModeBody2Steps,
     body3: easyModeBody3Steps,
     conclusion: easyModeConclusionSteps,
+};
+
+// The step a student would see for this part in the "Write a paragraph" flow.
+// Revision steps carry "Revise your ..." instructions and few or no sentence starters,
+// so Revision Mode borrows the Write step's instruction and starters when a student
+// chooses to write a missing part, and when showing "How to fix it" help.
+export const getWriteStepFor = (
+    type: ParagraphType | null | undefined,
+    stepId: string,
+    variant: { bodyParaRevisionType?: 'standard' | 'mixed' | null; bp3RevisionType?: 'counter' | 'reason' | null } = {}
+): Step | undefined => {
+    if (!type) return undefined;
+    let pools: Step[][] = [];
+    if (type === 'introduction') pools = [content.introduction.steps];
+    else if (type === 'body1') pools = variant.bodyParaRevisionType === 'mixed'
+        ? [mixedBody1Steps, content.body1.steps, standardEvidence3Steps, mixedForceCounterSteps]
+        : [content.body1.steps, standardEvidence3Steps, mixedBody1Steps, mixedForceCounterSteps];
+    else if (type === 'body2') pools = variant.bodyParaRevisionType === 'mixed'
+        ? [mixedBody2Steps, content.body2.steps, standardEvidence3Steps, mixedForceCounterSteps]
+        : [content.body2.steps, standardEvidence3Steps, mixedBody2Steps, mixedForceCounterSteps];
+    else if (type === 'body3') pools = variant.bp3RevisionType === 'reason'
+        ? [thirdReasonSteps, standardEvidence3Steps, mixedBody3Steps, counterArgumentSteps, counterEvidence3Steps]
+        : [counterArgumentSteps, counterEvidence3Steps, thirdReasonSteps, standardEvidence3Steps, mixedBody3Steps];
+    else if (type === 'conclusion') pools = [content.conclusion.steps];
+    for (const pool of pools) {
+        const found = pool.find(st => st.id === stepId && ((st.suggestions && st.suggestions.length > 0) || (st.analysisStrategies && st.analysisStrategies.length > 0)));
+        if (found) return found;
+    }
+    for (const pool of pools) {
+        const found = pool.find(st => st.id === stepId);
+        if (found) return found;
+    }
+    return undefined;
 };
