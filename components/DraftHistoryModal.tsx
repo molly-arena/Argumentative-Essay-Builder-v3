@@ -47,6 +47,8 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
+  const [exportedDoc, setExportedDoc] = useState<{ draftName: string; url: string } | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [editingNameId, setEditingNameId] = useState<number | null>(null);
   const [newNameInput, setNewNameInput] = useState("");
@@ -104,11 +106,17 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
 
   const handleGoogleExport = async (draft: EssayDraft) => {
       setIsExporting(draft.id);
+      setExportError(null);
+      setExportedDoc(null);
       const text = formatEssayForExport(draft);
       try {
-          await exportToGoogleDocs(draft.name, text, draft.statsImages);
-      } catch (error) {
-          // Error handling is mostly done in service
+          const result = await exportToGoogleDocs(draft.name, text, draft.statsImages);
+          setExportedDoc({ draftName: draft.name, url: result.url });
+      } catch (error: any) {
+          const msg = error?.message || '';
+          if (!msg.includes('Popup window closed') && !msg.includes('popup_closed_by_user')) {
+              setExportError(msg || 'Failed to export to Google Docs. Please try again.');
+          }
       } finally {
           setIsExporting(null);
       }
@@ -162,6 +170,28 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
         </div>
         
         <div className="flex-grow overflow-y-auto p-6 space-y-4 bg-slate-50">
+          {exportedDoc && (
+            <div className="bg-blue-50 border-2 border-blue-200 text-blue-900 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-sm font-bold">
+              <span>Google Doc created for &ldquo;{exportedDoc.draftName}&rdquo;!</span>
+              <div className="flex items-center gap-3 flex-shrink-0">
+                <a
+                  href={exportedDoc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-blue-600 text-white px-3 py-1.5 rounded-md hover:bg-blue-700 font-bold text-xs"
+                >
+                  Open Google Doc ↗
+                </a>
+                <button onClick={() => setExportedDoc(null)} className="text-blue-500 hover:text-blue-800 text-xs font-black uppercase">Dismiss</button>
+              </div>
+            </div>
+          )}
+          {exportError && (
+            <div className="bg-red-50 border-2 border-red-200 text-red-700 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-sm font-bold">
+              <span>{exportError}</span>
+              <button onClick={() => setExportError(null)} className="text-red-500 hover:text-red-800 text-xs font-black uppercase flex-shrink-0">Dismiss</button>
+            </div>
+          )}
           {filteredDrafts.length > 0 ? (
             filteredDrafts.map((draft) => {
                 const isExpanded = expandedDraftId === draft.id;

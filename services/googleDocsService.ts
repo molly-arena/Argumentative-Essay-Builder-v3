@@ -51,10 +51,9 @@ export const importFromGoogleDocs = async (): Promise<{ title: string; content: 
 
               gapi.load('picker', {
                 callback: () => {
-                  const picker = new google.picker.PickerBuilder()
+                  const pickerBuilder = new google.picker.PickerBuilder()
                     .addView(google.picker.ViewId.DOCUMENTS)
                     .setOAuthToken(tokenResponse.access_token)
-                    .setDeveloperKey(API_KEY)
                     .setCallback(async (data: any) => {
                       if (data.action === google.picker.Action.PICKED) {
                         const file = data.docs[0];
@@ -68,8 +67,9 @@ export const importFromGoogleDocs = async (): Promise<{ title: string; content: 
                       } else if (data.action === google.picker.Action.CANCEL) {
                         reject(new Error("Selection cancelled."));
                       }
-                    })
-                    .build();
+                    });
+                  if (API_KEY) pickerBuilder.setDeveloperKey(API_KEY);
+                  const picker = pickerBuilder.build();
                   picker.setVisible(true);
                 }
               });
@@ -117,17 +117,15 @@ const fetchDocContent = async (accessToken: string, fileId: string): Promise<str
   return fullText.trim();
 };
 
-export const exportToGoogleDocs = async (title: string, content: string, statsImages?: Record<string, string>): Promise<void> => {
+export const exportToGoogleDocs = async (title: string, content: string, statsImages?: Record<string, string>): Promise<{ documentId: string; url: string }> => {
   const CLIENT_ID = getClientId();
 
   if (!CLIENT_ID || !CLIENT_ID.includes(".apps.googleusercontent.com")) {
-    alert("Setup Required: A valid Google Cloud Client ID is missing.");
-    return;
+    throw new Error("Setup Required: A valid Google Cloud Client ID is missing.");
   }
 
   if (typeof google === 'undefined' || !google.accounts) {
-    alert("Google Identity Services script failed to load. Please check your internet connection.");
-    return;
+    throw new Error("Google Identity Services script failed to load. Please check your internet connection.");
   }
 
   return new Promise((resolve, reject) => {
@@ -139,26 +137,22 @@ export const exportToGoogleDocs = async (title: string, content: string, statsIm
         callback: async (tokenResponse: any) => {
           if (tokenResponse && tokenResponse.access_token) {
             try {
-              await createDocument(tokenResponse.access_token, title, content, statsImages);
-              resolve();
-            } catch (error) {
+              const docResult = await createDocument(tokenResponse.access_token, title, content, statsImages);
+              resolve(docResult);
+            } catch (error: any) {
               console.error('Error creating doc:', error);
-              alert("Failed to create Google Doc. Check the browser console for details.");
-              reject(error);
+              reject(error instanceof Error ? error : new Error("Failed to create Google Doc."));
             }
           } else if (tokenResponse && tokenResponse.error) {
-            if (tokenResponse.error !== 'popup_closed_by_user') {
-                alert(`Google Error: ${tokenResponse.error_description || tokenResponse.error}`);
-            }
-            reject(new Error(tokenResponse.error));
+            const msg = tokenResponse.error === 'popup_closed_by_user'
+              ? 'Popup window closed'
+              : (tokenResponse.error_description || tokenResponse.error);
+            reject(new Error(msg));
           }
         },
         error_callback: (err: any) => {
-            const errorMsg = typeof err === 'string' ? err : err?.message || '';
-            if (!errorMsg.includes('Popup window closed')) {
-                alert(`Google configuration error. See console for details.`);
-            }
-            reject(err);
+            const errorMsg = typeof err === 'string' ? err : err?.message || 'Google sign-in failed.';
+            reject(new Error(errorMsg));
         }
       });
 
@@ -330,7 +324,10 @@ const uploadImageToDrive = async (accessToken: string, base64Data: string, fileN
   });
 
   // Return the web content link which allows direct fetching of the image
-  return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${process.env.API_KEY || ''}`;
+  const apiKey = process.env.API_KEY || '';
+  return apiKey
+    ? `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${apiKey}`
+    : `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
 };
 
 /**
@@ -380,7 +377,7 @@ export const buildFormattedInsert = (content: string): { text: string; requests:
   return { text: doc.plain, requests };
 };
 
-const createDocument = async (accessToken: string, title: string, content: string, statsImages?: Record<string, string>) => {
+const createDocument = async (accessToken: string, title: string, content: string, statsImages?: Record<string, string>): Promise<{ documentId: string; url: string }> => {
   const createResponse = await fetch('https://docs.googleapis.com/v1/documents', {
     method: 'POST',
     headers: {
@@ -460,5 +457,5 @@ const createDocument = async (accessToken: string, title: string, content: strin
 
   if (!updateResponse.ok) throw new Error('Failed to populate document');
 
-  window.open(`https://docs.google.com/document/d/${documentId}/edit`, '_blank');
+  return { documentId, url: googleDocUrl(documentId) };
 };

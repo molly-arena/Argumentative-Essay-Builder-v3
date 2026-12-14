@@ -450,6 +450,8 @@ const App: React.FC = () => {
     const lastActivityRef = useRef<number>(Date.now());
     const timerIntervalRef = useRef<number | null>(null);
     const statsContainerRef = useRef<HTMLDivElement>(null);
+    // Result of the automatic Google Doc export, shown on screen (pop-ups and new tabs can be blocked).
+    const [exportNotice, setExportNotice] = useState<{ kind: 'working' | 'done' | 'error'; name: string; url?: string; message?: string } | null>(null);
     const [revisionPhase, setRevisionPhase] = useState<'checking' | 'menu' | 'audio_prompt' | 'audio_playing' | 'another_para_prompt' | 'post_checks' | null>(null);
     const [essayDraft, setEssayDraft] = useState<EssayDraft | null>(null);
     
@@ -646,7 +648,7 @@ const App: React.FC = () => {
 
     useEffect(() => {
         if (autoAudio && revisionPhase === 'another_para_prompt') {
-            speak("Paragraph Saved and Exported! Do you want to revise another paragraph in the essay?");
+            speak("Paragraph Saved! Do you want to revise another paragraph in the essay?");
         }
     }, [autoAudio, revisionPhase]);
 
@@ -741,6 +743,21 @@ const App: React.FC = () => {
         setShowBody3ReasonWarning(false);
         setShowBody3MixChoice(false);
         setHasCompletedPreRevisionChecks(false);
+        setRevisionPhase(null);
+        setShowDraftOverlapWarning(false);
+        setShowDraftSelectionModal(false);
+        setShowPostFinishSummary(false);
+        setShowDraftNamingModal(false);
+        setPendingSaveType(null);
+        setShowWritingHistoryModal(false);
+        setViewingHistoryDraft(null);
+        setShowOutlineModal(false);
+        setWritingFromReviseSelect(false);
+        setInInitialReviseFlow(false);
+        setSentenceLabels({});
+        setActiveLabelingPart(null);
+        setBodyParaRevisionType(null);
+        setBp3RevisionType(null);
         setWelcomeInitialStep(targetStep);
         setCurrentView(targetView); 
         setEssayDraft(null);
@@ -859,11 +876,19 @@ const App: React.FC = () => {
             const draftToExport = savedDraft; 
             if (draftToExport) {
                 const fullExportText = formatEssayForExport(draftToExport, { recentType: currentParagraphType ?? undefined, timeSpentSeconds: timerSeconds });
-                exportToGoogleDocs(draftToExport.name, fullExportText, draftToExport.statsImages).catch(err => {
+                const exportName = draftToExport.name;
+                setExportNotice({ kind: 'working', name: exportName });
+                exportToGoogleDocs(exportName, fullExportText, draftToExport.statsImages).then(result => {
+                    setExportNotice({ kind: 'done', name: exportName, url: result.url });
+                }).catch(err => {
                     const errorMsg = typeof err === 'string' ? err : err?.message || '';
-                    if (!errorMsg.includes('Popup window closed') && err?.error !== 'popup_closed_by_user') {
-                        console.error("Automatic Google Docs export failed:", err);
+                    if (errorMsg.includes('Popup window closed') || err?.error === 'popup_closed_by_user') {
+                        // The student closed the Google sign-in window on purpose.
+                        setExportNotice(null);
+                        return;
                     }
+                    console.error("Automatic Google Docs export failed:", err);
+                    setExportNotice({ kind: 'error', name: exportName, message: errorMsg });
                 });
             }
             return updatedDrafts[0];
@@ -1238,6 +1263,7 @@ const App: React.FC = () => {
     const handleDraftSelection = (draftId: number | 'new') => {
         if (!pendingParagraphType) return;
         setShowDraftSelectionModal(false);
+        setShowDraftOverlapWarning(false);
         if (draftId === 'new') {
             setCurrentEssayId(null);
             setEssayDraft(null);
@@ -1716,11 +1742,10 @@ const App: React.FC = () => {
 
     const handleStartFinalChecks = () => {
         autoSaveParagraph();
-        setRevisionPhase('checking');
+        setRevisionPhase('post_checks');
         setParagraphContent(finalCheckingSequence);
         setCurrentStepIndex(0);
-        // We set this to false so handleStepAdvancement knows we are in a checking sequence
-        setHasCompletedPreRevisionChecks(false);
+        setHasCompletedPreRevisionChecks(true);
     };
 
     const handleRevisionsChecked = () => {
@@ -1927,7 +1952,7 @@ const App: React.FC = () => {
         // Skip revision steps that have no labeled sentences — only during the revision-menu phase
         // and only when labeling was actually done (sentenceLabels has at least one entry).
         // Structural anchor steps (topic sentence, conclusion) are always included.
-        if (isRevisionMode && hasCompletedPreRevisionChecks && paragraphContent) {
+        if (isRevisionMode && hasCompletedPreRevisionChecks && revisionPhase !== 'post_checks' && paragraphContent) {
             const hasAnyLabels = Object.values(sentenceLabels).some(arr => arr.length > 0);
             const ALWAYS_REVISE = new Set([
                 'topic_sentence', 'conclusion_sentence', 'conclusion_sentence_counter',
@@ -1959,11 +1984,13 @@ const App: React.FC = () => {
                                 : (content[currentParagraphType].revisionSteps || content[currentParagraphType].steps)
                         );
                     }
-                } else if (revisionPhase === 'menu' || currentStepIndex >= 0) {
+                } else if (revisionPhase === 'post_checks') {
+                    setRevisionPhase('audio_prompt');
+                } else {
                     // Finished revising parts, now do post-checks
                     setRevisionPhase('post_checks');
-                    // Post checks include flow check and re-running pre-checks if new errors exist
-                    const postSteps: Step[] = [flowCheckStep];
+                    // Post checks include flow check, repetition check, and re-running pre-checks if new errors exist
+                    const postSteps: Step[] = [...finalCheckingSequence];
                     
                     // Check if pre-checks have new issues
                     const sentences = getSentences(draftText);
@@ -1975,8 +2002,6 @@ const App: React.FC = () => {
                     
                     setParagraphContent(postSteps);
                     setCurrentStepIndex(0);
-                } else {
-                    setRevisionPhase('audio_prompt');
                 }
             } else {
                 handleFinishWriting();
@@ -2024,6 +2049,25 @@ const App: React.FC = () => {
                 return;
             }
             setCurrentParagraphType(null);
+            return;
+        }
+
+        if (isRevisionMode && revisionPhase === 'post_checks') {
+            if (currentStepIndex === 0) {
+                setHasCompletedPreRevisionChecks(true);
+                setRevisionPhase('menu');
+                if (currentParagraphType) {
+                    const rSteps = currentParagraphType === 'conclusion'
+                        ? getDynamicConclusionSteps(essayDraft)
+                        : (content[currentParagraphType].revisionSteps || content[currentParagraphType].steps);
+                    if (rSteps) setParagraphContent(rSteps);
+                }
+                setCurrentStepIndex(-1);
+            } else {
+                let prev = currentStepIndex - 1;
+                while (prev > 0 && paragraphContent && checkStepHasNothingToFix(paragraphContent[prev].id)) prev--;
+                setCurrentStepIndex(prev);
+            }
             return;
         }
 
@@ -2090,6 +2134,7 @@ const App: React.FC = () => {
             else if (currentStepIndex === -1 && isRevisionMode) {
                 // Go back to pre-checks
                 setHasCompletedPreRevisionChecks(false);
+                setRevisionPhase('checking');
                 setParagraphContent(initialCheckingSequence);
                 let lastCheck = initialCheckingSequence.length - 1;
                 while (lastCheck > 0 && checkStepHasNothingToFix(initialCheckingSequence[lastCheck].id)) lastCheck--;
@@ -2156,6 +2201,21 @@ const App: React.FC = () => {
                 }}
                 autoAudio={autoAudio}
             />
+            {exportNotice && (
+                <div role="status" className={`fixed top-3 left-1/2 -translate-x-1/2 z-[700] max-w-xl w-[calc(100%-2rem)] rounded-xl border-2 px-4 py-3 shadow-xl flex items-center justify-between gap-3 text-sm font-bold ${exportNotice.kind === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-blue-50 border-blue-200 text-blue-900'}`}>
+                    <span>
+                        {exportNotice.kind === 'working' && 'Making your Google Doc... If a Google sign-in window opens, finish signing in.'}
+                        {exportNotice.kind === 'done' && <>Google Doc created for &ldquo;{exportNotice.name}&rdquo;!</>}
+                        {exportNotice.kind === 'error' && <>Your work is saved in this browser, but the Google Doc was not made{exportNotice.message ? ` (${exportNotice.message})` : ''}. You can try again from Saved Drafts.</>}
+                    </span>
+                    <div className="flex items-center gap-3 flex-shrink-0">
+                        {exportNotice.kind === 'done' && exportNotice.url && (
+                            <a href={exportNotice.url} target="_blank" rel="noopener noreferrer" className="bg-blue-600 text-white px-3 py-1.5 rounded-md hover:bg-blue-700 font-bold text-xs">Open Google Doc ↗</a>
+                        )}
+                        <button onClick={() => setExportNotice(null)} className="text-xs font-black uppercase opacity-70 hover:opacity-100">Dismiss</button>
+                    </div>
+                </div>
+            )}
             <RecoverWorkModal
                 isOpen={showRecoverModal}
                 onClose={() => setShowRecoverModal(false)}
@@ -2172,8 +2232,8 @@ const App: React.FC = () => {
             <WritingHistoryModal
                 isOpen={showWritingHistoryModal}
                 onClose={() => setShowWritingHistoryModal(false)}
-                draftName={viewingHistoryDraft?.name ?? ''}
-                snapshots={viewingHistoryDraft?.versionHistory ?? []}
+                draftName={viewingHistoryDraft?.name ?? 'Current Session'}
+                snapshots={viewingHistoryDraft?.versionHistory ?? currentSnapshots}
             />
             <OutlineHistoryModal
                 isOpen={showOutlineModal}
@@ -2315,7 +2375,7 @@ const App: React.FC = () => {
             )}
             {currentView === 'welcome' && (
                 <WelcomeScreen 
-                    onNavigate={(view) => setCurrentView(view)} 
+                    onNavigate={(view) => { setIsRevisionMode(false); setInInitialReviseFlow(false); setCurrentView(view); }} 
                     onViewDrafts={() => setShowHistoryModal(true)} 
                     onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} 
                     onStartRevision={handleStartRevision} 
@@ -2443,7 +2503,7 @@ const App: React.FC = () => {
                                 <button onClick={() => setCurrentView('outline')} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Outline Builder</button>
                                 <button onClick={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Outlines</button>
                                 <button onClick={() => setShowHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">Saved Drafts</button>
-                                <button onClick={() => setShowWritingHistoryModal(true)} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">✏️ Writing History</button>
+                                <button onClick={() => { setViewingHistoryDraft(null); setShowWritingHistoryModal(true); }} className="p-4 bg-white rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200 shadow-sm">✏️ Writing History</button>
                             </div>
                             {showDraftSelectionModal && (
                                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[200] backdrop-blur-sm">
@@ -2614,8 +2674,18 @@ const App: React.FC = () => {
                                                 <h3 className="text-3xl font-black text-indigo-900 mb-6">Almost Finished!</h3>
                                                 <p className="text-slate-600 font-bold mb-10 text-xl leading-relaxed">Do you want to hear the paragraph out loud to check it one last time?</p>
                                                 <div className="flex flex-col gap-4">
-                                                    <button onClick={() => { stopSpeech(); handleSaveAndMenu(); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95">Yes, let's hear it</button>
-                                                    <button onClick={() => { stopSpeech(); setRevisionPhase('another_para_prompt'); }} className="w-full bg-slate-100 text-slate-500 py-4 rounded-2xl font-black text-lg hover:bg-slate-200 transition-all">No, I'm finished</button>
+                                                    <button
+                                                        onClick={() => {
+                                                            stopSpeech();
+                                                            setRevisionPhase('audio_playing');
+                                                            const textToRead = toPlainText(getCurrentParagraphText());
+                                                            if (textToRead.trim()) speak(textToRead);
+                                                        }}
+                                                        className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95"
+                                                    >
+                                                        Yes, let's hear it
+                                                    </button>
+                                                    <button onClick={() => { stopSpeech(); handleSaveAndMenu(); }} className="w-full bg-slate-100 text-slate-500 py-4 rounded-2xl font-black text-lg hover:bg-slate-200 transition-all">No, I'm finished</button>
                                                 </div>
                                             </div>
                                         </div>
@@ -2630,14 +2700,14 @@ const App: React.FC = () => {
                                                 </div>
                                                 <h3 className="text-3xl font-black text-indigo-900 mb-4">Listening...</h3>
                                                 <p className="text-slate-600 font-bold mb-10 text-lg">Listen carefully for any mistakes or things that sound "off". You can still edit the text while listening!</p>
-                                                <button onClick={() => { stopSpeech(); setRevisionPhase('another_para_prompt'); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95">Finished Listening</button>
+                                                <button onClick={() => { stopSpeech(); handleSaveAndMenu(); }} className="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black text-xl hover:bg-indigo-700 shadow-xl transition-all hover:scale-105 active:scale-95">Finished Listening</button>
                                             </div>
                                         </div>
                                     )}
                                     {revisionPhase === 'another_para_prompt' && (
                                         <div className="absolute inset-0 bg-indigo-950/95 backdrop-blur-md z-[400] flex items-center justify-center p-4">
                                             <div className="bg-white p-10 rounded-[2rem] shadow-2xl text-center max-w-2xl w-full animate-fadeIn">
-                                                <h3 className="text-3xl font-black text-indigo-900 mb-4 uppercase tracking-tight">Paragraph Saved & Exported!</h3>
+                                                <h3 className="text-3xl font-black text-indigo-900 mb-4 uppercase tracking-tight">Paragraph Saved!</h3>
                                                 <p className="text-slate-600 font-bold mb-10 text-xl">Do you want to revise another paragraph in the essay?</p>
                                                 
                                                 {(() => {
@@ -2661,11 +2731,32 @@ const App: React.FC = () => {
                                                 })()}
 
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-                                                    <button onClick={() => handleStartRevision('introduction', essayDraft?.parts.introduction || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Introduction</button>
-                                                    <button onClick={() => handleStartRevision('body1', essayDraft?.parts.body1 || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Body Paragraph 1</button>
-                                                    <button onClick={() => handleStartRevision('body2', essayDraft?.parts.body2 || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Body Paragraph 2</button>
-                                                    <button onClick={() => handleStartRevision('body3', essayDraft?.parts.body3 || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Body Paragraph 3</button>
-                                                    <button onClick={() => handleStartRevision('conclusion', essayDraft?.parts.conclusion || '')} className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100">Conclusion</button>
+                                                    {(['introduction', 'body1', 'body2', 'body3', 'conclusion'] as ParagraphType[]).map((type) => {
+                                                        const labels: Record<ParagraphType, string> = {
+                                                            introduction: 'Introduction',
+                                                            body1: 'Body Paragraph 1',
+                                                            body2: 'Body Paragraph 2',
+                                                            body3: 'Body Paragraph 3',
+                                                            conclusion: 'Conclusion',
+                                                        };
+                                                        const partText = essayDraft?.parts[type];
+                                                        return (
+                                                            <button
+                                                                key={type}
+                                                                onClick={() => {
+                                                                    if (partText && partText.trim()) {
+                                                                        handleStartRevision(type, partText);
+                                                                    } else {
+                                                                        setRevisionPhase(null);
+                                                                        handleStartWritingPara(type);
+                                                                    }
+                                                                }}
+                                                                className="p-4 bg-indigo-50 rounded-xl text-indigo-700 font-black hover:bg-indigo-100 transition-all border-2 border-indigo-100"
+                                                            >
+                                                                {labels[type]}
+                                                            </button>
+                                                        );
+                                                    })}
                                                     <button onClick={() => resetState()} className="p-4 bg-slate-800 text-white rounded-xl font-black hover:bg-slate-900 transition-all shadow-lg">No, I'm all done</button>
                                                 </div>
                                             </div>
@@ -2737,7 +2828,7 @@ const App: React.FC = () => {
                                             onDraftChange={setDraftText} 
                                             onViewDrafts={() => setShowHistoryModal(true)} 
                                             onRecoverWork={() => setShowRecoverModal(true)}
-                                            onViewOutlines={() => setShowOutlineModal(true)} 
+                                            onViewOutlines={() => { setSavedOutlines(getSavedOutlines()); setShowOutlineModal(true); }} 
                                             onReportIssue={() => setShowReportProblemModal(true)}
                                             onSaveOnly={handleSaveOnly}
                                             onSaveAndMenu={handleSaveAndMenu}

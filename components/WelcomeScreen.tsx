@@ -41,6 +41,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     const [selectedType, setSelectedType] = useState<ParagraphType | null>(initialSelectedType);
     const [pasteText, setPasteText] = useState('');
     const [isImporting, setIsImporting] = useState(false);
+    const [importError, setImportError] = useState<string | null>(null);
     const [selectedParts, setSelectedParts] = useState<Set<ParagraphType>>(new Set());
     const [fullEssayChecked, setFullEssayChecked] = useState(false);
     const [detectedParagraphs, setDetectedParagraphs] = useState<string[]>([]);
@@ -85,16 +86,18 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
     const handleGoogleDriveUpload = async () => {
         try {
+            setImportError(null);
             setIsImporting(true);
             const doc = await importFromGoogleDocs();
             if (doc && doc.content) {
+                onResetEssayDraft();
                 setPasteText(doc.content);
                 setStep('revise_parts_selection');
             }
         } catch (err: any) {
             if (err.message !== "Selection cancelled.") {
                 console.error("Google Drive import error:", err);
-                alert(`Failed to import from Google Drive: ${err.message}`);
+                setImportError(`Failed to import from Google Drive: ${err.message}`);
             }
         } finally {
             setIsImporting(false);
@@ -212,68 +215,18 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         </button>
     );
 
-    if (step === 'entry') {
-        return (
-            <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
-                <div className="bg-white rounded-[2rem] shadow-2xl p-10 max-w-2xl w-full text-center relative overflow-hidden">
-                    <h1 className="text-4xl font-black text-indigo-900 mb-2 tracking-tight mt-6">Argumentative Essay Builder</h1>
-                    <p className="text-slate-500 font-bold mb-10">Write, Plan, or Revise?</p>
-                    
-                    <div className="flex flex-col gap-4 justify-center mb-10">
-                        <button 
-                            onClick={() => onNavigate('essay')} 
-                            className="bg-indigo-600 text-white px-8 py-5 rounded-xl hover:bg-indigo-700 transition-all text-xl font-black shadow-lg hover:scale-105 active:scale-95 w-full text-left flex items-center gap-4"
-                        >
-                            <div className="bg-white/20 p-2 rounded-lg">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" /></svg>
-                            </div>
-                            Write a new paragraph. (My thesis statement and outline are ready.)
-                        </button>
-                        <button 
-                            onClick={() => onNavigate('outline')} 
-                            className="bg-indigo-50 text-slate-700 border-4 border-indigo-100 px-8 py-5 rounded-xl hover:bg-indigo-100 transition-all text-xl font-black shadow-md w-full text-left flex items-center gap-4"
-                        >
-                            <div className="bg-indigo-100 p-2 rounded-lg text-indigo-600">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" /></svg>
-                            </div>
-                            Plan. I need a thesis statement and/or outline.
-                        </button>
-                        <button 
-                            onClick={() => onStartReviseFlow()} 
-                            className="bg-white text-slate-700 border-4 border-slate-100 px-8 py-5 rounded-xl hover:bg-slate-50 transition-all text-xl font-black shadow-md hover:border-indigo-100 w-full text-left flex items-center gap-4"
-                        >
-                            <div className="bg-indigo-50 p-2 rounded-lg text-indigo-600">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
-                            </div>
-                            Revise. I have a draft already.
-                        </button>
-                        <button 
-                            onClick={onShowHelp} 
-                            className="bg-slate-800 text-white px-8 py-5 rounded-xl hover:bg-slate-900 transition-all text-xl font-black shadow-lg hover:scale-105 active:scale-95 w-full text-left flex items-center gap-4 mt-2"
-                        >
-                            <div className="bg-white/10 p-2 rounded-lg text-slate-300">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="m15.75 10.5 4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25h-9A2.25 2.25 0 0 0 2.25 7.5v9a2.25 2.25 0 0 0 2.25 2.25Z" />
-                                </svg>
-                            </div>
-                            Learn how the app works.
-                        </button>
-                    </div>
-                    <div className="pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <button onClick={onViewOutlines} className="p-4 bg-slate-50 rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200">Saved Outlines</button>
-                        <button onClick={onViewDrafts} className="p-4 bg-slate-50 rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200">Saved Drafts</button>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
     if (step === 'revise_source') {
         return (
             <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
                 <div className="bg-white rounded-[2rem] shadow-2xl p-10 max-w-2xl w-full text-center relative">
-                    <button onClick={() => { onResetEssayDraft(); setStep('entry'); }} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
+                    <button onClick={() => { onResetEssayDraft(); setImportError(null); setStep('entry'); }} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-4">How would you like to start?</h2>
+                    {importError && (
+                        <div className="mb-6 bg-red-50 border-2 border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm font-bold flex items-center justify-between gap-3 text-left">
+                            <span>{importError}</span>
+                            <button onClick={() => setImportError(null)} className="text-red-500 hover:text-red-800 text-xs font-black uppercase flex-shrink-0">Dismiss</button>
+                        </div>
+                    )}
                     <div className="flex flex-col gap-4">
                         <button 
                             onClick={onViewDrafts} 
@@ -295,7 +248,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                             {isImporting ? 'Importing...' : 'Upload from Google Drive'}
                         </button>
                         <button 
-                            onClick={() => setStep('revise_parts_selection')} 
+                            onClick={() => { onResetEssayDraft(); setImportError(null); setPasteText(''); setStep('revise_parts_selection'); }} 
                             className="bg-white text-slate-700 border-4 border-slate-100 px-8 py-6 rounded-xl hover:bg-slate-50 transition-all text-xl font-black shadow-md flex items-center gap-4"
                         >
                             <div className="bg-indigo-50 p-2 rounded-lg text-indigo-600">
@@ -477,7 +430,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         return (
             <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 overflow-y-auto">
                 <div className="bg-white rounded-lg shadow-xl p-10 max-w-4xl w-full text-center relative">
-                    <button onClick={() => setStep('entry')} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
+                    <button onClick={() => { onResetEssayDraft(); setPasteText(''); setStep('entry'); }} className="absolute top-4 left-4 text-slate-500 font-bold hover:text-indigo-600 transition-colors">← Back</button>
                     <h2 className="text-3xl font-black text-indigo-900 mb-8 mt-4">Which paragraph would you like to revise?</h2>
                     
                     <div className="flex flex-col gap-6 w-full mb-8">
@@ -509,6 +462,58 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         );
     }
 
-    return null; // The 'offer_help' step is removed, so we fallback or default to entry
+    return (
+        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 relative">
+            <div className="bg-white rounded-[2rem] shadow-2xl p-10 max-w-2xl w-full text-center relative overflow-hidden">
+                <h1 className="text-4xl font-black text-indigo-900 mb-2 tracking-tight mt-6">Argumentative Essay Builder</h1>
+                <p className="text-slate-500 font-bold mb-10">Write, Plan, or Revise?</p>
+                
+                <div className="flex flex-col gap-4 justify-center mb-10">
+                    <button 
+                        onClick={() => onNavigate('essay')} 
+                        className="bg-indigo-600 text-white px-8 py-5 rounded-xl hover:bg-indigo-700 transition-all text-xl font-black shadow-lg hover:scale-105 active:scale-95 w-full text-left flex items-center gap-4"
+                    >
+                        <div className="bg-white/20 p-2 rounded-lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" /></svg>
+                        </div>
+                        Write a new paragraph. (My thesis statement and outline are ready.)
+                    </button>
+                    <button 
+                        onClick={() => onNavigate('outline')} 
+                        className="bg-indigo-50 text-slate-700 border-4 border-indigo-100 px-8 py-5 rounded-xl hover:bg-indigo-100 transition-all text-xl font-black shadow-md w-full text-left flex items-center gap-4"
+                    >
+                        <div className="bg-indigo-100 p-2 rounded-lg text-indigo-600">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" /></svg>
+                        </div>
+                        Plan. I need a thesis statement and/or outline.
+                    </button>
+                    <button 
+                        onClick={() => onStartReviseFlow()} 
+                        className="bg-white text-slate-700 border-4 border-slate-100 px-8 py-5 rounded-xl hover:bg-slate-50 transition-all text-xl font-black shadow-md hover:border-indigo-100 w-full text-left flex items-center gap-4"
+                    >
+                        <div className="bg-indigo-50 p-2 rounded-lg text-indigo-600">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                        </div>
+                        Revise. I have a draft already.
+                    </button>
+                    <button 
+                        onClick={onShowHelp} 
+                        className="bg-slate-800 text-white px-8 py-5 rounded-xl hover:bg-slate-900 transition-all text-xl font-black shadow-lg hover:scale-105 active:scale-95 w-full text-left flex items-center gap-4 mt-2"
+                    >
+                        <div className="bg-white/10 p-2 rounded-lg text-slate-300">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor" className="w-6 h-6">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="m15.75 10.5 4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25h-9A2.25 2.25 0 0 0 2.25 7.5v9a2.25 2.25 0 0 0 2.25 2.25Z" />
+                            </svg>
+                        </div>
+                        Learn how the app works.
+                    </button>
+                </div>
+                <div className="pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button onClick={onViewOutlines} className="p-4 bg-slate-50 rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200">Saved Outlines</button>
+                    <button onClick={onViewDrafts} className="p-4 bg-slate-50 rounded-xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-700 transition-all border border-slate-200">Saved Drafts</button>
+                </div>
+            </div>
+        </div>
+    );
 };
 export default WelcomeScreen;

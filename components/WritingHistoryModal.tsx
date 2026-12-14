@@ -8,59 +8,6 @@ interface WritingHistoryModalProps {
     snapshots: WritingSnapshot[];
 }
 
-// ─── Mock data (used when snapshots prop is empty, for preview/demo) ──────────
-
-const MOCK_SNAPSHOTS: WritingSnapshot[] = [
-    {
-        id: 's1', timestamp: new Date('2026-06-05T14:15:00').getTime(),
-        stepId: 'hook', stepTitle: 'Hook Your Reader', paragraphType: 'introduction',
-        draftText: '',
-        wordCount: 0, trigger: 'next',
-    },
-    {
-        id: 's2', timestamp: new Date('2026-06-05T14:23:00').getTime(),
-        stepId: 'hook', stepTitle: 'Hook Your Reader', paragraphType: 'introduction',
-        draftText: 'Have you ever stayed up until midnight trying to finish a worksheet that seemed pointless?',
-        wordCount: 16, trigger: 'next',
-    },
-    {
-        id: 's3', timestamp: new Date('2026-06-05T14:28:00').getTime(),
-        stepId: 'bridge_background', stepTitle: 'Bridge — Background Info', paragraphType: 'introduction',
-        draftText: 'Have you ever stayed up until midnight trying to finish a worksheet that seemed pointless? Students across the country are spending hours every night on homework assigned by their schools.',
-        wordCount: 32, trigger: 'next',
-    },
-    {
-        id: 's4', timestamp: new Date('2026-06-05T14:31:00').getTime(),
-        stepId: 'bridge_debate', stepTitle: 'Bridge — Sum Up the Debate', paragraphType: 'introduction',
-        draftText: 'Have you ever stayed up until midnight trying to finish a worksheet that seemed pointless? Students across the country are spending hours every night on homework assigned by their schools. Some people believe homework builds responsibility and reinforces learning, but others argue it creates unnecessary stress and eats into family time.',
-        wordCount: 54, trigger: 'next',
-    },
-    {
-        id: 's5', timestamp: new Date('2026-06-05T14:35:00').getTime(),
-        stepId: 'thesis', stepTitle: 'Thesis Statement', paragraphType: 'introduction',
-        draftText: 'Have you ever stayed up until midnight trying to finish a worksheet that seemed pointless? Students across the country are spending hours every night on homework assigned by their schools. Some people believe homework builds responsibility and reinforces learning, but others argue it creates unnecessary stress and eats into family time. Schools should eliminate homework because it causes student burnout, reduces time for creative activities, and has little proven benefit on academic achievement.',
-        wordCount: 78, trigger: 'next',
-    },
-    {
-        id: 's6', timestamp: new Date('2026-06-05T14:38:00').getTime(),
-        stepId: 'thesis', stepTitle: 'Thesis Statement (revised)', paragraphType: 'introduction',
-        draftText: 'Have you ever stayed up until midnight finishing an assignment that felt pointless? Students across the country spend hours every night on homework. Some people believe homework builds responsibility and reinforces learning, but others argue it creates unnecessary stress and cuts into family time. Schools should eliminate nightly homework because it leads to student burnout, reduces time for creative exploration, and has little proven benefit on academic outcomes.',
-        wordCount: 74, trigger: 'save',
-    },
-    {
-        id: 's7', timestamp: new Date('2026-06-05T14:42:00').getTime(),
-        stepId: 'flow_check', stepTitle: 'Check the Flow', paragraphType: 'introduction',
-        draftText: 'Have you ever stayed up until midnight finishing an assignment that felt pointless? Students across the country spend hours every night on homework. Some people believe homework builds responsibility and reinforces learning, but others argue it creates unnecessary stress and cuts into family time. Schools should eliminate nightly homework because it leads to student burnout, reduces time for creative exploration, and has little proven benefit on academic outcomes.',
-        wordCount: 74, trigger: 'next',
-    },
-    {
-        id: 's8', timestamp: new Date('2026-06-05T14:47:00').getTime(),
-        stepId: 'complete', stepTitle: 'Paragraph Complete', paragraphType: 'introduction',
-        draftText: 'Have you ever stayed up until midnight finishing an assignment that felt pointless? Students across the country spend hours every night on homework. Some people believe homework builds responsibility and reinforces learning, but others argue it creates unnecessary stress and cuts into family time. Schools should eliminate nightly homework because it leads to student burnout, reduces time for creative exploration, and has little proven benefit on academic outcomes.',
-        wordCount: 74, trigger: 'complete',
-    },
-];
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const PARA_LABELS: Record<string, string> = {
@@ -186,15 +133,48 @@ const WritingHistoryModal: React.FC<WritingHistoryModalProps> = ({
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [showDiff, setShowDiff] = useState(true);
 
-    const snapshots = rawSnapshots.length > 0 ? rawSnapshots : MOCK_SNAPSHOTS;
+    const snapshots = rawSnapshots;
     const firstSnap = snapshots[0];
     const lastSnap  = snapshots[snapshots.length - 1];
     const totalTime = totalMinutes(snapshots);
-    const displayName = draftName || 'Homework Policy Essay';
+    const displayName = draftName || 'Writing History';
 
     const handlePrint = () => window.print();
 
     if (!isOpen) return null;
+
+    if (snapshots.length === 0) {
+        return (
+            <div
+                className="fixed inset-0 bg-black/50 flex items-center justify-center z-[600] p-4"
+                onClick={onClose}
+            >
+                <div
+                    className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col"
+                    onClick={e => e.stopPropagation()}
+                >
+                    <div className="px-6 pt-6 pb-4 border-b border-slate-100">
+                        <p className="text-xs font-bold uppercase tracking-widest text-indigo-400 mb-1">Writing History</p>
+                        <h2 className="text-xl font-black text-slate-800 truncate">{displayName}</h2>
+                    </div>
+                    <div className="px-6 py-10 text-center">
+                        <p className="text-slate-600 font-bold mb-2">No writing history recorded yet.</p>
+                        <p className="text-sm text-slate-400 leading-relaxed">
+                            History snapshots are saved automatically as you complete steps and save a draft.
+                        </p>
+                    </div>
+                    <div className="px-6 py-4 border-t border-slate-100 flex justify-end">
+                        <button
+                            onClick={onClose}
+                            className="px-5 py-2 rounded-xl font-bold text-slate-500 border-2 border-slate-200 hover:bg-slate-50 text-sm"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div
