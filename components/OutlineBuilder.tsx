@@ -4,6 +4,7 @@ import { saveOutline, formatEssayForExport } from '../services/draftService';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 import { SpeakerWaveIcon, GoogleDocsIcon } from './icons';
 import { saveTextToGoogleDoc, googleDocUrl } from '../services/googleDocsService';
+import OutlineExample from './OutlineExample';
 
 interface OutlineBuilderProps {
     onBack: () => void;
@@ -36,6 +37,8 @@ const AutoResizeTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElem
     return <textarea {...props} ref={ref} rows={2} className={`resize-none overflow-hidden min-h-[3.5rem] transition-all duration-200 ${getFontSizeClass(fontSize || 'base')} ${props.className}`} />;
 };
 
+const EXAMPLE_INTRO = "First, look at this example outline. Notice how short it is. An outline is a plan, not the essay.";
+
 const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onViewDrafts, onViewOutlines, autoAudio }) => {
     const [mode, setMode] = useState<WritingMode | null>(null);
     const [step, setStep] = useState(0); 
@@ -54,6 +57,9 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     const [googleSyncedParagraphs, setGoogleSyncedParagraphs] = useState(0);       // finished paragraphs at the last save
     const [showBP3Warning, setShowBP3Warning] = useState(false);
     const [showMiniOutline, setShowMiniOutline] = useState(false);
+    // The example outline: shown once before the student starts, then on request.
+    const [exampleSeen, setExampleSeen] = useState(false);
+    const [showExample, setShowExample] = useState(false);
     const [playingText, setPlayingText] = useState<string | null>(null);
     const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
     
@@ -73,13 +79,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         if (autoAudio) {
             let textToSpeak = "";
             if (mode === null) textToSpeak = "How will you plan your essay? Type it here, or on paper.";
+            else if (!exampleSeen) textToSpeak = EXAMPLE_INTRO;
             else if (step === 0) textToSpeak = "What is the topic of your essay?";
             else if (step === 1) textToSpeak = "What is your thesis statement? This is the main point of your essay.";
             else if (step === 2) textToSpeak = "Plan your body paragraphs. Add reasons and evidence for each one.";
             
             if (textToSpeak) speak(textToSpeak);
         }
-    }, [autoAudio, mode, step]);
+    }, [autoAudio, mode, step, exampleSeen]);
 
     const handleFontSizeChange = (size: 'sm' | 'base' | 'lg' | 'xl') => {
         setFontSize(size);
@@ -504,11 +511,50 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         );
     }
 
+    if (!exampleSeen) {
+        return (
+            <div className="fixed inset-0 bg-slate-100 overflow-y-auto">
+                <div className="max-w-6xl mx-auto bg-white rounded-lg shadow-xl p-6 sm:p-8 my-8">
+                    <h2 className="text-3xl font-black text-slate-800 mb-1">
+                        <LabelWithAudio text="First, look at this example outline" />
+                    </h2>
+                    <p className="text-lg text-slate-600 font-medium mb-6">Notice how short it is. Yours should be this short too.</p>
+                    <OutlineExample />
+                    <p className="mt-6 text-slate-500 font-medium text-center">You can open this example again at any time with the “See example” button.</p>
+                    <div className="mt-4 flex justify-between items-center">
+                        <button onClick={() => { stopSpeech(); setMode(null); }} className="text-slate-500 underline">Back</button>
+                        <button onClick={() => { stopSpeech(); setExampleSeen(true); }} className="bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md">Got it. Start my outline</button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    const exampleButton = (
+        <button onClick={() => setShowExample(true)} className="text-sm font-bold bg-amber-100 text-amber-900 border border-amber-300 px-3 py-2 rounded-lg hover:bg-amber-200 transition-colors flex-shrink-0">See example</button>
+    );
+
+    const exampleModal = showExample && (
+        <div className="fixed inset-0 bg-slate-900/70 flex justify-center items-start z-[150] p-4 overflow-y-auto" onClick={() => setShowExample(false)}>
+            <div role="dialog" aria-label="Example outline" className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl p-6 sm:p-8 my-4" onClick={e => e.stopPropagation()}>
+                <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-2xl font-black text-slate-800">Example outline</h3>
+                    <button onClick={() => setShowExample(false)} className="bg-indigo-600 text-white px-5 py-2 rounded-lg font-bold hover:bg-indigo-700">Back to my outline</button>
+                </div>
+                <OutlineExample />
+                <div className="mt-6 text-right">
+                    <button onClick={() => setShowExample(false)} className="bg-indigo-600 text-white px-5 py-2 rounded-lg font-bold hover:bg-indigo-700">Back to my outline</button>
+                </div>
+            </div>
+        </div>
+    );
+
     if (mode === 'handwrite') {
         return (
             <div className="fixed inset-0 bg-slate-100 overflow-y-auto">
                 <div className="max-w-4xl mx-auto bg-white rounded-lg shadow-xl p-8 relative my-8">
-                    <div className="absolute top-4 right-8 flex gap-2">
+                    <div className="absolute top-4 right-8 flex gap-2 items-center">
+                         {exampleButton}
                          <button onClick={onViewOutlines} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Outlines</button>
                          <button onClick={onViewDrafts} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Drafts</button>
                     </div>
@@ -560,6 +606,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                         <button onClick={onComplete} className="bg-indigo-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-indigo-700">I'm Finished</button>
                     </div>
                 </div>
+                {exampleModal}
             </div>
         );
     }
@@ -573,6 +620,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     <div className={`sticky top-0 z-50 bg-slate-100/95 backdrop-blur-sm py-2 rounded-lg border-b border-slate-200 shadow-sm flex flex-wrap justify-between items-center transition-all mb-4 px-4 gap-x-4 gap-y-2 ${step >= 2 ? 'xl:pr-44' : ''}`}>
                         <button onClick={handleExitClick} className="text-slate-500 font-bold hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-200 transition-colors flex-shrink-0">← Back to Menu</button>
                         
+                        {exampleButton}
+
                         <div className="flex items-center gap-3 bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
                             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 hidden sm:block">Text Size</span>
                             <div className="flex bg-slate-100 rounded-md p-0.5">
@@ -965,6 +1014,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                         </div>
                     )}
                 </div>
+
+                {exampleModal}
 
                 {showBP3Warning && (
                     <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex justify-center items-center z-[200] p-4">

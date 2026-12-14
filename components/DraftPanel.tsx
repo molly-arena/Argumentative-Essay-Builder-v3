@@ -694,7 +694,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
               </div>
               {stripMarks(draftText).trim().length === 0 && (
                 <div aria-hidden="true" className="absolute inset-0 z-10 pointer-events-none text-slate-400" style={{ ...commonStyles, position: 'absolute', overflowY: 'hidden' }}>
-                  {draftLocked ? 'Click "Give me ideas" or "I\'ll write it myself" to start typing.' : 'Start typing your paragraph here...'}
+                  {draftLocked ? nextNudge?.prompt : 'Start typing your paragraph here...'}
                 </div>
               )}
               <RichDraftEditor
@@ -712,7 +712,7 @@ const DraftPanel: React.FC<DraftPanelProps> = ({
               {draftLocked && (
                 <div
                   className="absolute inset-0 z-30 cursor-not-allowed"
-                  title={'Click "Give me ideas" or "I\'ll write it myself" first.'}
+                  title={nextNudge?.prompt}
                   onMouseDown={(e) => { e.preventDefault(); setLockFlash(true); window.setTimeout(() => setLockFlash(false), 1200); }}
                 />
               )}

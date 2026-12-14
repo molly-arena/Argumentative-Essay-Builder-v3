@@ -382,6 +382,8 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [showTransitionCommaWarning, setShowTransitionCommaWarning] = useState(false);
   
   const [showAnalyzeEvidenceCheck, setShowAnalyzeEvidenceCheck] = useState(false);
+  // On an Analyze step: true once the student picks a "Give me ideas to..." button or "I'll write it myself".
+  const [analysisUnlocked, setAnalysisUnlocked] = useState(false);
   const [showAnalyzeEvidenceStarters, setShowAnalyzeEvidenceStarters] = useState(false);
   const [textAtStartersStart, setTextAtStartersStart] = useState("");
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
@@ -421,6 +423,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
     setSuggestionMode('ask');
     setCurrentSuggestionIndex(0);
     setAnalysisMode('select');
+    setAnalysisUnlocked(false);
   }, [step?.id]);
 
   const getFontSizeClass = (size: string) => {
@@ -1199,8 +1202,11 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   }, [step]);
 
   const didTextChangeInThisStep = useMemo(() => {
-      const currentClean = draftText.replace(/➜\s?/g, '').trim();
-      const startClean = textAtStepStart.replace(/➜\s?/g, '').trim();
+      // Arrows and spacing are moved around by the app itself (for example when leaving the
+      // "More evidence?" screen), so only a change in the actual words counts as typing.
+      const wordsOnly = (t: string) => t.replace(/➜/g, '').replace(/\s+/g, ' ').trim();
+      const currentClean = wordsOnly(draftText);
+      const startClean = wordsOnly(textAtStepStart);
       return currentClean !== startClean && currentClean.length > 0;
   }, [draftText, textAtStepStart]);
 
@@ -1317,14 +1323,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   useEffect(() => {
     if (!onNextNudgeChange) return;
     // The draft box stays locked until the student makes that choice (unless they already wrote something here).
-    const locked = typingNewParagraph && askChoiceShownRef.current && !didTextChangeInThisStep;
+    // It is also locked on the yes/no question screens ("More evidence?" and the like).
+    const onQuestionScreen = !!step && writingMode === 'type' && !isRevisionMode && (step.id.startsWith('check_more_evidence') || step.id === 'check_mixed_evidence_final' || step.id === 'check_mixed_force_counter' || step.id.includes('mixed_evidence_choice'));
+    const locked = onQuestionScreen || (typingNewParagraph && askChoiceShownRef.current && !didTextChangeInThisStep);
     let nudge: NextNudge | null = null;
     if (step && (locked || nudgeActive)) {
       const buttonLabel = isLastStep ? 'Finish & Save' : 'Next';
       const { base, doing } = partPhrases(step);
       const level: NextNudge['level'] = locked ? 'locked' : newSentenceCount >= 3 ? 'extra' : newSentenceCount >= 1 ? 'ready' : 'idle';
       const prompt = level === 'locked'
-        ? 'To start typing, click "Give me ideas" or "I\'ll write it myself."'
+        ? (onQuestionScreen ? 'Answer the question on the left to keep going.' : 'To start typing, click "Give me ideas" or "I\'ll write it myself."')
         : level === 'idle'
           ? `After you ${base}, click ${buttonLabel}.`
           : isLastStep
@@ -2490,14 +2498,16 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
         strategies = anaStep?.analysisStrategies;
     }
     if (analysisMode === 'select') {
+        // The draft box stays locked until one of these buttons is clicked.
+        if (!analysisUnlocked) askChoiceShownRef.current = true;
         return (
             <div className="space-y-3">
                 <div className="grid grid-cols-1 gap-3">
                     {(strategies || []).map(strat => (
-                        <div key={strat.purpose} className="flex">{renderButtonContent(strat.purpose.split('(')[0].trim(), () => { setSelectedAnalysisStrategy(strat.purpose); setAnalysisMode('sub_strategy_ask'); }, `flex-1 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm`)}</div>
+                        <div key={strat.purpose} className="flex">{renderButtonContent(`Give me ideas to ${strat.purpose.split('(')[0].trim()}`, () => { setAnalysisUnlocked(true); setSelectedAnalysisStrategy(strat.purpose); setAnalysisMode('sub_strategy_ask'); }, `flex-1 bg-white border-2 border-indigo-100 rounded-xl hover:bg-indigo-50 hover:border-indigo-300 font-bold text-indigo-700 shadow-sm`)}</div>
                     ))}
+                    <div className="flex">{renderButtonContent("I'll write it myself", () => { setAnalysisUnlocked(true); setSuggestionMode('ask'); }, `flex-1 border-2 rounded-xl font-bold shadow-sm ${analysisUnlocked ? 'bg-emerald-100 border-emerald-400 text-emerald-900' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-400 text-emerald-800'}`)}</div>
                 </div>
-                <button onClick={() => setSuggestionMode('ask')} className="text-indigo-600 text-sm font-bold pt-1">← Write it myself</button>
             </div>
         );
     }
