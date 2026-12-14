@@ -367,6 +367,58 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   const [argHelpFlowShowExplanation, setArgHelpFlowShowExplanation] = useState(false);
   const [nestedQuoteStartChecked, setNestedQuoteStartChecked] = useState(false);
   const [nestedQuoteEndChecked, setNestedQuoteEndChecked] = useState(false);
+  const [confirmClearLabels, setConfirmClearLabels] = useState(false);
+  const [showImNotSurePrompt, setShowImNotSurePrompt] = useState(false);
+
+  const argHelpSteps = useMemo(() => [
+    { id: 'open', text: 'Do you have an opening quotation mark (") at the start of copied words?', isQuote: true },
+    {
+      id: 'place',
+      isQuote: true,
+      text: 'Is your opening quotation mark (") placed RIGHT before the first quoted word?',
+      subBullets: [
+        'Make sure you did not add a space after the quotation mark.',
+        'Make sure you did not accidentally place the quotation mark at the end of the sentence before the quote.'
+      ]
+    },
+    {
+      id: 'nested',
+      isQuote: true,
+      text: 'Do the copied words include a quote from someone who was speaking/quoted in the original text?',
+      explanation: true,
+      hasButtons: true
+    },
+    { id: 'extra', isQuote: true, text: 'Did you check for an extra quotation mark (") put in the middle of copied words by mistake?' },
+    { id: 'close', isQuote: true, text: 'Do you have a closing quotation mark (") at the end of copied words?' },
+    { id: 'citation', isCitation: true, text: 'Did you check the punctuation before your citation?' }
+  ], []);
+
+  const hasArgQuotationErrors = argBrokenQuoteResults.length > 0 || argNestedQuoteIndices.length > 0;
+  const hasArgCitationErrors = argCitationPunctuationResults.length > 0;
+
+  useEffect(() => {
+    if (step?.id !== 'argumentative_check' || writingMode !== 'type' || !argHelpFlowActive) return;
+    const firstErrorIdx = argHelpSteps.findIndex(s => (s.isQuote && hasArgQuotationErrors) || (s.isCitation && hasArgCitationErrors));
+    if (firstErrorIdx !== -1 && firstErrorIdx < argHelpFlowStep) {
+      setArgHelpFlowStep(firstErrorIdx);
+      setArgHelpFlowShowExplanation(false);
+      return;
+    }
+
+    const currentHelpStep = argHelpSteps[argHelpFlowStep];
+    if (currentHelpStep) {
+      const shouldSkip = (currentHelpStep.isQuote && !hasArgQuotationErrors) || (currentHelpStep.isCitation && !hasArgCitationErrors);
+      if (shouldSkip) {
+        if (argHelpFlowStep < argHelpSteps.length - 1) {
+          setArgHelpFlowStep(prev => prev + 1);
+          setArgHelpFlowShowExplanation(false);
+        } else if (!hasArgQuotationErrors && !hasArgCitationErrors) {
+          setArgHelpFlowActive(false);
+          setArgHelpFlowStep(0);
+        }
+      }
+    }
+  }, [step?.id, writingMode, argHelpFlowActive, argHelpFlowStep, hasArgQuotationErrors, hasArgCitationErrors, argHelpSteps]);
 
   useEffect(() => {
     if (!argHelpFlowActive || argHelpFlowStep !== 1) {
@@ -1743,18 +1795,34 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                   <div className="flex justify-between items-center mb-6">
                       <h4 className="text-indigo-900 font-black text-xs uppercase tracking-[0.2em]">Paragraph Parts</h4>
                       {sentenceLabels && Object.values(sentenceLabels).some(indices => indices.length > 0) && (
-                          <button 
-                              onClick={() => {
-                                  if (window.confirm("Are you sure you want to remove all labels?")) {
-                                      Object.keys(sentenceLabels).forEach(partId => {
-                                          onLabelSentence?.(partId, -1, false);
-                                      });
-                                  }
-                              }}
-                              className="text-red-500 text-[10px] font-black uppercase tracking-wider hover:text-red-700 transition-colors"
-                          >
-                              Remove all labels
-                          </button>
+                          confirmClearLabels ? (
+                              <div className="flex items-center gap-2">
+                                  <button
+                                      onClick={() => {
+                                          Object.keys(sentenceLabels).forEach(partId => {
+                                              onLabelSentence?.(partId, -1, false);
+                                          });
+                                          setConfirmClearLabels(false);
+                                      }}
+                                      className="text-white bg-red-600 hover:bg-red-700 px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider transition-colors"
+                                  >
+                                      Confirm remove all
+                                  </button>
+                                  <button
+                                      onClick={() => setConfirmClearLabels(false)}
+                                      className="text-slate-500 text-[10px] font-black uppercase tracking-wider hover:text-slate-700"
+                                  >
+                                      Cancel
+                                  </button>
+                              </div>
+                          ) : (
+                              <button 
+                                  onClick={() => setConfirmClearLabels(true)}
+                                  className="text-red-500 text-[10px] font-black uppercase tracking-wider hover:text-red-700 transition-colors"
+                              >
+                                  Remove all labels
+                              </button>
+                          )
                       )}
                   </div>
                   <div className="space-y-4">
@@ -1991,11 +2059,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
             })).filter(g => g.subParts.length > 0);
 
             const onImNotSure = () => {
-                if (window.confirm("I can help you figure out which part is which! Would you like me to guess based on what you wrote?")) {
-                    setIsStructurePhase(true);
-                } else {
-                    onRevisionStepSelect?.(0);
-                }
+                setShowImNotSurePrompt(true);
             };
 
             return (
@@ -2048,7 +2112,18 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                         );
                     })}
                     <div className="mt-8 flex flex-col gap-3">
-                        <button onClick={onImNotSure} className={`w-full bg-white border-2 border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I'm not sure / Help me find the parts</button>
+                        {showImNotSurePrompt ? (
+                            <div className="bg-amber-50 border-2 border-amber-200 rounded-xl p-4 space-y-3 text-left">
+                                <p className={`text-amber-900 font-bold ${getFontSizeClass(fontSize)}`}>I can help you figure out which part is which! Would you like to label the parts together or start from the beginning?</p>
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                    <button onClick={() => { setShowImNotSurePrompt(false); setIsStructurePhase(true); }} className="flex-1 bg-indigo-600 text-white py-2.5 px-4 rounded-lg font-bold hover:bg-indigo-700">Help me label parts</button>
+                                    <button onClick={() => { setShowImNotSurePrompt(false); onRevisionStepSelect?.(0); }} className="flex-1 bg-white border border-slate-300 text-slate-700 py-2.5 px-4 rounded-lg font-bold hover:bg-slate-50">Start at first part</button>
+                                </div>
+                                <button onClick={() => setShowImNotSurePrompt(false)} className="text-xs font-bold text-slate-500 hover:text-slate-700">Cancel</button>
+                            </div>
+                        ) : (
+                            <button onClick={onImNotSure} className={`w-full bg-white border-2 border-slate-200 text-slate-500 rounded-xl font-bold hover:bg-slate-50 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>I'm not sure / Help me find the parts</button>
+                        )}
                         <button onClick={onStartFinalChecks} className={`w-full bg-indigo-600 text-white rounded-xl font-black shadow-lg hover:bg-indigo-700 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finish Revision</button>
                         <button onClick={() => setIsStructurePhase(true)} className="text-indigo-500 font-bold hover:underline self-center text-sm">← Back to structure check</button>
                     </div>
@@ -2577,63 +2652,9 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
   };
 
   const renderArgHelpFlow = () => {
-    const allSteps = useMemo(() => [
-      { id: 'open', text: 'Do you have an opening quotation mark (") at the start of copied words?', isQuote: true },
-      { 
-        id: 'place',
-        isQuote: true,
-        text: 'Is your opening quotation mark (") placed RIGHT before the first quoted word?',
-        subBullets: [
-            'Make sure you did not add a space after the quotation mark.',
-            'Make sure you did not accidentally place the quotation mark at the end of the sentence before the quote.'
-        ]
-      },
-      { 
-        id: 'nested',
-        isQuote: true,
-        text: 'Do the copied words include a quote from someone who was speaking/quoted in the original text?',
-        explanation: true,
-        hasButtons: true
-      },
-      { id: 'extra', isQuote: true, text: 'Did you check for an extra quotation mark (") put in the middle of copied words by mistake?' },
-      { id: 'close', isQuote: true, text: 'Do you have a closing quotation mark (") at the end of copied words?' },
-      { id: 'citation', isCitation: true, text: 'Did you check the punctuation before your citation?' }
-    ], []);
-
-    const hasQuotationErrors = argBrokenQuoteResults.length > 0 || argNestedQuoteIndices.length > 0;
-    const hasCitationErrors = argCitationPunctuationResults.length > 0;
-
-    useEffect(() => {
-        if (argHelpFlowActive) {
-            // Priority 1: If there's a quote error and we're past the quote steps, or on a later step, 
-            // we should stay on or go back to the quote step if it's not "fixed"
-            const firstErrorIdx = allSteps.findIndex(s => (s.isQuote && hasQuotationErrors) || (s.isCitation && hasCitationErrors));
-            
-            if (firstErrorIdx !== -1 && firstErrorIdx < argHelpFlowStep) {
-                // If we introduced an error in an earlier category, go back to it
-                setArgHelpFlowStep(firstErrorIdx);
-                setArgHelpFlowShowExplanation(false);
-                return;
-            }
-
-            const currentStep = allSteps[argHelpFlowStep];
-            if (currentStep) {
-                const shouldSkip = (currentStep.isQuote && !hasQuotationErrors) || (currentStep.isCitation && !hasCitationErrors);
-                if (shouldSkip) {
-                    if (argHelpFlowStep < allSteps.length - 1) {
-                        setArgHelpFlowStep(prev => prev + 1);
-                        setArgHelpFlowShowExplanation(false);
-                    } else {
-                        // Only finish if NO errors remain at all
-                        if (!hasQuotationErrors && !hasCitationErrors) {
-                            setArgHelpFlowActive(false);
-                            setArgHelpFlowStep(0);
-                        }
-                    }
-                }
-            }
-        }
-    }, [argHelpFlowActive, argHelpFlowStep, hasQuotationErrors, hasCitationErrors, allSteps]);
+    const allSteps = argHelpSteps;
+    const hasQuotationErrors = hasArgQuotationErrors;
+    const hasCitationErrors = hasArgCitationErrors;
 
     // Filter out quote steps if no quote errors exist, but only if we are past them or they are fixed
     const visibleSteps = allSteps.filter((s, idx) => {
@@ -2890,7 +2911,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
 
           <div className="flex flex-col gap-3">
             <button 
-                onClick={() => { setShowAnalyzeEvidenceCheck(false); if (isLastStep) onFinish(); else onNextStep(); }} 
+                onClick={() => { setShowAnalyzeEvidenceCheck(false); if (isLastStep) { if (isRevisionMode && onStartFinalChecks) onStartFinalChecks(); else onFinish(); } else onNextStep(); }} 
                 className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md transform active:scale-95 transition-all ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}
             >
                 Yes
@@ -3410,7 +3431,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                             </button>
                         </div>
                     )}
-                    <button onClick={onFinish} className={`w-full bg-white border-2 border-slate-200 text-slate-700 rounded-xl font-bold shadow-sm ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Skip / I'm finished</button>
+                    <button onClick={onNextStep} className={`w-full bg-white border-2 border-slate-200 text-slate-700 rounded-xl font-bold shadow-sm ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Skip / I'm finished</button>
                 </div>
             );
         }
@@ -3423,7 +3444,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                             ? "You finished checking for repeated words. Nice work!"
                             : "I couldn't find any words repeated too many times. Great job!"}
                     </div>
-                    <button onClick={onFinish} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finish Checks</button>
+                    <button onClick={onNextStep} className={`w-full bg-indigo-600 text-white rounded-xl font-bold shadow-md ${getButtonPaddingClass(fontSize)} ${getFontSizeClass(fontSize)}`}>Finish Checks</button>
                 </div>
             );
         }
@@ -3611,7 +3632,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({
                 </div>
                 <p className={`text-slate-600 mb-8 font-medium leading-relaxed ${getLabelSizeClass(fontSize)}`}>You haven't changed your paragraph for this part.</p>
                 <div className="flex flex-col gap-3">
-                    <button onClick={() => { setShowSkipWarning(false); if (isLastStep) onFinish(); else onNextStep(); }} className={`bg-indigo-600 text-white py-4 rounded-xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 ${getFontSizeClass(fontSize)}`}>Yes, skip it</button>
+                    <button onClick={() => { setShowSkipWarning(false); if (isLastStep) { if (isRevisionMode && onStartFinalChecks) onStartFinalChecks(); else onFinish(); } else onNextStep(); }} className={`bg-indigo-600 text-white py-4 rounded-xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 ${getFontSizeClass(fontSize)}`}>Yes, skip it</button>
                     <button onClick={() => setShowSkipWarning(false)} className={`bg-slate-100 text-slate-600 py-4 rounded-xl font-black hover:bg-slate-200 transition-all active:scale-95 ${getFontSizeClass(fontSize)}`}>No, go back</button>
                 </div>
             </div>
