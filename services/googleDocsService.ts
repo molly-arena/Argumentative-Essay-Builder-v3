@@ -1,3 +1,5 @@
+import { parseMarked, blockQuoteRanges, F_BOLD, F_ITALIC, F_UNDERLINE, F_INLINE } from './richText';
+
 // We declare google and gapi here to avoid TypeScript errors without installing @types/google.accounts or @types/gapi
 declare const google: any;
 declare const gapi: any;
@@ -168,6 +170,108 @@ export const exportToGoogleDocs = async (title: string, content: string, statsIm
   });
 };
 
+// ---- Saving the same Google Doc again and again (used by the Outline Builder) ----
+
+const DOC_SCOPE = 'https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file';
+
+// Google's permission lasts about an hour. It is kept in memory only (never stored),
+// so the student is asked again after a reload or once it runs out.
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+/**
+ * Gets permission to write Google Docs. Uses the permission from earlier in this
+ * visit when it is still good; otherwise opens Google's pop-up, which only works
+ * when this is called from a click.
+ */
+const getDocsAccessToken = (): Promise<string> => {
+  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return Promise.resolve(cachedToken.value);
+
+  const CLIENT_ID = getClientId();
+  if (!CLIENT_ID || !CLIENT_ID.includes(".apps.googleusercontent.com")) {
+    return Promise.reject(new Error("Setup Required: A valid Google Cloud Client ID is missing."));
+  }
+  if (typeof google === 'undefined' || !google.accounts) {
+    return Promise.reject(new Error("Google sign-in did not load. Check your internet connection."));
+  }
+
+  return new Promise((resolve, reject) => {
+    try {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: DOC_SCOPE,
+        prompt: '',
+        callback: (tokenResponse: any) => {
+          if (tokenResponse && tokenResponse.access_token) {
+            const seconds = Number(tokenResponse.expires_in) || 3600;
+            cachedToken = { value: tokenResponse.access_token, expiresAt: Date.now() + seconds * 1000 };
+            resolve(tokenResponse.access_token);
+          } else {
+            reject(new Error(tokenResponse?.error_description || tokenResponse?.error || 'Google sign-in failed.'));
+          }
+        },
+        error_callback: (err: any) => {
+          reject(new Error(typeof err === 'string' ? err : err?.message || 'Google sign-in was closed.'));
+        },
+      });
+      client.requestAccessToken();
+    } catch (err) {
+      reject(err);
+    }
+  });
+};
+
+export const googleDocUrl = (documentId: string) => `https://docs.google.com/document/d/${documentId}/edit`;
+
+/**
+ * Saves text to a Google Doc. The first time (no documentId) it makes a new doc.
+ * After that, pass the documentId back in and the same doc is rewritten with the
+ * new text. If that doc can no longer be found (for example the student deleted
+ * it), a new one is made. Does not open the doc; use googleDocUrl for a link.
+ */
+export const saveTextToGoogleDoc = async (
+  title: string,
+  content: string,
+  documentId?: string | null
+): Promise<{ documentId: string; created: boolean }> => {
+  const accessToken = await getDocsAccessToken();
+  const headers = { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
+  const text = content.trimEnd() + "\n";
+
+  if (documentId) {
+    const getResponse = await fetch(`https://docs.googleapis.com/v1/documents/${documentId}?fields=body(content(endIndex))`, { headers });
+    if (getResponse.ok) {
+      const docData = await getResponse.json();
+      const elements: { endIndex?: number }[] = docData?.body?.content || [];
+      const endIndex = elements.length ? (elements[elements.length - 1].endIndex || 1) : 1;
+      const requests: any[] = [];
+      // The very last line break of a Google Doc cannot be removed, so stop one short of it.
+      if (endIndex - 1 > 1) requests.push({ deleteContentRange: { range: { startIndex: 1, endIndex: endIndex - 1 } } });
+      requests.push({ insertText: { text, location: { index: 1 } } });
+      const updateResponse = await fetch(`https://docs.googleapis.com/v1/documents/${documentId}:batchUpdate`, {
+        method: 'POST', headers, body: JSON.stringify({ requests }),
+      });
+      if (!updateResponse.ok) throw new Error('Failed to update the Google Doc');
+      return { documentId, created: false };
+    }
+    if (getResponse.status === 401) { cachedToken = null; throw new Error('Google sign-in ran out. Click the button again.'); }
+    if (getResponse.status !== 404 && getResponse.status !== 403) throw new Error('Failed to open the Google Doc');
+    // 404 / 403: the doc is gone or not ours any more; fall through and make a new one.
+  }
+
+  const createResponse = await fetch('https://docs.googleapis.com/v1/documents', {
+    method: 'POST', headers, body: JSON.stringify({ title }),
+  });
+  if (createResponse.status === 401) { cachedToken = null; throw new Error('Google sign-in ran out. Click the button again.'); }
+  if (!createResponse.ok) throw new Error('Failed to create the Google Doc');
+  const newId: string = (await createResponse.json()).documentId;
+
+  const fillResponse = await fetch(`https://docs.googleapis.com/v1/documents/${newId}:batchUpdate`, {
+    method: 'POST', headers, body: JSON.stringify({ requests: [{ insertText: { text, location: { index: 1 } } }] }),
+  });
+  if (!fillResponse.ok) throw new Error('Failed to fill in the Google Doc');
+  return { documentId: newId, created: true };
+};
+
 /**
  * Uploads a base64 image to Google Drive as a public-by-link file so Docs API can fetch it.
  */
@@ -229,6 +333,53 @@ const uploadImageToDrive = async (accessToken: string, base64Data: string, fileN
   return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${process.env.API_KEY || ''}`;
 };
 
+/**
+ * Turns draft text into the text to insert in the Google Doc plus the requests
+ * that format it: bold / italic / underline, and block quotes indented half an
+ * inch (MLA). Text with no formatting produces no extra requests.
+ */
+export const buildFormattedInsert = (content: string): { text: string; requests: any[] } => {
+  const doc = parseMarked(content);
+  const requests: any[] = [];
+  const DOC_START = 1; // the first character of a new Google Doc is at index 1
+
+  let i = 0;
+  while (i < doc.plain.length) {
+    const f = doc.flags[i] & F_INLINE;
+    let j = i + 1;
+    while (j < doc.plain.length && (doc.flags[j] & F_INLINE) === f) j++;
+    if (f) {
+      const textStyle: Record<string, boolean> = {};
+      if (f & F_BOLD) textStyle.bold = true;
+      if (f & F_ITALIC) textStyle.italic = true;
+      if (f & F_UNDERLINE) textStyle.underline = true;
+      requests.push({
+        updateTextStyle: {
+          range: { startIndex: DOC_START + i, endIndex: DOC_START + j },
+          textStyle,
+          fields: Object.keys(textStyle).join(','),
+        },
+      });
+    }
+    i = j;
+  }
+
+  blockQuoteRanges(doc).forEach(q => {
+    requests.push({
+      updateParagraphStyle: {
+        range: { startIndex: DOC_START + q.start, endIndex: DOC_START + q.end },
+        paragraphStyle: {
+          indentStart: { magnitude: 36, unit: 'PT' },
+          indentFirstLine: { magnitude: 36, unit: 'PT' },
+        },
+        fields: 'indentStart,indentFirstLine',
+      },
+    });
+  });
+
+  return { text: doc.plain, requests };
+};
+
 const createDocument = async (accessToken: string, title: string, content: string, statsImages?: Record<string, string>) => {
   const createResponse = await fetch('https://docs.googleapis.com/v1/documents', {
     method: 'POST',
@@ -244,14 +395,17 @@ const createDocument = async (accessToken: string, title: string, content: strin
   const docData = await createResponse.json();
   const documentId = docData.documentId;
 
-  // Initial text insertion
+  // Initial text insertion, then its formatting (positions are counted from the
+  // start of the document, so this has to come before anything else is added)
+  const formatted = buildFormattedInsert(content);
   const requests: any[] = [
     {
       insertText: {
-        text: content + "\n\n",
+        text: formatted.text + "\n\n",
         location: { index: 1 },
       },
     },
+    ...formatted.requests,
   ];
 
   // Process stats images if provided

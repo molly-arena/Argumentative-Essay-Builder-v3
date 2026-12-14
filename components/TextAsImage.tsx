@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 import { SpeakerWaveIcon } from './icons';
 import { glossary, placeholderGlossary } from '../services/contentService';
@@ -11,6 +12,10 @@ interface TextAsImageProps {
   fontSize?: 'sm' | 'base' | 'lg' | 'xl';
   isNested?: boolean;
   hideReference?: boolean;
+  /** Overrides the text colour/weight (default: indigo, medium) and font size, e.g. for the amber revision-question box. */
+  textClassName?: string;
+  /** Also define core essay terms (claim, thesis, reason...) when they appear as ordinary words, e.g. in revision questions. */
+  defineCoreTerms?: boolean;
 }
 
 const SmartPopup: React.FC<{ 
@@ -19,116 +24,117 @@ const SmartPopup: React.FC<{
     arrowClassName: string; 
     onMouseLeave?: () => void;
 }> = ({ children, className, arrowClassName, onMouseLeave }) => {
+    // The popup is drawn in a portal on <body> with fixed positioning, so a scrolling
+    // or overflow-hidden panel (e.g. the guidance panel) can never cut it off.
+    const anchorRef = useRef<HTMLSpanElement>(null);
     const ref = useRef<HTMLDivElement>(null);
-    const [adjustX, setAdjustX] = useState(0);
-    const [isFlipped, setIsFlipped] = useState(false);
+    const [pos, setPos] = useState<{ left: number; top: number; arrowLeft: number; flipped: boolean } | null>(null);
 
     useLayoutEffect(() => {
         const handlePosition = () => {
-            if (ref.current) {
-                // Use offsetWidth/Height to avoid transform-induced inaccuracies during animations (like fadeIn scaling)
-                const width = ref.current.offsetWidth;
-                const height = ref.current.offsetHeight;
-                
-                const trigger = ref.current.parentElement;
-                if (!trigger) return;
-                const triggerRect = trigger.getBoundingClientRect();
-                
-                const viewportWidth = window.innerWidth;
-                const margin = 16; // Increased margin slightly
-                
-                // The popup is absolute, left-1/2 of trigger.
-                // Center X = triggerRect.left + triggerRect.width / 2
-                const centerX = triggerRect.left + (triggerRect.width / 2);
-                
-                // Natural (centered) bounds if adjustX were 0:
-                const naturalLeft = centerX - (width / 2);
-                const naturalRight = centerX + (width / 2);
-                
-                let delta = 0;
-                if (naturalLeft < margin) {
-                    delta = margin - naturalLeft;
-                } else if (naturalRight > viewportWidth - margin) {
-                    delta = (viewportWidth - margin) - naturalRight;
-                }
-                
-                // Safety: if it's wider than viewport, prioritize left margin
-                if (width > viewportWidth - (2 * margin)) {
-                    delta = margin - naturalLeft;
-                }
-                
-                setAdjustX(delta);
-                
-                // Vertical flip logic
-                const spaceAbove = triggerRect.top;
-                // If not enough space above, flip to below
-                if (spaceAbove < height + margin + 40) { // +40 for some breathing room
-                    setIsFlipped(true);
-                } else {
-                    setIsFlipped(false);
-                }
-            }
+            const trigger = anchorRef.current?.parentElement;
+            if (!ref.current || !trigger) return;
+            // offsetWidth/Height avoid transform-induced inaccuracies during animations
+            const width = ref.current.offsetWidth;
+            const height = ref.current.offsetHeight;
+            const t = trigger.getBoundingClientRect();
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const margin = 12;
+            const gap = 12; // space for the arrow
+
+            const centerX = t.left + t.width / 2;
+            let left = centerX - width / 2;
+            if (left + width > vw - margin) left = vw - margin - width;
+            if (left < margin) left = margin;
+
+            const spaceAbove = t.top - gap - margin;
+            const spaceBelow = vh - t.bottom - gap - margin;
+            const flipped = height > spaceAbove && spaceBelow > spaceAbove;
+            let top = flipped ? t.bottom + gap : t.top - gap - height;
+            if (top + height > vh - margin) top = vh - margin - height;
+            if (top < margin) top = margin;
+
+            const arrowLeft = Math.min(Math.max(centerX - left, 12), width - 12);
+            setPos(prev => (prev && prev.left === left && prev.top === top && prev.arrowLeft === arrowLeft && prev.flipped === flipped)
+                ? prev : { left, top, arrowLeft, flipped });
         };
 
         handlePosition();
-        
-        // Also handle window resize for responsiveness
         window.addEventListener('resize', handlePosition);
-        return () => window.removeEventListener('resize', handlePosition);
-    }, [children]); 
+        window.addEventListener('scroll', handlePosition, true);
+        return () => {
+            window.removeEventListener('resize', handlePosition);
+            window.removeEventListener('scroll', handlePosition, true);
+        };
+    }, [children]);
 
-    const getContainerClass = () => {
-        let base = className;
-        if (isFlipped) {
-            base = base.replace('bottom-full', 'top-full').replace('mb-2', 'mt-2').replace('mb-1', 'mt-1');
-        }
-        return base;
-    };
-
-    const getArrowClass = () => {
-        if (!isFlipped) return arrowClassName;
-        return arrowClassName.replace('top-full', 'bottom-full').replace('border-t-', 'border-b-');
-    };
+    // Positioning is done here, so drop the old absolute-positioning classes.
+    const boxClass = className
+        .split(/\s+/)
+        .filter(c => !['absolute', 'bottom-full', 'top-full', 'left-1/2', '-translate-x-1/2', 'mb-1', 'mb-2', 'mb-4'].includes(c))
+        .join(' ');
+    const arrowClass = pos?.flipped
+        ? arrowClassName.replace('top-full', 'bottom-full').replace('border-t-', 'border-b-')
+        : arrowClassName;
 
     return (
-        <div 
-            ref={ref} 
-            className={getContainerClass()} 
-            style={{ 
-                transform: `translateX(calc(-50% + ${adjustX}px))`,
-                padding: 0,
-                overflow: 'visible',
-                display: 'flex',
-                flexDirection: 'column',
-                maxHeight: 'none' // We set maxHeight on the inner div
-            }}
-            onMouseLeave={onMouseLeave}
-            onClick={(e) => e.stopPropagation()}
-        >
-            <div 
-                className="overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-transparent" 
-                style={{ maxHeight: 'calc(min(70vh, 500px))' }}
-            >
-                {children}
-            </div>
-            <div 
-                className={getArrowClass()}
-                style={{ 
-                    left: '50%',
-                    transform: `translateX(calc(-50% - ${adjustX}px))`,
-                    zIndex: 10
-                }}
-            />
-        </div>
+        <>
+            <span ref={anchorRef} style={{ display: 'none' }} />
+            {createPortal(
+                <div
+                    ref={ref}
+                    className={boxClass}
+                    style={{
+                        position: 'fixed',
+                        left: pos ? pos.left : 0,
+                        top: pos ? pos.top : 0,
+                        visibility: pos ? 'visible' : 'hidden',
+                        zIndex: 999999,
+                        maxWidth: 'calc(100vw - 24px)',
+                        padding: 0,
+                        overflow: 'visible',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        maxHeight: 'none' // We set maxHeight on the inner div
+                    }}
+                    onMouseLeave={onMouseLeave}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div
+                        className="overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-transparent"
+                        style={{ maxHeight: 'calc(min(70vh, 500px, 100vh - 24px))' }}
+                    >
+                        {children}
+                    </div>
+                    <div
+                        className={arrowClass}
+                        style={{ left: pos ? pos.arrowLeft : '50%', transform: 'translateX(-50%)', zIndex: 10 }}
+                    />
+                </div>,
+                document.body
+            )}
+        </>
     );
 };
 
-const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon = false, fontSize = 'base', isNested = false, hideReference = false }) => {
-  const processedText = useMemo(() => {
-      if (!text) return "";
-      let t = text;
-      
-      // Ensure multi-word glossary terms are connected by ~ to prevent splitting
+// Core essay terms whose definitions live in placeholderGlossary (written for blanks in
+// sentence starters, so they begin "Replace with ..."). In running text such as revision
+// questions they are shown as plain definitions instead.
+const CORE_TERMS = ['claim', 'counterclaim', 'thesis statement', 'thesis', 'reason', 'counterargument'];
+const coreTermDefinition = (term: string): string | undefined => {
+    if (!CORE_TERMS.includes(term)) return undefined;
+    const raw = placeholderGlossary[term];
+    if (!raw) return undefined;
+    const d = raw.replace(/^Replace with\s+/i, '');
+    return d.charAt(0).toUpperCase() + d.slice(1);
+};
+
+const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon = false, fontSize = 'base', isNested = false, hideReference = false, textClassName, defineCoreTerms = false }) => {
+  // Join spaces in multi-word glossary phrases with ~ so the tokeniser keeps them together
+  const preprocessForRender = (raw: string): string => {
+      if (!raw) return "";
+      let t = raw;
       const phraseKeys = [...Object.keys(glossary), ...Object.keys(placeholderGlossary)].filter(k => k.includes(' '));
       phraseKeys.sort((a, b) => b.length - a.length);
       phraseKeys.forEach(phrase => {
@@ -137,12 +143,17 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
           t = t.replace(regex, (match) => match.replace(/\s+/g, '~'));
       });
       return t;
-  }, [text]);
+  };
+
+  const processedText = useMemo(() => preprocessForRender(text), [text]);
 
   const [playingText, setPlayingText] = useState<string | null>(null);
-  const [activeWordIndex, setActiveWordIndex] = useState<number | null>(null);
-  const [activePickOneIndex, setActivePickOneIndex] = useState<number | null>(null);
+  const [activeWordIndex, setActiveWordIndex] = useState<string | null>(null);
+  const [activePickOneIndex, setActivePickOneIndex] = useState<string | null>(null);
   const [showExample, setShowExample] = useState(false);
+
+  // A new sentence starter (New Idea, Next, a different step) starts with its example hidden.
+  useEffect(() => { setShowExample(false); }, [text]);
 
   // Track global playing state to highlight the correct audio button
   useEffect(() => {
@@ -202,15 +213,15 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
     handleAudioToggle(text);
   };
 
-  const toggleDefinition = (index: number, e: React.MouseEvent) => {
+  const toggleDefinition = (id: string, e: React.MouseEvent) => {
       e.stopPropagation();
-      setActiveWordIndex(activeWordIndex === index ? null : index);
+      setActiveWordIndex(activeWordIndex === id ? null : id);
       setActivePickOneIndex(null);
   }
 
-  const togglePickOne = (index: number, e: React.MouseEvent) => {
+  const togglePickOne = (id: string, e: React.MouseEvent) => {
       e.stopPropagation();
-      setActivePickOneIndex(activePickOneIndex === index ? null : index);
+      setActivePickOneIndex(activePickOneIndex === id ? null : id);
       setActiveWordIndex(null);
   }
 
@@ -271,7 +282,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
       );
   };
 
-  const renderContent = (content: string, suppressAutoCapitalize = false) => {
+  const renderContent = (content: string, suppressAutoCapitalize = false, scope = 'stem') => {
     // Standardized token matching for all tags and special patterns
     const parts = content.split(/(\[grid\][\s\S]*?\[\/grid\]|\[item\][\s\S]*?\[\/item\]|\[bold\][\s\S]*?\[\/bold\]|\[b\][\s\S]*?\[\/b\]|\[italic\][\s\S]*?\[\/italic\]|\[i\][\s\S]*?\[\/i\]|\[list\][\s\S]*?\[\/list\]|\[ul\][\s\S]*?\[\/ul\]|\[li\][\s\S]*?\[\/li\]|\[color:(?:blue|green|red)\][\s\S]*?\[\/color\]|_{2,}|link_thesaurus|\(\s?\(\s?pick one:\s*.+?\s?\)\s?\)|placeholder_[a-zA-Z0-9~._]+|[a-zA-Z0-9'~%-]+)/i);
     // When called recursively from inside a tag, suppress auto-capitalization so words inside
@@ -353,12 +364,13 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
         const pickOneMatch = part.match(/\(\s?\(\s?pick one:\s*(.+?)\s?\)\s?\)/i);
         if (pickOneMatch) {
             const optionsString = pickOneMatch[1];
-            const isActive = activePickOneIndex === index;
+            const pickId = `${scope}:${index}`;
+            const isActive = activePickOneIndex === pickId;
             return (
                  <span key={index} className="relative inline-block mx-1">
                      <button
                         type="button"
-                        onClick={(e) => togglePickOne(index, e)}
+                        onClick={(e) => togglePickOne(pickId, e)}
                         className={`px-1 rounded font-semibold transition-colors italic border-b-2 animate-pulse ${isActive ? 'bg-indigo-100 text-indigo-800 border-indigo-500' : 'text-indigo-600 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400'}`}
                         title="Click to see options"
                      >
@@ -388,7 +400,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
         if (lower === 'claims') lower = 'claim';
         if (lower === 'topics') lower = 'topic';
         
-        const definition = isPlaceholder ? placeholderGlossary[lower] : glossary[lower];
+        const definition = isPlaceholder ? placeholderGlossary[lower] : (glossary[lower] || (defineCoreTerms ? coreTermDefinition(lower) : undefined));
 
         const isStyleablePlaceholder = isPlaceholder;
 
@@ -396,14 +408,15 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
         // Ensure styleable placeholders are ALWAYS interactive/button-ized even if no definition (though most have them)
         const shouldInteractive = !isNested && (!!definition || isPlaceholder);
 
-        if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) { 
-             const isActive = activeWordIndex === index;
-             
+        if (shouldInteractive && /^[a-zA-Z0-9]/.test(displayWord)) {
+             const wordId = `${scope}:${index}`;
+             const isActive = activeWordIndex === wordId;
+
              return (
                  <span key={index} className="relative inline-block">
                      <button
                         type="button"
-                        onClick={(e) => toggleDefinition(index, e)}
+                        onClick={(e) => toggleDefinition(wordId, e)}
                         className={`mx-0.5 px-0.5 rounded transition-colors border-b-2 ${isStyleablePlaceholder ? 'animate-pulse font-black italic' : 'font-semibold'} ${isActive ? `bg-indigo-100 text-indigo-800 border-indigo-500` : `text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400`}`}
                         aria-label={`Define ${displayWord}`}
                         title={definition ? "Click for definition" : undefined}
@@ -441,23 +454,24 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
     const usage = isObject ? (example as ExamplePair).usage : (example as string);
 
     return (
-        <div className="mt-3 p-5 bg-indigo-50/50 border-l-4 border-indigo-400 rounded-r-xl animate-slideDown shadow-inner overflow-hidden flex flex-col gap-4">
+        <div className="mt-3 p-5 bg-indigo-50/50 border-l-4 border-indigo-400 rounded-r-xl animate-slideDown shadow-inner overflow-visible flex flex-col gap-4">
             <div className="relative">
                 <div className="flex justify-between items-start gap-4">
                     <div className="flex-grow">
                         <div className="text-[10px] font-black text-indigo-600 uppercase tracking-widest mb-1">Example Usage</div>
-                        <p className={`text-indigo-900 leading-relaxed font-bold ${getFontSizeClass(fontSize)}`}>
+                        <div className={`text-indigo-900 leading-relaxed font-bold select-none ${getFontSizeClass(fontSize)}`}>
                             {(() => {
+                                // Strip surrounding quotes when there is no in-line citation
+                                let displayUsage = usage;
                                 if (typeof usage === 'string' && usage.startsWith('"') && usage.endsWith('"')) {
-                                    // If it has a citation like (Text 1, line 3), keep the quotes
                                     const hasCitation = /\(Text\s+\d+.*line.*\)/i.test(usage) || /\(Source\s+\d+.*line.*\)/i.test(usage);
-                                    if (!hasCitation) {
-                                        return usage.slice(1, -1);
-                                    }
+                                    if (!hasCitation) displayUsage = usage.slice(1, -1);
                                 }
-                                return usage;
+                                // Run through renderContent so glossary words become clickable.
+                                // Pass scope 'ex' so its indices never collide with the stem's 'stem:N' indices.
+                                return renderContent(preprocessForRender(displayUsage), true, 'ex');
                             })()}
-                        </p>
+                        </div>
                     </div>
                     <button 
                         onClick={() => handleAudioToggle(usage)}
@@ -482,7 +496,7 @@ const TextAsImage: React.FC<TextAsImageProps> = ({ text, example, hideAudioIcon 
   return (
     <div className={`relative ${isNested ? 'inline' : 'block'}`}>
       <div 
-        className={`select-none ${isNested ? 'text-slate-100' : 'text-indigo-900'} font-medium leading-relaxed break-words whitespace-pre-wrap ${getFontSizeClass(fontSize)} ${(!hideAudioIcon && !isNested) ? 'pr-10' : ''} ${isNested ? 'inline' : ''}`}
+        className={`select-none break-words whitespace-pre-wrap ${textClassName ? textClassName : `${isNested ? 'text-slate-100' : 'text-indigo-900'} font-medium leading-relaxed ${getFontSizeClass(fontSize)}`} ${(!hideAudioIcon && !isNested) ? 'pr-10' : ''} ${isNested ? 'inline' : ''}`}
         aria-label={`Suggestion text`}
       >
         {renderContent(processedText)}

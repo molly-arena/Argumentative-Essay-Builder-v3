@@ -3,7 +3,8 @@ import { WritingMode, OutlineDraft, OutlineRow, OutlineEvidence } from '../types
 import { saveOutline, formatEssayForExport } from '../services/draftService';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 import { SpeakerWaveIcon, GoogleDocsIcon } from './icons';
-import { exportToGoogleDocs } from '../services/googleDocsService';
+import { saveTextToGoogleDoc, googleDocUrl } from '../services/googleDocsService';
+import OutlineExample from './OutlineExample';
 
 interface OutlineBuilderProps {
     onBack: () => void;
@@ -36,6 +37,8 @@ const AutoResizeTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElem
     return <textarea {...props} ref={ref} rows={2} className={`resize-none overflow-hidden min-h-[3.5rem] transition-all duration-200 ${getFontSizeClass(fontSize || 'base')} ${props.className}`} />;
 };
 
+const EXAMPLE_INTRO = "First, look at this example outline. Notice how short it is. An outline is a plan, not the essay.";
+
 const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onViewDrafts, onViewOutlines, autoAudio }) => {
     const [mode, setMode] = useState<WritingMode | null>(null);
     const [step, setStep] = useState(0); 
@@ -45,9 +48,18 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
     const [isDirty, setIsDirty] = useState(false);
     const [showExitWarning, setShowExitWarning] = useState(false);
-    const [isExporting, setIsExporting] = useState(false);
+    // Google Doc this outline is saved to. The first save makes the doc; later saves rewrite the same one.
+    const [googleDocId, setGoogleDocId] = useState<string | null>(null);
+    const googleDocIdRef = useRef<string | null>(null);
+    const [googleStatus, setGoogleStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+    const [googleError, setGoogleError] = useState('');
+    const [googleSyncedText, setGoogleSyncedText] = useState<string | null>(null); // what the doc held after the last save
+    const [googleSyncedParagraphs, setGoogleSyncedParagraphs] = useState(0);       // finished paragraphs at the last save
     const [showBP3Warning, setShowBP3Warning] = useState(false);
     const [showMiniOutline, setShowMiniOutline] = useState(false);
+    // The example outline: shown once before the student starts, then on request.
+    const [exampleSeen, setExampleSeen] = useState(false);
+    const [showExample, setShowExample] = useState(false);
     const [playingText, setPlayingText] = useState<string | null>(null);
     const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg' | 'xl'>('base');
     
@@ -67,13 +79,14 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         if (autoAudio) {
             let textToSpeak = "";
             if (mode === null) textToSpeak = "How will you plan your essay? Type it here, or on paper.";
+            else if (!exampleSeen) textToSpeak = EXAMPLE_INTRO;
             else if (step === 0) textToSpeak = "What is the topic of your essay?";
             else if (step === 1) textToSpeak = "What is your thesis statement? This is the main point of your essay.";
             else if (step === 2) textToSpeak = "Plan your body paragraphs. Add reasons and evidence for each one.";
             
             if (textToSpeak) speak(textToSpeak);
         }
-    }, [autoAudio, mode, step]);
+    }, [autoAudio, mode, step, exampleSeen]);
 
     const handleFontSizeChange = (size: 'sm' | 'base' | 'lg' | 'xl') => {
         setFontSize(size);
@@ -172,9 +185,13 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
 
+    // Closing the tab or window: keep the work on this computer no matter what, and have the
+    // browser ask "Leave site?" when something is unsaved or the Google Doc is out of date.
+    // (Browsers only allow their own standard message here, not a custom one.)
+    const unloadCheck = useRef<() => boolean>(() => false);
     useEffect(() => {
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-            if (isDirty) {
+            if (unloadCheck.current()) {
                 e.preventDefault();
                 e.returnValue = '';
                 return '';
@@ -182,7 +199,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         };
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-    }, [isDirty]);
+    }, []);
 
     const saveCurrentState = () => {
         let currentId = outlineId;
@@ -194,12 +211,16 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
             id: currentId,
             topic: topic || "Untitled Outline",
             thesis,
-            rows
+            rows,
+            googleDocId: googleDocIdRef.current || undefined
         };
         saveOutline(outlineToSave);
         setIsDirty(false);
         return currentId;
     };
+
+    const saveStateRef = useRef(saveCurrentState);
+    saveStateRef.current = saveCurrentState; // always the newest version, for use after a wait
 
     const handleManualSave = () => {
         saveCurrentState();
@@ -207,9 +228,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         setTimeout(() => setLastSaved(null), 2000);
     };
 
-    const handleDownload = () => {
-        const title = topic || "Essay Outline";
-        let content = `${title}\n\nTHESIS STATEMENT:\n${thesis}\n\n`;
+    const buildOutlineText = () => {
+        let content = `THESIS STATEMENT:\n${thesis}\n\n`;
         rows.forEach(row => {
             content += `[${row.section}]\nTopic/Reason: ${row.topic}\n`;
             row.evidenceLines.forEach((ev, i) => {
@@ -219,7 +239,13 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
             if (row.analysis) content += `Notes: ${row.analysis}\n`;
             content += `\n`;
         });
-        
+        return content;
+    };
+
+    const handleDownload = () => {
+        const title = topic || "Essay Outline";
+        const content = `${title}\n\n${buildOutlineText()}`;
+
         const blob = new Blob([content], { type: 'text/plain' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -231,31 +257,48 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         URL.revokeObjectURL(url);
     };
 
-    const handleGoogleExport = async () => {
-        setIsExporting(true);
-        const title = topic || "Essay Outline";
-        let content = `THESIS STATEMENT:\n${thesis}\n\n`;
-        rows.forEach(row => {
-            content += `[${row.section}]\nTopic/Reason: ${row.topic}\n`;
-            row.evidenceLines.forEach((ev, i) => {
-                if (ev.cite) content += `Evidence ${i+1}: ${ev.cite}\n`;
-                if (ev.rebuttal) content += `Rebuttal Note: ${ev.rebuttal}\n`;
-            });
-            if (row.analysis) content += `Notes: ${row.analysis}\n`;
-            content += `\n`;
-        });
+    // A paragraph counts as filled in once it has its topic/reason and two pieces of evidence.
+    const completedParagraphs = rows.filter(r => r.topic.trim().length > 0 && r.evidenceLines.filter(ev => ev.cite.trim().length > 0).length >= 2).length;
+    const outlineText = buildOutlineText();
+    const googleUpToDate = !!googleDocId && googleSyncedText === outlineText;
+    // Reminder: a paragraph has been finished since the Google Doc was last saved.
+    const googleReminder = googleStatus !== 'saving' && !googleUpToDate && completedParagraphs > googleSyncedParagraphs;
 
+    // Saves the outline to its Google Doc. Must start from a click, because Google's
+    // permission pop-up may need to open.
+    const saveToGoogleDoc = async () => {
+        if (googleStatus === 'saving') return;
+        const content = outlineText;
+        const paragraphsNow = completedParagraphs;
+        setGoogleStatus('saving');
+        setGoogleError('');
         try {
-            await exportToGoogleDocs(title, content);
-        } catch (error) {
-            console.error("Export failed", error);
-        } finally {
-            setIsExporting(false);
+            const result = await saveTextToGoogleDoc(topic || "Essay Outline", content, googleDocIdRef.current);
+            googleDocIdRef.current = result.documentId;
+            setGoogleDocId(result.documentId);
+            setGoogleSyncedText(content);
+            setGoogleSyncedParagraphs(paragraphsNow);
+            setGoogleStatus('idle');
+            saveStateRef.current(); // also keeps the doc's ID with the outline saved on this computer
+        } catch (error: any) {
+            console.error("Google Doc save failed", error);
+            setGoogleError("Could not save to Google Doc. Try again.");
+            setGoogleStatus('error');
         }
+    };
+
+    unloadCheck.current = () => {
+        if (mode !== 'type') return false;
+        const hasWork = topic.trim().length > 0 || thesis.trim().length > 0 || rows.some(r => r.topic.trim().length > 0 || r.evidenceLines.some(ev => ev.cite.trim().length > 0));
+        const unsaved = isDirty;
+        if (unsaved && hasWork) saveCurrentState();
+        return hasWork && (unsaved || (!!googleDocId && !googleUpToDate));
     };
 
     const handleNext = () => {
         saveCurrentState();
+        // Once the outline has a Google Doc, each Next also updates it.
+        if (googleDocIdRef.current && !googleUpToDate) void saveToGoogleDoc();
         if (step === 1) { 
             const checkedCount = Object.values(thesisChecks).filter(v => v).length;
             const allChecked = checkedCount === thesisCheckItems.length;
@@ -468,11 +511,50 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         );
     }
 
+    if (!exampleSeen) {
+        return (
+            <div className="fixed inset-0 bg-slate-100 overflow-y-auto">
+                <div className="max-w-6xl mx-auto bg-white rounded-lg shadow-xl p-6 sm:p-8 my-8">
+                    <h2 className="text-3xl font-black text-slate-800 mb-1">
+                        <LabelWithAudio text="First, look at this example outline" />
+                    </h2>
+                    <p className="text-lg text-slate-600 font-medium mb-6">Notice how short it is. Yours should be this short too.</p>
+                    <OutlineExample />
+                    <p className="mt-6 text-slate-500 font-medium text-center">You can open this example again at any time with the “See example” button.</p>
+                    <div className="mt-4 flex justify-between items-center">
+                        <button onClick={() => { stopSpeech(); setMode(null); }} className="text-slate-500 underline">Back</button>
+                        <button onClick={() => { stopSpeech(); setExampleSeen(true); }} className="bg-indigo-600 text-white px-8 py-4 rounded-lg font-bold text-xl hover:bg-indigo-700 shadow-md">Got it. Start my outline</button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    const exampleButton = (
+        <button onClick={() => setShowExample(true)} className="text-sm font-bold bg-amber-100 text-amber-900 border border-amber-300 px-3 py-2 rounded-lg hover:bg-amber-200 transition-colors flex-shrink-0">See example</button>
+    );
+
+    const exampleModal = showExample && (
+        <div className="fixed inset-0 bg-slate-900/70 flex justify-center items-start z-[150] p-4 overflow-y-auto" onClick={() => setShowExample(false)}>
+            <div role="dialog" aria-label="Example outline" className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl p-6 sm:p-8 my-4" onClick={e => e.stopPropagation()}>
+                <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-2xl font-black text-slate-800">Example outline</h3>
+                    <button onClick={() => setShowExample(false)} className="bg-indigo-600 text-white px-5 py-2 rounded-lg font-bold hover:bg-indigo-700">Back to my outline</button>
+                </div>
+                <OutlineExample />
+                <div className="mt-6 text-right">
+                    <button onClick={() => setShowExample(false)} className="bg-indigo-600 text-white px-5 py-2 rounded-lg font-bold hover:bg-indigo-700">Back to my outline</button>
+                </div>
+            </div>
+        </div>
+    );
+
     if (mode === 'handwrite') {
         return (
             <div className="fixed inset-0 bg-slate-100 overflow-y-auto">
                 <div className="max-w-4xl mx-auto bg-white rounded-lg shadow-xl p-8 relative my-8">
-                    <div className="absolute top-4 right-8 flex gap-2">
+                    <div className="absolute top-4 right-8 flex gap-2 items-center">
+                         {exampleButton}
                          <button onClick={onViewOutlines} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Outlines</button>
                          <button onClick={onViewDrafts} className="text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 transition-colors">View Drafts</button>
                     </div>
@@ -524,6 +606,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                         <button onClick={onComplete} className="bg-indigo-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-indigo-700">I'm Finished</button>
                     </div>
                 </div>
+                {exampleModal}
             </div>
         );
     }
@@ -534,9 +617,11 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
         <div ref={scrollContainerRef} className="fixed inset-0 bg-slate-100 overflow-y-auto scroll-smooth">
             <div className={`min-h-screen p-4 flex justify-center items-start pb-20 w-full`}>
                 <div className={`${step >= 2 ? 'max-w-[98%]' : 'max-w-3xl'} w-full mt-4 space-y-8 relative`}>
-                    <div className="sticky top-0 z-50 bg-slate-100/95 backdrop-blur-sm py-2 rounded-lg border-b border-slate-200 shadow-sm flex justify-between items-center transition-all mb-4 px-4 gap-4">
+                    <div className={`sticky top-0 z-50 bg-slate-100/95 backdrop-blur-sm py-2 rounded-lg border-b border-slate-200 shadow-sm flex flex-wrap justify-between items-center transition-all mb-4 px-4 gap-x-4 gap-y-2 ${step >= 2 ? 'xl:pr-44' : ''}`}>
                         <button onClick={handleExitClick} className="text-slate-500 font-bold hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-200 transition-colors flex-shrink-0">← Back to Menu</button>
                         
+                        {exampleButton}
+
                         <div className="flex items-center gap-3 bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
                             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 hidden sm:block">Text Size</span>
                             <div className="flex bg-slate-100 rounded-md p-0.5">
@@ -547,11 +632,36 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-3 ml-auto">
+                        <div className="flex flex-wrap items-center justify-end gap-3 ml-auto">
                              <button onClick={onViewOutlines} className="text-sm bg-indigo-50 text-indigo-700 px-3 py-2 rounded-lg hover:bg-indigo-100 transition-colors font-medium hidden md:block">View Outlines</button>
                              <button onClick={onViewDrafts} className="text-sm bg-slate-100 text-slate-700 px-3 py-2 rounded-lg hover:bg-slate-200 transition-colors font-medium hidden md:block">View Drafts</button>
                              {lastSaved && <span className="text-green-600 text-sm font-bold animate-fadeIn">Saved!</span>}
                              <button onClick={handleManualSave} className="bg-white text-indigo-600 border border-indigo-200 px-4 py-2 rounded-lg font-bold hover:bg-indigo-50 transition-colors shadow-sm">Save Progress</button>
+                             <div className="relative flex items-center gap-2">
+                                 <button
+                                     onClick={saveToGoogleDoc}
+                                     disabled={googleStatus === 'saving'}
+                                     className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold transition-colors shadow-sm ${
+                                         googleStatus === 'saving' ? 'bg-blue-100 text-blue-400 cursor-wait'
+                                         : googleReminder ? 'bg-amber-500 text-white hover:bg-amber-600 ring-4 ring-amber-200 animate-pulse'
+                                         : googleUpToDate ? 'bg-green-50 text-green-700 border border-green-200 hover:bg-green-100'
+                                         : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                                 >
+                                     {googleStatus === 'saving'
+                                         ? <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+                                         : <GoogleDocsIcon className="w-4 h-4" />}
+                                     {googleStatus === 'saving' ? 'Saving...' : googleUpToDate ? 'Saved to Google Doc ✓' : 'Save to Google Doc'}
+                                 </button>
+                                 {googleDocId && (
+                                     <a href={googleDocUrl(googleDocId)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-blue-700 underline hover:text-blue-900 flex-shrink-0">Open Doc</a>
+                                 )}
+                                 {(googleReminder || googleStatus === 'error') && (
+                                     <div role="status" className={`absolute top-full right-0 mt-3 w-64 text-white text-sm font-bold p-3 rounded-2xl shadow-2xl text-center z-[60] ${googleStatus === 'error' ? 'bg-red-600' : 'bg-amber-500'}`}>
+                                         <div className={`absolute bottom-full right-10 border-[10px] border-transparent ${googleStatus === 'error' ? 'border-b-red-600' : 'border-b-amber-500'}`} />
+                                         {googleStatus === 'error' ? googleError : 'You finished a paragraph. Save it to your Google Doc.'}
+                                     </div>
+                                 )}
+                             </div>
                         </div>
                     </div>
 
@@ -801,16 +911,16 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                                             <div className="flex gap-2">
                                                  <button onClick={() => setShowMiniOutline(false)} className={`font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 px-3 py-2 transition-all duration-200 ${getLabelSizeClass(fontSize)}`}>Hide</button>
                                                  <button
-                                                    onClick={handleGoogleExport}
-                                                    disabled={isExporting}
-                                                    className={`flex items-center gap-2 font-black uppercase tracking-widest px-4 py-2 rounded-xl transition-all shadow-sm ${getLabelSizeClass(fontSize)} ${isExporting ? 'bg-blue-100 text-blue-400 cursor-wait' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                                                    onClick={saveToGoogleDoc}
+                                                    disabled={googleStatus === 'saving'}
+                                                    className={`flex items-center gap-2 font-black uppercase tracking-widest px-4 py-2 rounded-xl transition-all shadow-sm ${getLabelSizeClass(fontSize)} ${googleStatus === 'saving' ? 'bg-blue-100 text-blue-400 cursor-wait' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
                                                 >
-                                                    {isExporting ? (
+                                                    {googleStatus === 'saving' ? (
                                                         <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
                                                     ) : (
                                                         <GoogleDocsIcon className="w-4 h-4" />
                                                     )}
-                                                    {isExporting ? 'Exporting...' : 'Google Doc'}
+                                                    {googleStatus === 'saving' ? 'Saving...' : 'Google Doc'}
                                                 </button>
                                                 <button
                                                     onClick={handleDownload}
@@ -905,6 +1015,8 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                     )}
                 </div>
 
+                {exampleModal}
+
                 {showBP3Warning && (
                     <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex justify-center items-center z-[200] p-4">
                          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md p-10 text-center border-4 border-amber-100">
@@ -945,7 +1057,7 @@ const OutlineBuilder: React.FC<OutlineBuilderProps> = ({ onBack, onComplete, onV
                             </div>
                             <p className="mb-8 text-slate-600 font-bold">Do you want to save your progress before exiting?</p>
                             <div className="flex flex-col gap-4">
-                                <button onClick={() => { saveCurrentState(); onBack(); }} className="bg-indigo-600 text-white py-4 rounded-xl font-black hover:bg-indigo-700 shadow-lg">Save & Exit</button>
+                                <button onClick={() => { saveCurrentState(); if (googleDocIdRef.current && !googleUpToDate) void saveToGoogleDoc(); onBack(); }} className="bg-indigo-600 text-white py-4 rounded-xl font-black hover:bg-indigo-700 shadow-lg">Save & Exit</button>
                                 <button onClick={onBack} className="bg-white border-2 border-slate-200 py-4 rounded-xl font-black hover:bg-slate-50 text-slate-500">Exit Without Saving</button>
                                 <button onClick={() => setShowExitWarning(false)} className="text-slate-400 font-bold hover:text-slate-600 text-sm mt-2">Cancel</button>
                             </div>

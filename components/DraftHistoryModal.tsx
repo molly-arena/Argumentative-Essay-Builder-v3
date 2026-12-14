@@ -3,6 +3,7 @@ import { EssayDraft, ParagraphType } from '../types';
 import { ClipboardIcon, CheckIcon, ChevronDownIcon, GoogleDocsIcon, SpeakerWaveIcon } from './icons';
 import { formatEssayForExport } from '../services/draftService';
 import { exportToGoogleDocs } from '../services/googleDocsService';
+import { toPlainText } from '../services/richText';
 import { speak, stopSpeech, subscribe } from '../services/speechService';
 
 interface DraftHistoryModalProps {
@@ -12,6 +13,8 @@ interface DraftHistoryModalProps {
   onRevise?: (id: number) => void;
   onRename?: (id: number, newName: string) => void;
   onArchive?: (id: number, archived: boolean) => void;
+  onViewHistory?: (id: number) => void;
+  onRecoverWork?: () => void;
   autoAudio: boolean;
 }
 
@@ -40,7 +43,7 @@ const ReviseIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
     </svg>
 );
 
-const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, onArchive, autoAudio }) => {
+const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, drafts, onRevise, onRename, onArchive, onViewHistory, onRecoverWork, autoAudio }) => {
   const [expandedDraftId, setExpandedDraftId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<number | null>(null);
@@ -81,13 +84,13 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
   };
 
   const handleCopy = (text: string, uniqueId: string) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(toPlainText(text));
     setCopiedId(uniqueId);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleDownload = (draft: EssayDraft) => {
-      const text = formatEssayForExport(draft);
+      const text = toPlainText(formatEssayForExport(draft));
       const blob = new Blob([text], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -139,6 +142,9 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                   {showArchived ? 'Show Active Drafts' : 'Show Archived Drafts'}
                 </button>
                 <p className="text-slate-500 text-xs">Download or export your work to be safe!</p>
+                {onRecoverWork && (
+                  <button onClick={onRecoverWork} className="text-xs font-bold px-3 py-1 rounded-full border bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100">Lost work?</button>
+                )}
               </div>
             </div>
             <button 
@@ -244,6 +250,14 @@ const DraftHistoryModal: React.FC<DraftHistoryModalProps> = ({ isOpen, onClose, 
                                 )}
                             </div>
                             <div className="flex items-center gap-2">
+                                {onViewHistory && (
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); onViewHistory(draft.id); }}
+                                        className="text-sm font-bold px-4 py-2 rounded-lg border-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center gap-1.5"
+                                    >
+                                        ✏️ Writing History
+                                    </button>
+                                )}
                                 {onRevise && (
                                     <button
                                         onClick={(e) => { e.stopPropagation(); onRevise(draft.id); }}

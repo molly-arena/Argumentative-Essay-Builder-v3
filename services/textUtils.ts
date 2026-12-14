@@ -1,6 +1,34 @@
 import { RevisionStats } from '../types';
+import { hasMarks, stripMarks, plainWithMap, mapRangeToMarked, parseMarked, blockQuoteRanges, MARK_BLOCK_QUOTE } from './richText';
+
+// The draft can carry invisible formatting markers (see richText.ts). Every check
+// in this file looks at the text without them, and any positions it reports are
+// converted back so they still point at the right place in the draft.
+const onPlainText = <T extends { start: number; end: number }>(text: string, find: (plain: string) => T[]): T[] => {
+    if (!hasMarks(text)) return find(text);
+    const { plain, p2m } = plainWithMap(text);
+    return find(plain).map(r => mapRangeToMarked(r, p2m));
+};
+
+// When the draft box holds several paragraphs and one is marked with the ➜ arrow (the
+// paragraph being written or revised), the basic checks should only report problems in
+// that paragraph. Ranges in other paragraphs are dropped.
+const onlyInFocusParagraph = <T extends { start: number; end: number }>(text: string, ranges: T[]): T[] => {
+    const arrowAt = text.indexOf('➜');
+    if (arrowAt === -1 || ranges.length === 0) return ranges;
+    let paraStart = 0;
+    let paraEnd = text.length;
+    const breakRegex = /\n\s*\n/g;
+    let m: RegExpExecArray | null;
+    while ((m = breakRegex.exec(text)) !== null) {
+        if (m.index + m[0].length <= arrowAt) paraStart = m.index + m[0].length;
+        else if (m.index > arrowAt) { paraEnd = m.index; break; }
+    }
+    return ranges.filter(r => r.start >= paraStart && r.start < paraEnd);
+};
 
 export const checkPunctuation = (text: string): boolean => {
+  text = stripMarks(text);
   const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim().length > 0);
   if (paragraphs.length === 0) return true;
   
@@ -10,14 +38,24 @@ export const checkPunctuation = (text: string): boolean => {
 };
 
 export const getWordCount = (text: string): number => {
-  return text.trim().split(/\s+/).filter(word => word.length > 0).length;
+  return stripMarks(text).trim().split(/\s+/).filter(word => word.length > 0).length;
 };
 
 export const getParagraphCount = (text: string): number => {
-  return text.split(/\n\s*\n/).filter(p => p.trim().length > 0).length;
+  return stripMarks(text).split(/\n\s*\n/).filter(p => p.trim().length > 0).length;
 };
 
 export const findPunctuationIndices = (text: string): { start: number; end: number }[] => {
+  if (!hasMarks(text)) return findPunctuationIndicesPlain(text, []);
+  // A block quote ends with its citation, and the line that introduces it ends
+  // with a colon, so neither of those lines needs end punctuation.
+  const doc = parseMarked(text);
+  const quotes = blockQuoteRanges(doc);
+  const { p2m } = plainWithMap(text);
+  return findPunctuationIndicesPlain(doc.plain, quotes).map(r => mapRangeToMarked(r, p2m));
+};
+
+const findPunctuationIndicesPlain = (text: string, blockQuotes: { start: number; end: number }[]): { start: number; end: number }[] => {
   const results: { start: number; end: number }[] = [];
   const lines = text.split('\n');
   let offset = 0;
@@ -26,9 +64,11 @@ export const findPunctuationIndices = (text: string): { start: number; end: numb
 
   for (const line of lines) {
     const trimmedLine = line.trimEnd();
+    const lineEndWithBreak = offset + line.length + 1;
+    const isOrIntroducesBlockQuote = blockQuotes.some(q => (offset >= q.start && offset < q.end) || q.start === lineEndWithBreak);
     
     // Clean arrows and trailing spaces for terminal check
-    const cleanedForCheck = trimmedLine.replace(/➜/g, '').trimEnd();
+    const cleanedForCheck = isOrIntroducesBlockQuote ? '' : trimmedLine.replace(/➜/g, '').trimEnd();
 
     if (cleanedForCheck.length > 0) {
       if (!terminalRegex.test(cleanedForCheck)) {
@@ -76,11 +116,38 @@ export const cleanArrows = (text: string): string => text.replace(/➜/g, '');
 export const normalizeQuotes = (text: string): string => {
   return text
     // Double quotes
-    .replace(/(^|[\s(\[])"/g, '$1“')
+    .replace(/(^|[\s(\[])([\u2061-\u2064]*)"/g, '$1$2“')
     .replace(/"/g, '”')
     // Single quotes (including apostrophes)
-    .replace(/(^|[\s(\[])'/g, '$1‘')
+    .replace(/(^|[\s(\[])([\u2061-\u2064]*)'/g, '$1$2‘')
     .replace(/'/g, '’');
+};
+
+// MLA sets a prose quote off as a block quote when it runs longer than four lines.
+// A draft box has no fixed line length, so we use a word count that comes out to
+// about four typed lines.
+export const LONG_QUOTE_WORD_LIMIT = 40;
+
+/**
+ * Finds quotations long enough that they should be shortened or formatted as a block quote.
+ */
+export const findLongQuotes = (text: string): { start: number; end: number; wordCount: number; preview: string }[] => {
+    if (!text) return [];
+    return onPlainText(text, findLongQuotesPlain);
+};
+
+const findLongQuotesPlain = (text: string): { start: number; end: number; wordCount: number; preview: string }[] => {
+    const normalized = normalizeQuotes(text); // same length as text, so positions line up
+    const results: { start: number; end: number; wordCount: number; preview: string }[] = [];
+    const rx = /“([^“”]+)”/g;
+    let m;
+    while ((m = rx.exec(normalized)) !== null) {
+        const words = m[1].trim().split(/\s+/).filter(Boolean);
+        if (words.length > LONG_QUOTE_WORD_LIMIT) {
+            results.push({ start: m.index, end: m.index + m[0].length, wordCount: words.length, preview: words.slice(0, 6).join(' ') });
+        }
+    }
+    return results;
 };
 
 const sentenceCache = new Map<string, string[]>();
@@ -91,6 +158,19 @@ const sentenceCache = new Map<string, string[]>();
 export const getSentences = (text: string): string[] => {
   if (!text) return [];
   if (sentenceCache.has(text)) return sentenceCache.get(text)!;
+
+  // Formatted text: find the sentence breaks in the plain text, then cut the
+  // marked text at the same places. A block quote always stays in one piece
+  // (like a quote in quotation marks), joined to the words that introduce it.
+  const marked = hasMarks(text) ? text : null;
+  let blockQuotes: { start: number; end: number }[] = [];
+  let p2m: number[] = [];
+  if (marked) {
+      const doc = parseMarked(marked);
+      blockQuotes = blockQuoteRanges(doc);
+      p2m = plainWithMap(marked).p2m;
+      text = doc.plain;
+  }
 
   const normalized = normalizeQuotes(text);
   const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
@@ -124,7 +204,9 @@ export const getSentences = (text: string): string[] => {
     if (!isAbbrev) {
         // Only split if we are not inside a double quote, OR if this punctuation match includes the closing quote
         if (!insideDoubleQuote || hasClosingQuote) {
-            splitPoints.push(matchStart + punctuationPart.length + spacePart.length);
+            const point = matchStart + punctuationPart.length + spacePart.length;
+            const insideBlockQuote = blockQuotes.some(q => point > q.start && point < q.end);
+            if (!insideBlockQuote) splitPoints.push(point);
         }
     }
 
@@ -137,24 +219,35 @@ export const getSentences = (text: string): string[] => {
     cursor = matchStart + punctuationPart.length;
   }
 
+  // The sentence after a block quote starts on the line below it.
+  if (blockQuotes.length > 0) {
+      blockQuotes.forEach(q => { if (q.end < text.length && !splitPoints.includes(q.end)) splitPoints.push(q.end); });
+      splitPoints.sort((a, b) => a - b);
+  }
+
+  const cacheKey = marked ?? text;
+  // Markers that sit right on a sentence break go with the sentence that follows.
+  const toSource = (point: number) => (marked ? (point > 0 ? p2m[point - 1] + 1 : 0) : point);
+  const source = marked ?? text;
+
   const sentences: string[] = [];
   let lastStart = 0;
   for (const point of splitPoints) {
-    sentences.push(text.slice(lastStart, point));
+    sentences.push(source.slice(toSource(lastStart), toSource(point)));
     lastStart = point;
   }
   if (lastStart < text.length) {
-      sentences.push(text.slice(lastStart));
+      sentences.push(source.slice(toSource(lastStart)));
   }
   
-  const result = sentences.filter(s => s.trim().length > 0);
+  const result = sentences.filter(s => stripMarks(s).trim().length > 0);
   
   // Limit cache size to prevent memory leaks
   if (sentenceCache.size > 50) {
       const firstKey = sentenceCache.keys().next().value;
       if (firstKey !== undefined) sentenceCache.delete(firstKey);
   }
-  sentenceCache.set(text, result);
+  sentenceCache.set(cacheKey, result);
   
   return result;
 };
@@ -170,13 +263,14 @@ export const identifyEvidenceSentences = (sentences: string[]): boolean[] => {
     let insideQuote = false;
     
     return sentences.map(s => {
-        const normalized = normalizeQuotes(s);
+        const isBlockQuote = s.includes(MARK_BLOCK_QUOTE);
+        const normalized = normalizeQuotes(stripMarks(s));
         const hasCitation = CITATION_REGEX.test(normalized) || PAREN_CITATION_REGEX.test(normalized);
         const markers = Array.from(normalized.matchAll(/[“”]/g));
         
         // This sentence is evidence if it has a citation, is currently inside a quote, 
-        // or contains a double-quote marker.
-        const isEvidence = hasCitation || markers.length > 0 || insideQuote;
+        // contains a double-quote marker, or is formatted as a block quote.
+        const isEvidence = hasCitation || markers.length > 0 || insideQuote || isBlockQuote;
         
         // Update state for the next sentence based on double quotes only (ignore singles)
         for (const marker of markers) {
@@ -210,7 +304,7 @@ export const findBrokenQuoteIndices = (sentences: string[]): BrokenQuoteResult[]
     let lastOpenerIndex = -1;
 
     sentences.forEach((sentence, index) => {
-        const normalized = normalizeQuotes(sentence);
+        const normalized = normalizeQuotes(stripMarks(sentence));
         const markers = Array.from(normalized.matchAll(/[“”]/g));
         
         let foundErrorInSentence = false;
@@ -272,7 +366,7 @@ export const findBrokenQuoteIndices = (sentences: string[]): BrokenQuoteResult[]
 export const findNestedDoubleQuoteIndices = (sentences: string[]): number[] => {
     const results: number[] = [];
     sentences.forEach((s, idx) => {
-        const normalized = normalizeQuotes(s);
+        const normalized = normalizeQuotes(stripMarks(s));
         const doubleQuoteMatches = Array.from(normalized.matchAll(/[“”]/g));
         if (doubleQuoteMatches.length >= 4) {
             for (let i = 1; i < doubleQuoteMatches.length - 1; i += 2) {
@@ -295,7 +389,10 @@ export const findNestedDoubleQuoteIndices = (sentences: string[]): number[] => {
 /**
  * Highlights the first letter of every sentence for manual student verification.
  */
-export const findCapitalizationIndices = (text: string): { start: number; end: number }[] => {
+export const findCapitalizationIndices = (text: string): { start: number; end: number }[] =>
+    onlyInFocusParagraph(text, onPlainText(text, findCapitalizationIndicesPlain));
+
+const findCapitalizationIndicesPlain = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];
     const normalized = normalizeQuotes(text);
     const abbreviations = ['etc.', 'i.e.', 'e.g.', 'et al.', 'Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Rep.', 'Ph.D.', 'Jr.', 'Sr.', 'B.A.', 'a.m.', 'p.m.', 'U.S.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
@@ -363,7 +460,7 @@ export const findCitationPunctuationErrors = (sentences: string[]): number[] => 
     const pattern2 = /[.,]\s*\(.*?\)\./;
     
     sentences.forEach((sentence, index) => {
-        const normalized = normalizeQuotes(sentence);
+        const normalized = normalizeQuotes(stripMarks(sentence));
         if (pattern1.test(normalized) || pattern2.test(normalized)) {
             results.push(index);
             return;
@@ -388,7 +485,10 @@ export const findCitationPunctuationErrors = (sentences: string[]): number[] => 
 /**
  * Identifies where punctuation is immediately followed by a word character.
  */
-export const findMissingSpaceIndices = (text: string): { start: number; end: number }[] => {
+export const findMissingSpaceIndices = (text: string): { start: number; end: number }[] =>
+    onlyInFocusParagraph(text, onPlainText(text, findMissingSpaceIndicesPlain));
+
+const findMissingSpaceIndicesPlain = (text: string): { start: number; end: number }[] => {
     const results: { start: number; end: number }[] = [];
     const seenStarts = new Set<number>();
     const normalized = normalizeQuotes(text);
@@ -424,6 +524,26 @@ export const findMissingSpaceIndices = (text: string): { start: number; end: num
     let match;
     while ((match = afterRegex.exec(text)) !== null) {
         if (match[0].length > 0) {
+            const pos = match.index;
+            const punct = text[pos];
+            const prev = pos > 0 ? text[pos - 1] : '';
+            const next = text[pos + match[0].length] || '';
+
+            // Not spacing mistakes:
+            // numbers like 75,000 / 3.5 / 2:30
+            if (/[.,:]/.test(punct) && match[0].length === 1 && /\d/.test(prev) && /\d/.test(next)) continue;
+            if (punct === '.' && match[0].length === 1) {
+                // the token around this period, e.g. "U.S.", "e.g.", "www.site.org"
+                let ts = pos; while (ts > 0 && /[^\s]/.test(text[ts - 1])) ts--;
+                let te = pos; while (te < text.length && /[^\s]/.test(text[te])) te++;
+                const token = text.slice(ts, te);
+                // abbreviations made of single letters (U.S., e.g., a.m., Ph.D.)
+                if (/^[("“‘']*(?:[A-Za-z]{1,2}\.){2,}[)"”’',;:.?!]*$/.test(token)) continue;
+                // web addresses and file names
+                if (/^(?:https?:\/\/|www\.)/i.test(token.replace(/^[("“‘']+/, '')) || /\.(?:com|org|net|edu|gov)\b/i.test(token)) continue;
+                // ellipsis
+                if (prev === '.' || text[pos + 1] === '.') continue;
+            }
             addResult(match.index, match.index + match[0].length);
         }
     }
@@ -480,8 +600,8 @@ export const findMissingSpaceIndices = (text: string): { start: number; end: num
 };
 
 export const calculateRevisionStats = (original: string, final: string): RevisionStats => {
-  const cleanOriginal = cleanArrows(original).trim();
-  const cleanFinal = cleanArrows(final).trim();
+  const cleanOriginal = stripMarks(cleanArrows(original)).trim();
+  const cleanFinal = stripMarks(cleanArrows(final)).trim();
   const originalWords = cleanOriginal.split(/\s+/).filter(w => w.length > 0);
   const finalWords = cleanFinal.split(/\s+/).filter(w => w.length > 0);
   const originalSet = new Set(originalWords);
@@ -523,6 +643,12 @@ const repeatedWordsCache = new Map<string, { word: string; indices: { start: num
 export const findRepeatedWords = (text: string): { word: string; indices: { start: number; end: number }[] }[] => {
     if (!text) return [];
     if (repeatedWordsCache.has(text)) return repeatedWordsCache.get(text)!;
+    if (hasMarks(text)) {
+        const { plain, p2m } = plainWithMap(text);
+        const mapped = findRepeatedWords(plain).map(r => ({ word: r.word, indices: r.indices.map(i => mapRangeToMarked(i, p2m)) }));
+        repeatedWordsCache.set(text, mapped);
+        return mapped;
+    }
 
     const cleaned = cleanArrows(text).toLowerCase();
     const words = cleaned.split(/\s+/).filter(w => w.length > 2 && !STOP_WORDS.has(w.replace(/[^a-z]/g, '')));
